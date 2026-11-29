@@ -12,6 +12,7 @@
 ## Free space
 - ROM: $A7E6-$AAE7, 770 bytes of $FF before the Z80 driver (copied from $AAE8, $1800 bytes, at $326). No pointers into it.
 - RAM: nothing references $FF1BD8 and up ($FF1B2A DMA queue is 21x8 bytes, ends $FF1BD2). Using $FF1C00+.
+  - $FF1C02 Original/Redux flag (0 = Redux). Outside the game-start clear, so the choice survives between games.
   - $FF1C00 chip-drop toggle, $FF1C01 blue-damage accumulator.
 
 ## RAM map

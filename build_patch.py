@@ -30,6 +30,7 @@ FREE_END = ROM_SIZE
 # (also verified free, unused for now: $A7E6-$AAE7, 770 bytes of $FF before the Z80 driver)
 RAM_CHIPTOG = 0xFF1C00   # free RAM: nothing references $FF1BD8 and up (cleared at boot)
 RAM_BLUEACC = 0xFF1C01
+RAM_ORIGINAL = 0xFF1C02  # 0 = Redux (default after power-on), nonzero = Original rules
 # ------------------------------------------
 
 class Asm:
@@ -51,62 +52,125 @@ class Asm:
             self.b[off+1] = disp & 0xFF
         return bytes(self.b)
 
-BNE, BEQ, BCS = 0x66, 0x67, 0x65
+BNE, BEQ, BCS, BRA = 0x66, 0x67, 0x65, 0x60
 a = Asm(FREE)
 
-# --- chip drops: called from the enemy item-drop routine ($415C) in place of
+def if_original(lab):   # tst.b (RAM_ORIGINAL).l / bne lab
+    a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BNE, lab)
+def drop_ret_jmp(t):    # leave the hooked caller and continue at t
+    a.w(0x588F); a.jmp(t)              # addq.l #4,sp / jmp t
+RTS = 0x4E75
+
+# --- spawn: after the template copy ($1BCE), give Redux its small hitbox
+a.L('SPAWNBOX')
+a.w(0x5240)                            # addq.w #1,d0        (original)
+a.w(0x3D41, 0x001E)                    # move.w d1,30(a6)    (original)
+if_original('sb_r')
+up, dn, lf, rt = (p * 0x80 for p in HITBOX)
+a.w(0x2D7C); a.l(up << 16 | dn); a.w(0x0008)   # move.l #up:down,8(a6)
+a.w(0x2D7C); a.l(lf << 16 | rt); a.w(0x000C)   # move.l #left:right,12(a6)
+a.L('sb_r'); a.w(RTS)
+
+# --- starting bombs ($AB2)
+a.L('STARTBOMBS')
+a.w(0x33FC, 0x0003); a.l(0xFF0050)     # move.w #3,($FF0050).l (original)
+if_original('bo_r')
+a.w(0x33FC, START_BOMBS); a.l(0xFF0050)
+a.L('bo_r'); a.w(RTS)
+
+# --- bomb duration compare ($2100); caller branches on the flags
+a.L('BOMBCMP')
+if_original('bc_o')
+a.w(0x0C6E, BOMB_FRAMES, 0x001C); a.w(RTS)    # cmpi.w #BOMB_FRAMES,28(a6)
+a.L('bc_o'); a.w(0x0C6E, 0x0030, 0x001C); a.w(RTS)
+
+# --- chip pickup: level up when the count reaches N ($3B44: cmpi #5,(a0) / bne.w $3466)
+a.L('CHIPCMP')
+if_original('cc_o')
+a.w(0x0C50, CHIPS_PER_LEVEL); a.bcc_s(BRA, 'cc_t')
+a.L('cc_o'); a.w(0x0C50, 0x0005)
+a.L('cc_t'); a.bcc_s(BEQ, 'cc_r')
+drop_ret_jmp(0x3466)
+a.L('cc_r'); a.w(RTS)
+
+# --- chip sprite: "next chip levels up" check ($39FC); caller branches on the flags
+a.L('CHIPSPR')
+if_original('cs_o')
+a.w(0x0C79, CHIPS_PER_LEVEL - 1); a.l(0xFF003A); a.w(RTS)
+a.L('cs_o'); a.w(0x0C79, 0x0004); a.l(0xFF003A); a.w(RTS)
+
+def subq_d0(n): assert 1 <= n <= 8; return 0x5140 | ((n & 7) << 9)   # subq.w #n,d0
+def chip_sub(tag):
+    if_original(tag + 'o')
+    a.w(subq_d0(CHIPS_PER_LEVEL)); a.bcc_s(BRA, tag + 't')
+    a.L(tag + 'o'); a.w(subq_d0(5))
+    a.L(tag + 't')
+
+# --- respawn: stored chips -> level 2 ($1C3A: subq #5,d0 / bcs.w $32B2)
+a.L('CHIPSUB1')
+chip_sub('s1')
+a.bcc_s(BCS, 's1f'); a.w(RTS)
+a.L('s1f'); drop_ret_jmp(0x32B2)
+
+# --- respawn: stored chips -> max level ($1C4C-$1C5B: subq / bcs.s / move.w d0,P / bset #4,27(a6))
+a.L('CHIPSUB2')
+chip_sub('s2')
+a.bcc_s(BCS, 's2r')
+a.w(0x33C0); a.l(0xFF003A)             # move.w d0,($FF003A).l
+a.w(0x08EE, 0x0004, 0x001B)            # bset #4,27(a6)
+a.L('s2r'); a.w(RTS)
+
+# --- chip drops: called from the item-drop routine ($415C) in place of
 #     "move.w d0,d2 / beq.w $4238". d0 = item type the dying enemy carries.
 a.L('CHIPDROP')
-a.w(0x3400)                         # move.w d0,d2
-a.bcc_s(BEQ, 'cd_none')             # no item
+a.w(0x3400)                            # move.w d0,d2
+a.bcc_s(BEQ, 'cd_none')                # no item
 if CHIP_DROP_HALF:
-    a.w(0x0C42, 0x000D)             # cmpi.w #$D,d2      chip?
+    a.w(0x0C42, 0x000D)                # cmpi.w #$D,d2      chip?
     a.bcc_s(BNE, 'cd_ok')
+    if_original('cd_ok')
     a.w(0x0879, 0x0000); a.l(RAM_CHIPTOG)   # bchg #0,(CHIPTOG).l  Z = old bit was 0
-    a.bcc_s(BEQ, 'cd_ok')           # old bit 0: drop this one
-a.L('cd_none')
-a.w(0x588F)                         # addq.l #4,sp (drop return address)
-a.jmp(0x4238)                       # original "no item" path
-a.L('cd_ok')
-a.w(0x4E75)                         # rts -> $4162
+    a.bcc_s(BEQ, 'cd_ok')              # old bit 0: drop this one
+a.L('cd_none'); drop_ret_jmp(0x4238)   # original "no item" path
+a.L('cd_ok'); a.w(RTS)                 # -> $4162
 
 # --- blue damage: replaces $48A-$497 (addq #1,18(a6) / cmpi #4,d5 / bne / ori #$8000,d3)
 a.L('SHOTHIT')
-a.w(0x526E, 0x0012)                 # addq.w #1,18(a6)   hit count this frame
-a.w(0x0C45, 0x0004)                 # cmpi.w #4,d5       blue weapon?
+a.w(0x526E, 0x0012)                    # addq.w #1,18(a6)   hit count this frame
+a.w(0x0C45, 0x0004)                    # cmpi.w #4,d5       blue weapon?
 a.bcc_s(BNE, 'sh_r')
-a.w(0x0043, 0x8000)                 # ori.w #$8000,d3    (original)
+a.w(0x0043, 0x8000)                    # ori.w #$8000,d3    (original)
 if BLUE_BONUS:
+    if_original('sh_r')
     a.w(0x5239); a.l(RAM_BLUEACC)          # addq.b #1,(BLUEACC).l
     a.w(0x0C39, 0x0004); a.l(RAM_BLUEACC)  # cmpi.b #4,(BLUEACC).l
     a.bcc_s(BCS, 'sh_r')
     a.w(0x4239); a.l(RAM_BLUEACC)          # clr.b (BLUEACC).l
     a.w(0x526E, 0x0012)                    # addq.w #1,18(a6) one extra hit
-a.L('sh_r')
-a.w(0x4E75)
+a.L('sh_r'); a.w(RTS)
 
 code = a.done()
 L = a.labels
 assert FREE + len(code) <= FREE_END
 
 def jsr_b(t): return bytes.fromhex('4EB9') + struct.pack('>I', t)
-def w(x): return struct.pack('>H', x)
-def subq_d0(n): assert 1 <= n <= 8; return w(0x5140 | ((n & 7) << 9))   # subq.w #n,d0
+NOP = bytes.fromhex('4E71')
 assert 1 <= CHIPS_PER_LEVEL <= 8
 
 patches = [
     # addr, expected original bytes, new bytes, note
-    (0x201A, '0500068005800580', b''.join(w(p * 0x80) for p in HITBOX), 'player template: hitbox extents'),
-    (0x0AB4, '0003', w(START_BOMBS), 'starting bombs (new game and continue)'),
-    (0x2102, '0030', w(BOMB_FRAMES), 'bomb blast duration'),
-    (0x3B46, '0005', w(CHIPS_PER_LEVEL), 'chips needed per level'),
-    (0x39FE, '0004', w(CHIPS_PER_LEVEL - 1), 'chip sprite: "next chip levels up" check'),
-    (0x1C3A, '5B40', subq_d0(CHIPS_PER_LEVEL), 'respawn: stored chips -> level 2'),
-    (0x1C4C, '5B40', subq_d0(CHIPS_PER_LEVEL), 'respawn: stored chips -> max level'),
+    (0x1BCE, '52403D41001E', jsr_b(L['SPAWNBOX']), 'spawn: Redux hitbox after template copy'),
+    (0x0AB2, '33FC000300FF0050', jsr_b(L['STARTBOMBS']) + NOP, 'starting bombs (new game and continue)'),
+    (0x2100, '0C6E0030001C', jsr_b(L['BOMBCMP']), 'bomb blast duration'),
+    (0x3B44, '0C5000056600F91C', jsr_b(L['CHIPCMP']) + NOP, 'chips needed per level'),
+    (0x39FC, '0C79000400FF003A', jsr_b(L['CHIPSPR']) + NOP, 'chip sprite: "next chip levels up" check'),
+    (0x1C3A, '5B4065001674', jsr_b(L['CHIPSUB1']), 'respawn: stored chips -> level 2'),
+    (0x1C4C, '5B40650C33C000FF003A08EE0004001B',
+     jsr_b(L['CHIPSUB2']) + bytes.fromhex('6008') + NOP * 4, 'respawn: stored chips -> max (+ bra.s $1C5C)'),
     (0x415C, '3400670000D8', jsr_b(L['CHIPDROP']), 'item drop hook'),
-    (0x048A, '526E00120C4500046604', jsr_b(L['SHOTHIT']) + bytes.fromhex('6006') + bytes.fromhex('4E71'),
+    (0x048A, '526E00120C4500046604', jsr_b(L['SHOTHIT']) + bytes.fromhex('6006') + NOP,
      'shot hit hook (+ bra.s $498, nop)'),
-    (0x0494, '00438000', bytes.fromhex('4E714E71'), 'nops (moved into SHOTHIT)'),
+    (0x0494, '00438000', NOP * 2, 'nops (moved into SHOTHIT)'),
 ]
 
 def build(src, dst):
