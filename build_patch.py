@@ -30,7 +30,7 @@ CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 2)   # original 5 (first Redux builds: 
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
 BLUE_BONUS  = opt('BLUE_BONUS', True)   # blue (thunder laser) does 1.25x: 1 extra hit per 4 hits
 BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages enemies behind the ship (approved after trial)
-SPEED_DOWN  = opt('SPEED_DOWN', False)  # TRIAL FEATURE (off by default): hold Down while collecting a speed chip
+SPEED_DOWN  = opt('SPEED_DOWN', True)   # hold Down while collecting a speed chip (kept after trial)
                                         # to drop one speed step instead (at base speed: no change)
 PAUSE_FIX   = opt('PAUSE_FIX', True)    # no collisions while paused (original: a bomb kept hitting during pause)
 BOOST_KILL_HP = 72        # air enemies with max HP <= this die on touching the flame (stage 1: 18/30/48/72)
