@@ -17,7 +17,10 @@ def opt(name, default):
 
 # Player bullet hitbox, half-extents in pixels (up, down, left, right) from the ship's
 # position (the centre of its 32x32 sprite). Original: 10, 13, 11, 11 (~22x23 px).
-HITBOX      = (5, 5, 5, 5)   # 10x10 px (history: 4x4, then 6x6; original ~22x23)
+HIT_R       = 7                          # hitbox = disc of radius 7 px (14 px across), exactly the drawn marker
+HIT_MASK    = opt('HIT_MASK', True)      # pixel-table hitbox; the game's rectangle test is only a pre-filter
+HITBOX      = (HIT_R + 1,) * 4 if HIT_MASK else (5, 5, 5, 5)   # pre-filter rectangle, 1 px larger than the disc
+# history: 4x4, 6x6, 10x10 square (checkpoint/10x10-core-marker), now a 14 px disc; original ~22x23
 SHOW_HITBOX = opt('SHOW_HITBOX', True)  # Redux: hitbox marker (glowing core, grey ring, black outline) painted on the ship
 SHIP_GFX    = 0x61540                   # ship tilt frames: $61540 + word[$2052 + tilt*4], 16 tiles (32x32) each
 SHIP_FRAMES = (0x0000, 0x7120, 0x7320)   # level, tilt 1, tilt 2 (tilt counter only reaches $14, so the 4th table entry is never used)
@@ -50,6 +53,16 @@ RAM_PAUSED = 0xFF1C04    # set while the game is paused (PAUSE_FIX)
 RAM_ORIGINAL = 0xFF1C02  # 0 = Redux (default after power-on), nonzero = Original rules
 # ------------------------------------------
 
+def hit_mask():
+    """14 words, one per pixel row -7..6 (screen order, top = ahead); bit c = column c-7. Same disc as the marker."""
+    words = []
+    for row in range(-HIT_R, HIT_R):
+        w = 0
+        for col in range(-HIT_R, HIT_R):
+            if ((col + 0.5) ** 2 + (row + 0.5) ** 2) ** 0.5 < HIT_R: w |= 1 << (col + HIT_R)
+        words.append(w)
+    return words
+
 class Asm:
     def __init__(self, org):
         self.org = org; self.b = bytearray(); self.labels = {}; self.fix = []
@@ -68,6 +81,8 @@ class Asm:
         self.w(0x51C8 | reg); self.fix.append(('w', len(self.b), lab)); self.w(0)
     def done(self):
         for kind, off, lab in self.fix:
+            if kind == 'l':
+                self.b[off:off+4] = struct.pack('>I', self.labels[lab]); continue
             if kind == 'w':
                 disp = self.labels[lab] - (self.org + off)
                 assert -32768 <= disp <= 32767; self.b[off:off+2] = struct.pack('>h', disp); continue
@@ -307,6 +322,82 @@ if SHOW_HITBOX:
     a.w(0x0681); a.l(SHIP_COPY - SHIP_GFX)   # addi.l #(copy - original),d1
 a.L('ss_r'); a.w(RTS)
 
+# --- pixel-table hitbox (HIT_MASK). MASKCHK: d0 = x offset, d1 = y offset (1/128 px, y up) of the point
+#     from the ship position -> C set if that pixel is inside the disc. Pixel maths matches the sprite
+#     writer: column = floor((px & $7F) + dx) >> 7, row = -(((py & $7F) + dy) >> 7).
+a.L('MASKCHK')
+a.w(0x48E7, 0x2080)                    # movem.l d2/a0,-(sp)
+a.w(0x3439); a.l(0xFF00B6)             # move.w ($FF00B6).l,d2   px
+a.w(0x0242, 0x007F, 0xD042, 0xEE40)    # andi.w #$7F,d2 / add.w d2,d0 / asr.w #7,d0
+a.w(0x3439); a.l(0xFF00B4)             # move.w ($FF00B4).l,d2   py
+a.w(0x0242, 0x007F, 0xD242, 0xEE41)    # andi.w #$7F,d2 / add.w d2,d1 / asr.w #7,d1
+a.w(0x4441)                            # neg.w d1                 row (screen down)
+a.w(0x5E40, 0x0C40, 2 * HIT_R - 1)     # addq.w #7,d0 / cmpi.w #13,d0
+a.bcc_s(BHI, 'mk_miss')                # outside (unsigned: also catches negatives)
+a.w(0x5E41, 0x0C41, 2 * HIT_R - 1)     # addq.w #7,d1 / cmpi.w #13,d1
+a.bcc_s(BHI, 'mk_miss')
+a.w(0x41F9); a.fix.append(('l', len(a.b), 'MASKTAB')); a.l(0)   # lea MASKTAB,a0
+a.w(0xD241, 0x3230, 0x1000)            # add.w d1,d1 / move.w 0(a0,d1.w),d1
+a.w(0x0300)                            # btst d1,d0? no: btst d0,d1 below
+a.b[-2:] = bytes.fromhex('0101')       # btst d0,d1
+a.bcc_s(BEQ, 'mk_miss')
+a.w(0x4CDF, 0x0104, 0x44FC, 0x0001, RTS)   # movem.l (sp)+,d2/a0 / move #1,ccr (C) / rts
+a.L('mk_miss')
+a.w(0x4CDF, 0x0104, 0x44FC, 0x0000, RTS)   # movem.l (sp)+,d2/a0 / move #0,ccr / rts
+
+# CONTEST: a5 = enemy, a6 = player. Game's summed-box test, then the closest point of the enemy's box
+# to the ship centre goes through MASKCHK. C = hit.
+a.L('CONTEST')
+a.w(0x4EB9); a.l(0x6D6)                # jsr $6D6
+a.bcc_s(BCC, 'ct_r')                   # no overlap (C clear)
+if HIT_MASK:
+    a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BNE, 'ct_hit')
+    a.w(0x2F02)                        # move.l d2,-(sp)
+    a.w(0x302D, 0xFFEE, 0x906E, 0xFFEE)   # move.w -18(a5),d0 / sub.w -18(a6),d0   dx = enemy - ship
+    a.w(0x3200, 0x926D, 0xFFF6)        # move.w d0,d1 / sub.w -10(a5),d1        left edge
+    a.bcc_s(0x6E, 'ct_xl')             # bgt: box entirely right -> closest x = left edge
+    a.w(0xD06D, 0xFFF4)                # add.w -12(a5),d0                       right edge
+    a.bcc_s(0x6B, 'ct_xd')             # bmi: box entirely left -> closest x = right edge
+    a.w(0x7000); a.bcc_s(BRA, 'ct_xd') # moveq #0,d0   ship x inside the box's span
+    a.L('ct_xl'); a.w(0x3001)          # move.w d1,d0
+    a.L('ct_xd')
+    a.w(0x322D, 0xFFEC, 0x926E, 0xFFEC)   # move.w -20(a5),d1 / sub.w -20(a6),d1   dy = enemy - ship (y up)
+    a.w(0x3401, 0x946D, 0xFFF2)        # move.w d1,d2 / sub.w -14(a5),d2        lower edge
+    a.bcc_s(0x6E, 'ct_yl')             # bgt: box entirely above
+    a.w(0xD26D, 0xFFF0)                # add.w -16(a5),d1                       upper edge
+    a.bcc_s(0x6B, 'ct_yd')             # bmi: box entirely below
+    a.w(0x7200); a.bcc_s(BRA, 'ct_yd') # moveq #0,d1
+    a.L('ct_yl'); a.w(0x3202)          # move.w d2,d1
+    a.L('ct_yd')
+    a.w(0x241F)                        # move.l (sp)+,d2
+    a.w(0x4EB9); a.fix.append(('l', len(a.b), 'MASKCHK')); a.l(0)   # jsr MASKCHK -> C
+    a.w(RTS)
+a.L('ct_hit'); a.w(0x44FC, 0x0001)     # move #1,ccr
+a.L('ct_r'); a.w(RTS)
+
+a.L('PCONT1')                          # $624: bsr $6D6 / bcc.s $636   (enemy with HP)
+a.w(0x4EB9); a.fix.append(('l', len(a.b), 'CONTEST')); a.l(0)
+a.bcc_s(BCC, 'p1_miss'); a.w(RTS)      # hit -> $62A
+a.L('p1_miss'); drop_ret_jmp(0x636)
+a.L('PCONT2')                          # $662: bsr $6D6 / bcs.s $678   (one-hit enemy)
+a.w(0x4EB9); a.fix.append(('l', len(a.b), 'CONTEST')); a.l(0)
+a.bcc_s(BCC, 'p2_miss'); drop_ret_jmp(0x678)
+a.L('p2_miss'); a.w(RTS)               # -> $668
+a.L('PBULLET')                         # $6BC: bsr $71C / bcc.s $6CC   (a5 = ship, a6 = bullet point)
+a.w(0x4EB9); a.l(0x71C)
+a.bcc_s(BCC, 'pb_miss')
+if HIT_MASK:
+    a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BNE, 'pb_hit')
+    a.w(0x302E, 0xFFEE, 0x906D, 0xFFEE)   # move.w -18(a6),d0 / sub.w -18(a5),d0   dx = bullet - ship
+    a.w(0x322E, 0xFFEC, 0x926D, 0xFFEC)   # move.w -20(a6),d1 / sub.w -20(a5),d1   dy
+    a.w(0x4EB9); a.fix.append(('l', len(a.b), 'MASKCHK')); a.l(0)
+    a.bcc_s(BCC, 'pb_miss')
+a.L('pb_hit'); a.w(RTS)                # -> $6C2
+a.L('pb_miss'); drop_ret_jmp(0x6CC)
+
+a.L('MASKTAB')
+for wd in hit_mask(): a.w(wd)
+
 code = a.done()
 L = a.labels
 assert FREE + len(code) <= FREE_END
@@ -336,6 +427,9 @@ patches = [
     (0x2CB0, '6100D78633FC010000A11100', jsr_b(L['VCOLL']) + NOP * 3, 'vblank: no collisions while paused'),
     (0x1E40, '2D700000000C', jsr_b(L['XBOX']), 'per-frame hitbox width (Redux keeps 2 px)'),
     (0x1E52, '068100061540', jsr_b(L['SHIPSRC']), 'ship graphics source (marked copy)'),
+    (0x0624, '610000B0640C', jsr_b(L['PCONT1']), 'ship vs enemy with HP: box test + pixel table'),
+    (0x0662, '610000726510', jsr_b(L['PCONT2']), 'ship vs one-hit enemy: box test + pixel table'),
+    (0x06BC, '6100005E640A', jsr_b(L['PBULLET']), 'ship vs enemy bullet: box test + pixel table'),
 ]
 
 def marked_ship(rom):
@@ -345,17 +439,16 @@ def marked_ship(rom):
     def put(fr, x, y, c):
         t = (x >> 3) * 4 + (y >> 3); o = fr + t * 32 + (y & 7) * 4 + (x & 7) // 2
         g[o] = (g[o] & 0x0F) | (c << 4) if x % 2 == 0 else (g[o] & 0xF0) | c
-    # Hitbox marker (chosen by playtester): white core, glow in the hull's orange (palette 0 index 2,
-    # which stage 4 recolours to cyan along with the ship), grey ring ($8A8, index 15), black outline
-    # (index 5). Circles centred on the ship position, between sprite pixels 15 and 16.
+    # Hitbox marker: white core, glow in the hull's colour (palette 0 index 2 = weapon colour), grey ring
+    # (index 15) whose outer edge IS the hitbox edge. Pixel (col,row) offsets from the ship position,
+    # sprite pixel (16+col, 16+row); r measured from the pixel centre.
     for fr in SHIP_FRAMES:
-        for y in range(10, 22):
-            for x in range(10, 22):
-                r = ((x - 15.5) ** 2 + (y - 15.5) ** 2) ** 0.5
-                if r <= 1.6: put(fr, x, y, 1)
-                elif r <= 2.6: put(fr, x, y, 2)
-                elif 3.4 <= r < 4.3: put(fr, x, y, 15)
-                elif 4.3 <= r < 5.3: put(fr, x, y, 5)
+        for row in range(-HIT_R, HIT_R):
+            for col in range(-HIT_R, HIT_R):
+                r = ((col + 0.5) ** 2 + (row + 0.5) ** 2) ** 0.5
+                if r <= 2.0: put(fr, 16 + col, 16 + row, 1)
+                elif r <= 3.4: put(fr, 16 + col, 16 + row, 2)
+                elif HIT_R - 1 <= r < HIT_R: put(fr, 16 + col, 16 + row, 15)
     return bytes(g)
 
 def build(src, dst):

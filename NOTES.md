@@ -115,8 +115,8 @@
 - The hitbox marker's glow uses slot 2, so the core glows in the current weapon's colour.
 
 ## Status at end of session (2026-11-29, ~01:30 MST)
-- Built and pushed, NOT yet copied to the test folder (PC was offline): main CRC32 370DABCC, trial BD9B4085.
-  First thing next session: ship both, verify CRCs on the PC.
+- Built and pushed, NOT yet copied to the test folder (PC offline): main CRC32 2F25958F, trial 8E82593D
+  (14 px disc hitbox). First thing next session: ship both, verify CRCs on the PC.
 - Main: 10x10 hitbox (glowing-core marker, glow = weapon colour), 2 chips/level with halved drops, 3 bombs,
   54-frame bomb, base speed = one speed chip ($11), blue 1.25x, booster flame, Down + speed chip, pause fix.
 - Trial: main + CHIPS_PER_LEVEL=3.
@@ -128,3 +128,15 @@
 - Still to build: title-screen menu (Game / Training / Music, Original/Redux) on the real title screen,
   Training mode (stage/checkpoint via $FF0032, weapon/level via the $1BD8 spawn path), music player
   (identify remaining track IDs), web patcher + release.
+
+## Pixel-table hitbox (disc, 14 px across)
+- The ship's three hit checks are wrapped: $624 (enemy with HP, summed boxes $6D6), $662 (one-hit enemy,
+  $6D6), $6BC (enemy bullet as a point, $71C). The game's rectangle test runs first as a pre-filter
+  (rectangle = disc + 1 px: with y up, a symmetric 14 px box covers rows -6..+7 but the disc is -7..+6);
+  then MASKCHK looks the pixel up in a 14-row table (bit per column) that is the same disc as the marker.
+- Bullet: pixel = floor(((ship & $7F) + bullet - ship) / 128), row negated for y up.
+  Enemy: closest point of the enemy's box to the ship centre (offsets -10 left, -12 right, -14 down, -16 up).
+- Marker: grey ring at radius 6..7 = the disc edge; core r <= 2 white, glow r <= 3.4 weapon colour.
+- mdsim: 19x19 bullet sweep hits exactly the 156 disc pixels; popcorn contact from 8 directions when its
+  body's closest point is 5-7.7 px from centre (enemy moves ~1 px within the frame).
+- Original rules skip the table. Checkpoint of the previous 10x10 square: branch checkpoint/10x10-core-marker.
