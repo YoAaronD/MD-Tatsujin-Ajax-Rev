@@ -17,7 +17,7 @@ def opt(name, default):
 
 # Player bullet hitbox, half-extents in pixels (up, down, left, right) from the ship's
 # position (the centre of its 32x32 sprite). Original: 10, 13, 11, 11 (~22x23 px).
-HITBOX      = (3, 3, 3, 3)   # 6x6 px (was 4x4 in the first builds)
+HITBOX      = (5, 5, 5, 5)   # 10x10 px (history: 4x4, then 6x6; original ~22x23)
 SHOW_HITBOX = opt('SHOW_HITBOX', True)  # Redux: a white 4x4 dot (black outline) painted on the ship over the hitbox
 SHIP_GFX    = 0x61540                   # ship tilt frames: $61540 + word[$2052 + tilt*4], 16 tiles (32x32) each
 SHIP_FRAMES = (0x0000, 0x7120, 0x7320, 0x75A0)
@@ -25,11 +25,11 @@ SHIP_COPY   = 0x090000                  # expansion copy of $61540-$61540+$7800 
 START_BOMBS = opt('START_BOMBS', 4)     # original 3 (also used on continue)
 BASE_SPEED  = opt('BASE_SPEED', 0x11)   # ship speed at spawn; original $0D. One speed chip: x8/6 -> $11
                                         # (chips then go $16, $1D, $26 = same cap, one chip sooner)
-BOMB_FRAMES = opt('BOMB_FRAMES', 0x3C)  # bomb blast duration; original $30 (48). +25% = $3C (60)
+BOMB_FRAMES = opt('BOMB_FRAMES', 0x36)  # bomb blast duration; original $30 (48); first Redux builds $3C (60)
 CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 2)   # original 5 (first Redux builds: 1)
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
 BLUE_BONUS  = opt('BLUE_BONUS', True)   # blue (thunder laser) does 1.25x: 1 extra hit per 4 hits
-BOOSTER     = opt('BOOSTER', False)     # TRIAL FEATURE (off by default): the exhaust flame damages air enemies behind the ship
+BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages enemies behind the ship (approved after trial)
 SPEED_DOWN  = opt('SPEED_DOWN', False)  # TRIAL FEATURE (off by default): hold Down while collecting a speed chip
                                         # to drop one speed step instead (at base speed: no change)
 PAUSE_FIX   = opt('PAUSE_FIX', True)    # no collisions while paused (original: a bomb kept hitting during pause)
@@ -346,11 +346,20 @@ def marked_ship(rom):
         t = (x >> 3) * 4 + (y >> 3); o = fr + t * 32 + (y & 7) * 4 + (x & 7) // 2
         g[o] = (g[o] & 0x0F) | (c << 4) if x % 2 == 0 else (g[o] & 0xF0) | c
     up, dn, lf, rt = HITBOX
+    x0, x1, y0, y1 = 16 - lf, 16 + rt - 1, 16 - up, 16 + dn - 1     # hitbox pixels, inclusive
     for fr in SHIP_FRAMES:
-        for y in range(16 - up - 1, 16 + dn + 1):          # black outline (palette 0 index 5 = $000)
-            for x in range(16 - lf - 1, 16 + rt + 1): put(fr, x, y, 5)
-        for y in range(16 - up, 16 + dn):                  # white inside (index 1 = $EEE)
-            for x in range(16 - lf, 16 + rt): put(fr, x, y, 1)
+        if max(HITBOX) <= 3:      # small box: filled white dot with a black outline
+            for y in range(y0 - 1, y1 + 2):
+                for x in range(x0 - 1, x1 + 2): put(fr, x, y, 5)
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1): put(fr, x, y, 1)
+        else:                     # larger box: white frame on the hitbox edge, black just outside, art kept inside
+            for y in range(y0 - 1, y1 + 2):
+                for x in range(x0 - 1, x1 + 2):
+                    edge_out = x in (x0 - 1, x1 + 1) or y in (y0 - 1, y1 + 1)
+                    edge_in = x in (x0, x1) or y in (y0, y1)
+                    if edge_out: put(fr, x, y, 5)
+                    elif edge_in: put(fr, x, y, 1)
     return bytes(g)
 
 def build(src, dst):
