@@ -83,3 +83,13 @@
 ## Speed down (trial, SPEED_DOWN=1)
 - Speed chip handler $3B10 hooked: Down held ($FF0059 bit 1) -> highest step below current speed
   ($26->$1D->$16->$11), base: no change. Without Down: original (x8/6, points at the cap).
+
+## Shipping builds to the test folder (user's standing request: only the latest builds in the folder)
+- Folder: C:\Games\MD\Tatsujin Redux Test. Exactly two files, fixed names:
+  - `Tatsujin Redux.bin`: main build (default settings).
+  - `Tatsujin Redux (trial).bin`: main + every trial feature (currently BOOSTER=1 SPEED_DOWN=1).
+- Copy to /mnt/user-data/outputs, `sync; sleep 5`, then device_commit_files (force). A commit issued right
+  after the copy once shipped the previous file.
+- Verify on the PC with device_bash (python3 zlib CRC32 of *.bin) against the build output, and delete any
+  other file in the folder (delete permission was granted for this folder).
+- Tell the user the CRCs only after that check.
