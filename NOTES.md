@@ -113,3 +113,18 @@
 - Palette 0 slots 2/3/4/6/13 are the ship's weapon colours: slot 2 = $06E red weapon, $2C4 green, $CA0 blue.
   (An earlier note called the blue set the "stage 4 palette": wrong, the survey bot had picked up blue.)
 - The hitbox marker's glow uses slot 2, so the core glows in the current weapon's colour.
+
+## Status at end of session (2026-11-29, ~01:30 MST)
+- Built and pushed, NOT yet copied to the test folder (PC was offline): main CRC32 370DABCC, trial BD9B4085.
+  First thing next session: ship both, verify CRCs on the PC.
+- Main: 10x10 hitbox (glowing-core marker, glow = weapon colour), 2 chips/level with halved drops, 3 bombs,
+  54-frame bomb, base speed = one speed chip ($11), blue 1.25x, booster flame, Down + speed chip, pause fix.
+- Trial: main + CHIPS_PER_LEVEL=3.
+- Open decisions (user sleeping on them):
+  - Stored chips: user leans toward capping the stock at one level's worth (alternative: respawn uses the
+    original 5 chips per level while collection stays at 2).
+  - 2 vs 3 chips per level (trial).
+  - Booster flame box size: user may want it shrunk to the flame pixels only (measure across flame frames).
+- Still to build: title-screen menu (Game / Training / Music, Original/Redux) on the real title screen,
+  Training mode (stage/checkpoint via $FF0032, weapon/level via the $1BD8 spawn path), music player
+  (identify remaining track IDs), web patcher + release.
