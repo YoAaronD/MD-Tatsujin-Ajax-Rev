@@ -534,6 +534,8 @@ def beep(): a.w(0x7020); jsr(0x3466)  # moveq #32,d0 / jsr $3466   (the game's c
 a.L('MENU')
 jsr(0x34BC); jsr(0x390E); jsr(0x31D4); jsr(0xDE2)     # the setup $914-$920 did
 jsr_l('SETTEMPO')                                    # tell the Z80 the tempo setting (every game passes here)
+a.w(0x08B9, 0x0007); a.l(0xFF0001)                   # bclr #7,($FF0001): leave demo mode (the queue mutes music in it)
+a.w(0x33FC, 0x0080); a.l(0xFF0058)                   # Start counts as held: the press that left the demo/title can't pick
 a.L('mn_draw')
 a.w(0x7600)                            # moveq #0,d3   item index
 a.L('mn_dl')

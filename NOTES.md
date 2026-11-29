@@ -115,7 +115,7 @@
 - The hitbox marker's glow uses slot 2, so the core glows in the current weapon's colour.
 
 ## Status (2026-11-29, afternoon)
-- In the test folder (CRCs checked on the PC): main 149CBE94, trial 8A365A5F (menu, Training, Music, tempo).
+- In the test folder (CRCs checked on the PC): main 0A4B450C, trial 8A0DAB60 (menu, Training, Music, tempo).
 - Main: 14 px disc hitbox matching the marker, 2 chips/level with halved drops, 3 bombs, 54-frame bomb,
   base speed = one speed chip ($11), blue 1.25x, booster flame, Down + speed chip, pause fix, title menu.
 - Trial: main + CHIPS_PER_LEVEL=3.
@@ -194,3 +194,9 @@
 - Music player rows 14-24: TRACK (11), MODE ONE/ALL, TEMPO, PLAY, STOP, EXIT. ALL advances after intro +
   2 loops (jingles: last note + 1.5 s); the counter adds 6 per frame, 5 when the tempo skip is on, so lengths
   stay right at either tempo. EXIT stops the music. Options gained row TEMPO (5 rows; EXIT restores copyright).
+- Fix (after playtest): the menu runs with $FF0001 bit 7 (demo/attract) still set, and the queue $3466 drops
+  ids < 8 and $17-$1E in that mode, so the player was silent (effects, $FE and $21 still went through).
+  MENU now clears bit 7 and sets $FF0058 = $80 (Start held, as the difficulty screen does at $93E), which also
+  stops a Start pressed during the demo from falling through to GAME START.
+- Lesson: YM key-on writes happen every frame whatever plays; test music with pitch-register changes
+  ($A4-$A6 values), and test the player through the game's queue, not a direct mailbox poke.
