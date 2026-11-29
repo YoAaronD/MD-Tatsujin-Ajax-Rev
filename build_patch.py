@@ -54,6 +54,13 @@ RAM_MENUSEL = 0xFF1C05   # title menu cursor
 RAM_OPTSEL = 0xFF1C06    # options screen cursor
 RAM_HIDEHB = 0xFF1C07    # 1 = hide the hitbox marker (Options)
 RAM_NOBOOST = 0xFF1C08   # 1 = booster flame off (Options)
+RAM_TRSEL = 0xFF1C09     # training screen cursor
+RAM_TRSTG = 0xFF1C0A     # training: stage 0-4
+RAM_TRPNT = 0xFF1C0B     # training: respawn point index within the stage
+RAM_TRWPN = 0xFF1C0C     # training: weapon 0 red / 1 green / 2 blue
+RAM_TRPWR = 0xFF1C0D     # training: power 0-2 (2 = max)
+RAM_TRAIN = 0xFF1C0E     # 1 = the next game start is a training start
+RAM_TRSPAWN = 0xFF1C0F   # 1 = apply the training weapon on the next spawn
 RAM_ORIGINAL = 0xFF1C02  # 0 = Redux (default after power-on), nonzero = Original rules
 # ------------------------------------------
 
@@ -83,6 +90,47 @@ def opt_line(i, val, sel):
     body = lab.ljust(9) + (vals[val] if vals else '')
     body = body.rstrip()
     return text_line(MENU_ROWS[i], ' ' + ('(' + body + ')' if sel else ' ' + body + ' '))
+
+# ---------------- training mode ----------------
+def rewind_table(rom):
+    """$1A82: groups of (offset, positions..., $FFFF); five groups (-4,-3,-2,0,+1). Others rewind by 1."""
+    a = 0x1A82; off = {}
+    for _ in range(5):
+        delta = struct.unpack('>h', rom[a:a+2])[0]; a += 2
+        while True:
+            v = struct.unpack('>H', rom[a:a+2])[0]; a += 2
+            if v == 0xFFFF: break
+            off[v] = delta
+    return off
+TR_STARTS = (0x00, 0x14, 0x2A, 0x3D, 0x50)   # stage 1 counts from the game's own start position
+TR_BOSSES = (0x10, 0x26, 0x39, 0x4C, 0x63)
+def training_points(rom):
+    """Per stage: the positions the game itself respawns you at, up to the boss restart (last = BOSS).
+    Each entry: (position to store before the stage build, target position, music id)."""
+    off = rewind_table(rom); rw = lambda q: q + off.get(q, -1)
+    tab = [struct.unpack('>HHH', rom[0x1A46 + i*6:0x1A4C + i*6]) for i in range(10)]
+    out = []
+    for st, bo in zip(TR_STARTS, TR_BOSSES):
+        last = rw(bo); pts = []
+        for t in sorted({rw(q) for q in range(0, 0x70)}):
+            if st <= t <= last and not 0 < t < 2:   # stage 1: the game start, then from the stage proper
+                q = min(q for q in range(0, 0x70) if rw(q) == t)
+                mus = 1
+                for pos, area, m in tab:
+                    if pos <= t: mus = m
+                pts.append((q, t, mus))
+        out.append(pts)
+    return out
+TR_ROWS = [14, 16, 18, 20, 22, 24, 26]
+TR_LABELS = ['STAGE', 'POINT', 'WEAPON', 'POWER', 'RULES', 'START', 'EXIT']
+TR_VALUES = [[str(i) for i in range(1, 6)], ['%02d' % i for i in range(1, 21)] + ['BOSS'],
+             ['RED', 'GREEN', 'BLUE'], ['1', '2', '3'], ['REDUX', 'ORIGINAL']]
+def tr_label(i, sel):
+    lab = TR_LABELS[i]
+    if i >= 5: return text_line(TR_ROWS[i], ('  (' + lab + ')') if sel else '   ' + lab)
+    return text_line(TR_ROWS[i], ('  (' if sel else '   ') + lab, width=13)
+def tr_value(i, v, sel):
+    return text_line(TR_ROWS[i], TR_VALUES[i][v] + (')' if sel else ''), col=20, width=13)
 
 def hit_mask():
     """14 words, one per pixel row -7..6 (screen order, top = ahead); bit c = column c-7. Same disc as the marker."""
@@ -135,6 +183,15 @@ RTS = 0x4E75
 a.L('SPAWNBOX')
 a.w(0x5240)                            # addq.w #1,d0        (original)
 a.w(0x3D41, 0x001E)                    # move.w d1,30(a6)    (original)
+a.w(0x4A39); a.l(RAM_TRSPAWN); a.bcc_s(BEQ, 'sb_nt')   # training start: chosen weapon and power
+a.w(0x4239); a.l(RAM_TRSPAWN)
+a.w(0x2F02, 0x7400, 0x1439); a.l(RAM_TRWPN)            # move.l d2,-(sp) / moveq #0,d2 / move.b (TRWPN),d2
+a.w(0xE74A, 0x3D42, 0x0020, 0x3D42, 0x0022)            # lsl.w #3,d2 / weapon to +32 and +34
+a.w(0x1439); a.l(RAM_TRPWR); a.bcc_s(BEQ, 'sb_tp')     # power 1: level 0
+a.w(0x3D7C, 0x0001, 0x0024, 0x5302); a.bcc_s(BEQ, 'sb_tp')   # level 1 / subq.b #1,d2
+a.w(0x08EE, 0x0004, 0x001B)                            # bset #4,27(a6)   max
+a.L('sb_tp'); a.w(0x241F)                              # move.l (sp)+,d2
+a.L('sb_nt')
 if_original('sb_r')
 up, dn, lf, rt = (p * 0x80 for p in HITBOX)
 a.w(0x2D7C); a.l(up << 16 | dn); a.w(0x0008)   # move.l #up:down,8(a6)
@@ -470,11 +527,13 @@ a.L('mn_nd')
 a.w(0x0801, 0x0007); a.bcc_s(BEQ, 'mn_loop')        # btst #7,d1  Start
 a.w(0x1039); a.l(RAM_MENUSEL)                        # move.b (MENUSEL).l,d0
 a.bcc_s(BNE, 'mn_n0')
+a.w(0x4239); a.l(RAM_TRAIN)                          # clr.b (TRAIN)  normal game
 for r in range(4):                                   # clear the menu rows, then the original difficulty screen
     lea_a0('mclr%d' % r); jsr(0x8062)
 a.jmp(0x924)
 a.L('mn_n0')
 a.w(0x0C00, 0x0003); a.bcc_w(BEQ, 'OPTIONS')         # OPTIONS
+a.w(0x0C00, 0x0001); a.bcc_w(BEQ, 'TRAINING')        # TRAINING
 a.bcc_w(BRA, 'mn_loop')                              # TRAINING / MUSIC: not built yet
 
 a.L('OPTIONS')
@@ -516,6 +575,97 @@ lea_a0('OPTFLAGS'); a.w(0xE540, 0x2270, 0x0000)   # asl.w #2,d0 / movea.l 0(a0,d
 a.w(0x0A11, 0x0001)                    # eori.b #1,(a1)   toggle
 a.bcc_s(BRA, 'op_mv')
 
+
+# --- Training screen (layout B): 7 rows, the copyright lines are hidden while it is open
+def tr_sel():                          # d1 = 1 if row d3 is selected
+    a.w(0x7000, 0x1039); a.l(RAM_TRSEL); a.w(0x7200, 0xB003, 0x6602, 0x7201)
+def tr_clear_restore():                # clear rows 14-26, redraw the title's three copyright lines
+    for r in range(7):
+        lea_a0('trclr%d' % r); jsr(0x8062)
+    for d in (0x80A8, 0x80C2, 0x80E0):
+        a.w(0x41F9); a.l(d); jsr(0x8062)
+a.L('TRAINING')
+beep(); a.w(0x4239); a.l(RAM_TRSEL)
+a.L('tr_draw')
+a.w(0x7600)                            # moveq #0,d3   row
+a.L('tr_dl')
+tr_sel()
+a.w(0x3003, 0xD040, 0xD041, 0xE540)    # d0 = (row*2 + sel)*4
+lea_a0('TRLBL'); a.w(0x2070, 0x0000); jsr(0x8062)
+a.w(0x0C03, 0x0005); a.bcc_s(BCC, 'tr_nx')            # rows 5-6 have no value
+a.w(0x7400)                                           # moveq #0,d2
+lea_a0('TRVADDR'); a.w(0x3003, 0xE540, 0x2270, 0x0000, 0x1411)   # a1 = TRVADDR[row] / move.b (a1),d2
+a.w(0x0C03, 0x0001); a.bcc_s(BNE, 'tr_v2')            # POINT: last point shows BOSS
+a.w(0x7000, 0x1039); a.l(RAM_TRSTG)
+lea_a0('TRPCOUNT'); a.w(0x1030, 0x0000, 0x5300, 0xB400)   # d0 = count-1 / cmp.b d0,d2
+a.bcc_s(BNE, 'tr_v2'); a.w(0x7414)                    # moveq #20,d2
+a.L('tr_v2')
+lea_a0('TRVBASE'); a.w(0x3003, 0xE540, 0x2270, 0x0000)  # a1 = value table of this row
+tr_sel()
+a.w(0x3002, 0xD040, 0xD041, 0xE540, 0x2071, 0x0000)   # d0 = (v*2+sel)*4 / movea.l 0(a1,d0.w),a0
+jsr(0x8062)
+a.L('tr_nx')
+a.w(0x5203, 0x0C03, 0x0007); a.bcc_w(BCS, 'tr_dl')
+a.L('tr_loop')
+wait1(); edges()
+a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'tr_nu')                       # Up
+a.w(0x5339); a.l(RAM_TRSEL); a.bcc_s(0x6A, 'tr_mv')
+a.w(0x13FC, 0x0006); a.l(RAM_TRSEL); a.bcc_s(BRA, 'tr_mv')
+a.L('tr_nu')
+a.w(0x0801, 0x0001); a.bcc_s(BEQ, 'tr_nd')                       # Down
+a.w(0x5239); a.l(RAM_TRSEL)
+a.w(0x0C39, 0x0007); a.l(RAM_TRSEL); a.bcc_s(BCS, 'tr_mv')
+a.w(0x4239); a.l(RAM_TRSEL)
+a.L('tr_mv'); beep(); a.bcc_w(BRA, 'tr_draw')
+a.L('tr_nd')
+a.w(0x0801, 0x0007); a.bcc_w(BNE, 'tr_start')                    # Start
+a.w(0x0201, 0x000C); a.bcc_s(BEQ, 'tr_loop')                     # Left / Right
+a.w(0x7000, 0x1039); a.l(RAM_TRSEL)
+a.w(0x0C00, 0x0005); a.bcc_s(BCC, 'tr_loop')                     # START / EXIT rows: no value
+a.w(0x3600, 0xE543); lea_a0('TRVADDR'); a.w(0x2270, 0x3000)      # a1 = TRVADDR[row]
+a.w(0x0C00, 0x0001); a.bcc_s(BNE, 'tr_mx')
+a.w(0x7000, 0x1039); a.l(RAM_TRSTG); lea_a0('TRPCOUNT'); a.w(0x1430, 0x0000)   # d2 = point count
+a.bcc_s(BRA, 'tr_ch')
+a.L('tr_mx')
+lea_a0('TRMAX'); a.w(0x1430, 0x0000)                             # d2 = value count of the row
+a.L('tr_ch')
+a.w(0x7600, 0x1611)                                              # moveq #0,d3 / move.b (a1),d3
+a.w(0x0801, 0x0003); a.bcc_s(BEQ, 'tr_lf')
+a.w(0x5203, 0xB602); a.bcc_s(BCS, 'tr_st'); a.w(0x7600); a.bcc_s(BRA, 'tr_st')   # Right: wrap to 0
+a.L('tr_lf')
+a.w(0x5303); a.bcc_s(0x6A, 'tr_st'); a.w(0x1602, 0x5303)         # Left: wrap to count-1
+a.L('tr_st')
+a.w(0x1283)                                                      # move.b d3,(a1)
+a.w(0x4A39); a.l(RAM_TRSEL); a.bcc_s(BNE, 'tr_mv2')
+a.w(0x4239); a.l(RAM_TRPNT)                                      # new stage: back to its first point
+a.L('tr_mv2'); a.bcc_w(BRA, 'tr_mv')
+a.L('tr_start')
+a.w(0x0C39, 0x0006); a.l(RAM_TRSEL); a.bcc_w(BEQ, 'tr_exit')
+a.w(0x13FC, 0x0001); a.l(RAM_TRAIN)                              # training start
+tr_clear_restore()
+a.jmp(0x924)                                                     # difficulty screen, then the game
+a.L('tr_exit')
+tr_clear_restore()
+beep(); a.bcc_w(BRA, 'mn_draw')
+
+# --- game start, just before the first stage build ($B5A): place a training start
+a.L('TRAINGO')
+a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_s(BEQ, 'tg_x')
+a.w(0x0839, 0x0007); a.l(0xFF0001); a.bcc_s(BNE, 'tg_x')         # not in the demo
+a.w(0x4239); a.l(RAM_TRAIN)
+a.w(0x48E7, 0x4080)                                              # movem.l d1/a0,-(sp)
+a.w(0x7000, 0x1039); a.l(RAM_TRSTG)
+lea_a0('TRPSTART'); a.w(0x7200, 0x1230, 0x0000)                  # d1 = first index of the stage
+a.w(0x1039); a.l(RAM_TRPNT); a.w(0xD240, 0xD241, 0xD241)         # d1 = (first + point) * 4
+lea_a0('TRPTAB')
+a.w(0x33F0, 0x1000); a.l(0xFF0032)                               # progress (the build rewinds it to the target)
+a.w(0x33F0, 0x1002); a.l(0xFF0038)                               # music of that point
+a.w(0x08F9, 0x0000); a.l(0xFF002F)                               # first spawn plays $FF0038
+a.w(0x13FC, 0x0001); a.l(RAM_TRSPAWN)
+a.w(0x4CDF, 0x0102)                                              # movem.l (sp)+,d1/a0
+a.L('tg_x')
+a.w(0x7000); a.jmp(0x2D94)                                       # original: moveq #0,d0 / bra.w $2D94
+
 a.L('MENUPTR')
 for i in range(4):
     for sel in (0, 1): a.fix.append(('l', len(a.b), 'mt%d%d' % (i, sel))); a.l(0)
@@ -534,6 +684,34 @@ for i in range(4):
     for val in (0, 1):
         for sel in (0, 1):
             a.L('ot%d%d%d' % (i, val, sel)); a.w(*opt_line(i, val if OPT_ROWS[i][1] else 0, sel))
+
+TRP = training_points(open(sys.argv[1], 'rb').read())   # tables $1A46/$1A82 of the source ROM
+a.L('TRPTAB')
+for pts in TRP:
+    for q, t, mus in pts: a.w(q, mus)
+a.L('TRPSTART'); n = 0
+for pts in TRP: a.b.append(n); n += len(pts)
+a.L('TRPCOUNT')
+for pts in TRP: assert 1 < len(pts) <= 20; a.b.append(len(pts))
+a.L('TRMAX'); a.b += bytes([5, 20, 3, 3, 2]); a.b += b'\0' * ((-len(a.b)) % 2)
+a.L('TRVADDR')
+for f in (RAM_TRSTG, RAM_TRPNT, RAM_TRWPN, RAM_TRPWR, RAM_ORIGINAL): a.l(f)
+a.L('TRVBASE')
+for i in range(5): a.fix.append(('l', len(a.b), 'trvt%d' % i)); a.l(0)
+a.L('TRLBL')
+for i in range(7):
+    for sel in (0, 1): a.fix.append(('l', len(a.b), 'trl%d%d' % (i, sel))); a.l(0)
+for i in range(5):
+    a.L('trvt%d' % i)
+    for v in range(len(TR_VALUES[i])):
+        for sel in (0, 1): a.fix.append(('l', len(a.b), 'trv%d_%d%d' % (i, v, sel))); a.l(0)
+for i in range(7):
+    for sel in (0, 1): a.L('trl%d%d' % (i, sel)); a.w(*tr_label(i, sel))
+for i in range(5):
+    for v in range(len(TR_VALUES[i])):
+        for sel in (0, 1): a.L('trv%d_%d%d' % (i, v, sel)); a.w(*tr_value(i, v, sel))
+for r in range(7):
+    a.L('trclr%d' % r); a.w(*text_line(TR_ROWS[r], ''))
 
 code = a.done()
 L = a.labels
@@ -565,6 +743,7 @@ patches = [
     (0x1E40, '2D700000000C', jsr_b(L['XBOX']), 'per-frame hitbox width (Redux keeps 2 px)'),
     (0x1E52, '068100061540', jsr_b(L['SHIPSRC']), 'ship graphics source (marked copy)'),
     (0x0624, '610000B0640C', jsr_b(L['PCONT1']), 'ship vs enemy with HP: box test + pixel table'),
+    (0x0B5A, '700060002236', bytes.fromhex('4EF9') + struct.pack('>I', L['TRAINGO']), 'game start: training position'),
     (0x0914, '61002BA661002FF4', bytes.fromhex('4EF9') + struct.pack('>I', L['MENU']) + NOP, 'title: Start opens the menu'),
     (0x0662, '610000726510', jsr_b(L['PCONT2']), 'ship vs one-hit enemy: box test + pixel table'),
     (0x06BC, '6100005E640A', jsr_b(L['PBULLET']), 'ship vs enemy bullet: box test + pixel table'),

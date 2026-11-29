@@ -115,9 +115,7 @@
 - The hitbox marker's glow uses slot 2, so the core glows in the current weapon's colour.
 
 ## Status (2026-11-29, afternoon)
-- Built and pushed, NOT yet copied to the test folder (PC offline): main CRC32 1498E038, trial 1A65B18F
-  (14 px disc hitbox, $242 marker ring, title menu). First thing next session: ship both, verify on the PC.
-- Last build in the test folder: main 71E6469E, trial 5EC1E565 (10x10 hitbox, no menu).
+- In the test folder (CRCs checked on the PC): main 084EC7F5, trial 88082999 (menu + Training mode).
 - Main: 14 px disc hitbox matching the marker, 2 chips/level with halved drops, 3 bombs, 54-frame bomb,
   base speed = one speed chip ($11), blue 1.25x, booster flame, Down + speed chip, pause fix, title menu.
 - Trial: main + CHIPS_PER_LEVEL=3.
@@ -126,15 +124,14 @@
   - 2 vs 3 chips per level (trial).
   - Booster flame box size: maybe shrink to the flame pixels only.
   - Keep the Booster On/Off option in Options? (added as a switch, default On)
-- Still to build: Training mode (stage/checkpoint via $FF0032, weapon/level via the $1BD8 spawn path),
-  music player (identify remaining track IDs), 50 Hz music tempo option (label TBD), web patcher + release.
+- Still to build: music player (identify remaining track IDs), 50 Hz music tempo option (label TBD), web patcher + release.
 
 ## Title menu (style A)
 - Hook $914 (start of the difficulty screen, reached from $B6C after Start on the title) -> jmp MENU.
   MENU repeats the screen setup calls ($34BC, $390E, $31D4, $DE2), then loops on $2D94 (wait one frame).
 - Items: GAME START / TRAINING / MUSIC / OPTIONS; the selected item is drawn in brackets.
   GAME START clears the menu rows and jumps to $924 (the original difficulty screen).
-  TRAINING and MUSIC are placeholders (do nothing yet).
+  MUSIC is a placeholder (does nothing yet).
 - OPTIONS: RULES REDUX/ORIGINAL ($FF1C02), HITBOX SHOW/HIDE ($FF1C07), BOOSTER ON/OFF ($FF1C08), EXIT.
   Left/Right/Start toggle. Flags live above the game-start clear, so they persist until power-off.
 - RAM: $FF1C05 menu row, $FF1C06 options row.
@@ -162,3 +159,20 @@
 - Music tempo option: the sound driver ticks once per Z80 vblank interrupt (handler at Z80 $0038 = five calls
   + RETI), so music written for 50 Hz plays 20% fast at 60 Hz. Fix: skip 1 tick in 6 on NTSC (music only or
   all sound). mdsim confirmed tick-driven. Label undecided: the user does not want "as composed".
+
+## Training mode (layout B)
+- Rows 14-26: STAGE, POINT, WEAPON, POWER, RULES, START, EXIT. The copyright lines (descriptors $80A8, $80C2,
+  $80E0, drawn by $E2C) are overwritten while it is open and redrawn on START/EXIT.
+- POINT = the game's own respawn points: every position the death rewind ($14C4, table $1A82: groups
+  -4,-3,-2,0,+1, default -1) can land on, from the stage start up to the boss restart (shown as BOSS).
+  10/10/8/8/11 points. Built at build time from the source ROM (training_points()).
+- Start: RAM_TRAIN=1, then the normal difficulty screen ($924). Hook $B5A (end of game init, before the first
+  stage build): stores a position that the build's rewind turns into the chosen point, the point's music in
+  $FF0038, sets bit 0 of $FF002F (first spawn plays $FF0038 instead of track 1), RAM_TRSPAWN=1. Skipped in demo.
+- SPAWNBOX: RAM_TRSPAWN -> weapon*8 to +32/+34, power 2 = level 1, power 3 = level 1 + max bit (the game
+  then reports level 2). Applies under both rules. Deaths and chips after that behave normally.
+- $FF1820 is the respawn sequence state (0 = rebuild from $FF0032; the rebuild also takes a life).
+- RAM: $FF1C09 cursor, $FF1C0A stage, $FF1C0B point, $FF1C0C weapon, $FF1C0D power, $FF1C0E start flag,
+  $FF1C0F spawn flag. Settings persist until power-off.
+- mdsim: screen, wrap, exit/copyright restore, starts at S1-S5 incl. BOSS points (pos, area, music, HUD stage),
+  weapon/power at spawn, normal GAME START still begins at position 0.
