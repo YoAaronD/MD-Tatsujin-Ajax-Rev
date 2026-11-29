@@ -114,20 +114,36 @@
   (An earlier note called the blue set the "stage 4 palette": wrong, the survey bot had picked up blue.)
 - The hitbox marker's glow uses slot 2, so the core glows in the current weapon's colour.
 
-## Status at end of session (2026-11-29, ~01:30 MST)
-- Built and pushed, NOT yet copied to the test folder (PC offline): main CRC32 A53EA3AF, trial 1B859DAB
-  (14 px disc hitbox). First thing next session: ship both, verify CRCs on the PC.
-- Main: 10x10 hitbox (glowing-core marker, glow = weapon colour), 2 chips/level with halved drops, 3 bombs,
-  54-frame bomb, base speed = one speed chip ($11), blue 1.25x, booster flame, Down + speed chip, pause fix.
+## Status (2026-11-29, afternoon)
+- Built and pushed, NOT yet copied to the test folder (PC offline): main CRC32 1498E038, trial 1A65B18F
+  (14 px disc hitbox, $242 marker ring, title menu). First thing next session: ship both, verify on the PC.
+- Last build in the test folder: main 71E6469E, trial 5EC1E565 (10x10 hitbox, no menu).
+- Main: 14 px disc hitbox matching the marker, 2 chips/level with halved drops, 3 bombs, 54-frame bomb,
+  base speed = one speed chip ($11), blue 1.25x, booster flame, Down + speed chip, pause fix, title menu.
 - Trial: main + CHIPS_PER_LEVEL=3.
 - Open decisions (user sleeping on them):
-  - Stored chips: user leans toward capping the stock at one level's worth (alternative: respawn uses the
-    original 5 chips per level while collection stays at 2).
+  - Stored chips: user leans toward capping the stock at one level's worth.
   - 2 vs 3 chips per level (trial).
-  - Booster flame box size: user may want it shrunk to the flame pixels only (measure across flame frames).
-- Still to build: title-screen menu (Game / Training / Music, Original/Redux) on the real title screen,
-  Training mode (stage/checkpoint via $FF0032, weapon/level via the $1BD8 spawn path), music player
-  (identify remaining track IDs), web patcher + release.
+  - Booster flame box size: maybe shrink to the flame pixels only.
+  - Keep the Booster On/Off option in Options? (added as a switch, default On)
+- Still to build: Training mode (stage/checkpoint via $FF0032, weapon/level via the $1BD8 spawn path),
+  music player (identify remaining track IDs), 50 Hz music tempo option (label TBD), web patcher + release.
+
+## Title menu (style A)
+- Hook $914 (start of the difficulty screen, reached from $B6C after Start on the title) -> jmp MENU.
+  MENU repeats the screen setup calls ($34BC, $390E, $31D4, $DE2), then loops on $2D94 (wait one frame).
+- Items: GAME START / TRAINING / MUSIC / OPTIONS; the selected item is drawn in brackets.
+  GAME START clears the menu rows and jumps to $924 (the original difficulty screen).
+  TRAINING and MUSIC are placeholders (do nothing yet).
+- OPTIONS: RULES REDUX/ORIGINAL ($FF1C02), HITBOX SHOW/HIDE ($FF1C07), BOOSTER ON/OFF ($FF1C08), EXIT.
+  Left/Right/Start toggle. Flags live above the game-start clear, so they persist until power-off.
+- RAM: $FF1C05 menu row, $FF1C06 options row.
+- Text uses $8062 descriptors. Plane B is scrolled 40 px on the title, so visible columns are 5..34
+  (text_line col=7 centres a 26-column line).
+- Pad: $FF0059 current, $FF005B previous; edges = current & ~previous. Beep = $3466 with d0=$20.
+- mdsim flow test: menu, cursor wrap, options toggles, exit, difficulty screen, game start all OK.
+- The difficulty-screen secret code did not trigger in mdsim on either the original or Redux ROM
+  (input mapping in the test, not the menu): still to check on hardware.
 
 ## Pixel-table hitbox (disc, 14 px across)
 - The ship's three hit checks are wrapped: $624 (enemy with HP, summed boxes $6D6), $662 (one-hit enemy,

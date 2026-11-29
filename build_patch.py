@@ -50,8 +50,39 @@ RAM_BLUEACC = 0xFF1C01
 RAM_BTICK = 0xFF1C03     # booster slow-damage frame counter
 RAM_BOOSTOBJ = 0xFF1C20  # 32-byte fake object holding the flame's box (status word at +24)
 RAM_PAUSED = 0xFF1C04    # set while the game is paused (PAUSE_FIX)
+RAM_MENUSEL = 0xFF1C05   # title menu cursor
+RAM_OPTSEL = 0xFF1C06    # options screen cursor
+RAM_HIDEHB = 0xFF1C07    # 1 = hide the hitbox marker (Options)
+RAM_NOBOOST = 0xFF1C08   # 1 = booster flame off (Options)
 RAM_ORIGINAL = 0xFF1C02  # 0 = Redux (default after power-on), nonzero = Original rules
 # ------------------------------------------
+
+# ---------------- title menu text ----------------
+def text_tiles(t):
+    out = []
+    for ch in t:
+        if ch == ' ': out.append(0x83E4)
+        elif 'A' <= ch <= 'Z': out.append(0x03E6 + ord(ch) - 65)
+        elif '0' <= ch <= '9': out.append(0x83B4 + ord(ch) - 48)
+        elif ch == '(': out.append(0x83CD)
+        elif ch == ')': out.append(0x83CE)
+        else: raise ValueError(ch)
+    return out
+def text_line(row, t, col=7, width=26):   # plane B is scrolled 40 px on the title: visible columns 5..34
+    """Descriptor for the game's text routine $8062: VRAM address, nametable words, $FFFF (plane B)."""
+    t = t.ljust(width)[:width]
+    return [0x2000 + row * 128 + col * 2] + text_tiles(t) + [0xFFFF]
+MENU_ITEMS = ['GAME START', 'TRAINING', 'MUSIC', 'OPTIONS']
+MENU_ROWS = [14, 16, 18, 20]
+def menu_line(i, sel):
+    n = MENU_ITEMS[i]
+    return text_line(MENU_ROWS[i], ' ' * 8 + ('(' + n + ')' if sel else ' ' + n + ' '))
+OPT_ROWS = [('RULES', ('REDUX', 'ORIGINAL')), ('HITBOX', ('SHOW', 'HIDE')), ('BOOSTER', ('ON', 'OFF')), ('EXIT', None)]
+def opt_line(i, val, sel):
+    lab, vals = OPT_ROWS[i]
+    body = lab.ljust(9) + (vals[val] if vals else '')
+    body = body.rstrip()
+    return text_line(MENU_ROWS[i], ' ' + ('(' + body + ')' if sel else ' ' + body + ' '))
 
 def hit_mask():
     """14 words, one per pixel row -7..6 (screen order, top = ahead); bit c = column c-7. Same disc as the marker."""
@@ -204,6 +235,7 @@ a.L('BOOST')
 a.w(0x48E7, 0xFFFE)                    # movem.l d0-d7/a0-a6,-(sp)
 if BOOSTER:
     a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_w(BNE, 'bt_done')   # Original rules: no booster
+    a.w(0x4A39); a.l(RAM_NOBOOST); a.bcc_w(BNE, 'bt_done')    # Options: booster off
     a.w(0x3039); a.l(0xFF00C8)         # move.w ($FF00C8).l,d0   player status
     a.w(0x0240, 0xC000, 0x0C40, 0x8000)  # andi.w #$C000,d0 / cmpi.w #$8000,d0  alive, not hit
     a.bcc_w(BNE, 'bt_done')
@@ -319,6 +351,7 @@ a.L('SHIPSRC')
 a.w(0x0681); a.l(SHIP_GFX)             # addi.l #$61540,d1
 if SHOW_HITBOX:
     if_original('ss_r')
+    a.w(0x4A39); a.l(RAM_HIDEHB); a.bcc_s(BNE, 'ss_r')     # Options: hitbox hidden
     a.w(0x0681); a.l(SHIP_COPY - SHIP_GFX)   # addi.l #(copy - original),d1
 a.L('ss_r'); a.w(RTS)
 
@@ -398,6 +431,110 @@ a.L('pb_miss'); drop_ret_jmp(0x6CC)
 a.L('MASKTAB')
 for wd in hit_mask(): a.w(wd)
 
+# ---------------- title menu ----------------
+# Entered in place of the first two instructions of the difficulty screen ($914: bsr $34BC / bsr $390E).
+# Game Start continues the original code at $924 (difficulty line, secret code input, game start).
+def jsr(t): a.w(0x4EB9); a.l(t)
+def jsr_l(lab): a.w(0x4EB9); a.fix.append(('l', len(a.b), lab)); a.l(0)
+def lea_a0(lab): a.w(0x41F9); a.fix.append(('l', len(a.b), lab)); a.l(0)
+def wait1():                           # moveq #0,d0 / jsr $2D94   (one vblank)
+    a.w(0x7000); jsr(0x2D94)
+def edges():                           # d1 = buttons pressed this frame ($FF0059 & ~$FF005B)
+    a.w(0x1239); a.l(0xFF0059); a.w(0x1439); a.l(0xFF005B); a.w(0x4602, 0xC202)   # move.b / move.b / not.b d2 / and.b d2,d1
+def beep(): a.w(0x7020); jsr(0x3466)  # moveq #32,d0 / jsr $3466   (the game's cursor sound)
+
+a.L('MENU')
+jsr(0x34BC); jsr(0x390E); jsr(0x31D4); jsr(0xDE2)     # the setup $914-$920 did
+a.L('mn_draw')
+a.w(0x7600)                            # moveq #0,d3   item index
+a.L('mn_dl')
+a.w(0x7000, 0x1039); a.l(RAM_MENUSEL)  # moveq #0,d0 / move.b (MENUSEL).l,d0
+a.w(0x7200, 0xB003, 0x6602, 0x7201)    # moveq #0,d1 / cmp.b d3,d0 / bne.s +2 / moveq #1,d1   d1 = selected?
+a.w(0x3003, 0xD040, 0xD041, 0xE540)    # move.w d3,d0 / add.w d0,d0 / add.w d1,d0 / asl.w #2,d0   (item*2+sel)*4
+lea_a0('MENUPTR'); a.w(0x2070, 0x0000) # movea.l 0(a0,d0.w),a0
+jsr(0x8062)
+a.w(0x5203, 0x0C03, 0x0004)            # addq.b #1,d3 / cmpi.b #4,d3
+a.bcc_s(BCS, 'mn_dl')
+a.L('mn_loop')
+wait1(); edges()
+a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'mn_nu')          # btst #0,d1  Up
+a.w(0x5339); a.l(RAM_MENUSEL); a.bcc_s(0x6A, 'mn_mv')   # subq.b #1,(MENUSEL) / bpl
+a.w(0x13FC, 0x0003); a.l(RAM_MENUSEL); a.bcc_s(BRA, 'mn_mv')
+a.L('mn_nu')
+a.w(0x0801, 0x0001); a.bcc_s(BEQ, 'mn_nd')          # btst #1,d1  Down
+a.w(0x5239); a.l(RAM_MENUSEL)
+a.w(0x0C39, 0x0004); a.l(RAM_MENUSEL); a.bcc_s(BCS, 'mn_mv')
+a.w(0x4239); a.l(RAM_MENUSEL)
+a.L('mn_mv'); beep(); a.bcc_w(BRA, 'mn_draw')
+a.L('mn_nd')
+a.w(0x0801, 0x0007); a.bcc_s(BEQ, 'mn_loop')        # btst #7,d1  Start
+a.w(0x1039); a.l(RAM_MENUSEL)                        # move.b (MENUSEL).l,d0
+a.bcc_s(BNE, 'mn_n0')
+for r in range(4):                                   # clear the menu rows, then the original difficulty screen
+    lea_a0('mclr%d' % r); jsr(0x8062)
+a.jmp(0x924)
+a.L('mn_n0')
+a.w(0x0C00, 0x0003); a.bcc_w(BEQ, 'OPTIONS')         # OPTIONS
+a.bcc_w(BRA, 'mn_loop')                              # TRAINING / MUSIC: not built yet
+
+a.L('OPTIONS')
+beep(); a.w(0x4239); a.l(RAM_OPTSEL)
+a.L('op_draw')
+a.w(0x7600)
+a.L('op_dl')
+a.w(0x7000, 0x1039); a.l(RAM_OPTSEL)
+a.w(0x7200, 0xB003, 0x6602, 0x7201)    # d1 = selected?
+# value of row d3 -> d2 (0/1): rows 0..2 read their flag byte; row 3 has none
+a.w(0x7400)                            # moveq #0,d2
+lea_a0('OPTFLAGS'); a.w(0x3003, 0xE540, 0x2270, 0x0000)   # move.w d3,d0 / asl.w #2,d0 / movea.l 0(a0,d0.w),a1
+a.w(0x2009); a.bcc_s(BEQ, 'op_nv')     # move.l a1,d0 / beq  (no flag)
+a.w(0x4A11); a.bcc_s(BEQ, 'op_nv'); a.w(0x7401)          # tst.b (a1) / beq / moveq #1,d2
+a.L('op_nv')
+a.w(0x3003, 0xE540, 0xD042, 0xD042, 0xD041, 0xE540)      # d0 = ((row*4 + val*2) + sel) * 4
+lea_a0('OPTPTR'); a.w(0x2070, 0x0000)
+jsr(0x8062)
+a.w(0x5203, 0x0C03, 0x0004); a.bcc_s(BCS, 'op_dl')
+a.L('op_loop')
+wait1(); edges()
+a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'op_nu')
+a.w(0x5339); a.l(RAM_OPTSEL); a.bcc_s(0x6A, 'op_mv')
+a.w(0x13FC, 0x0003); a.l(RAM_OPTSEL); a.bcc_s(BRA, 'op_mv')
+a.L('op_nu')
+a.w(0x0801, 0x0001); a.bcc_s(BEQ, 'op_nd')
+a.w(0x5239); a.l(RAM_OPTSEL)
+a.w(0x0C39, 0x0004); a.l(RAM_OPTSEL); a.bcc_s(BCS, 'op_mv')
+a.w(0x4239); a.l(RAM_OPTSEL)
+a.L('op_mv'); beep(); a.bcc_w(BRA, 'op_draw')
+a.L('op_nd')
+a.w(0x0201, 0x008C)                    # andi.b #$8C,d1   Left / Right / Start
+a.bcc_s(BEQ, 'op_loop')
+a.w(0x7000, 0x1039); a.l(RAM_OPTSEL)
+a.w(0x0C00, 0x0003); a.bcc_s(BNE, 'op_tg')
+beep(); a.bcc_w(BRA, 'mn_draw')        # EXIT -> back to the menu
+a.L('op_tg')
+lea_a0('OPTFLAGS'); a.w(0xE540, 0x2270, 0x0000)   # asl.w #2,d0 / movea.l 0(a0,d0.w),a1
+a.w(0x0A11, 0x0001)                    # eori.b #1,(a1)   toggle
+a.bcc_s(BRA, 'op_mv')
+
+a.L('MENUPTR')
+for i in range(4):
+    for sel in (0, 1): a.fix.append(('l', len(a.b), 'mt%d%d' % (i, sel))); a.l(0)
+a.L('OPTFLAGS')
+for f in (RAM_ORIGINAL, RAM_HIDEHB, RAM_NOBOOST, 0): a.l(f)
+a.L('OPTPTR')
+for i in range(4):
+    for val in (0, 1):
+        for sel in (0, 1): a.fix.append(('l', len(a.b), 'ot%d%d%d' % (i, val, sel))); a.l(0)
+for i in range(4):
+    for sel in (0, 1):
+        a.L('mt%d%d' % (i, sel)); a.w(*menu_line(i, sel))
+for r in range(4):
+    a.L('mclr%d' % r); a.w(*text_line(MENU_ROWS[r], ''))
+for i in range(4):
+    for val in (0, 1):
+        for sel in (0, 1):
+            a.L('ot%d%d%d' % (i, val, sel)); a.w(*opt_line(i, val if OPT_ROWS[i][1] else 0, sel))
+
 code = a.done()
 L = a.labels
 assert FREE + len(code) <= FREE_END
@@ -428,6 +565,7 @@ patches = [
     (0x1E40, '2D700000000C', jsr_b(L['XBOX']), 'per-frame hitbox width (Redux keeps 2 px)'),
     (0x1E52, '068100061540', jsr_b(L['SHIPSRC']), 'ship graphics source (marked copy)'),
     (0x0624, '610000B0640C', jsr_b(L['PCONT1']), 'ship vs enemy with HP: box test + pixel table'),
+    (0x0914, '61002BA661002FF4', bytes.fromhex('4EF9') + struct.pack('>I', L['MENU']) + NOP, 'title: Start opens the menu'),
     (0x0662, '610000726510', jsr_b(L['PCONT2']), 'ship vs one-hit enemy: box test + pixel table'),
     (0x06BC, '6100005E640A', jsr_b(L['PBULLET']), 'ship vs enemy bullet: box test + pixel table'),
 ]
