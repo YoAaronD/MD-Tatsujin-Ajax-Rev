@@ -18,9 +18,9 @@ def opt(name, default):
 # Player bullet hitbox, half-extents in pixels (up, down, left, right) from the ship's
 # position (the centre of its 32x32 sprite). Original: 10, 13, 11, 11 (~22x23 px).
 HITBOX      = (5, 5, 5, 5)   # 10x10 px (history: 4x4, then 6x6; original ~22x23)
-SHOW_HITBOX = opt('SHOW_HITBOX', True)  # Redux: a white 4x4 dot (black outline) painted on the ship over the hitbox
+SHOW_HITBOX = opt('SHOW_HITBOX', True)  # Redux: hitbox marker (glowing core, grey ring, black outline) painted on the ship
 SHIP_GFX    = 0x61540                   # ship tilt frames: $61540 + word[$2052 + tilt*4], 16 tiles (32x32) each
-SHIP_FRAMES = (0x0000, 0x7120, 0x7320, 0x75A0)
+SHIP_FRAMES = (0x0000, 0x7120, 0x7320)   # level, tilt 1, tilt 2 (tilt counter only reaches $14, so the 4th table entry is never used)
 SHIP_COPY   = 0x090000                  # expansion copy of $61540-$61540+$7800 with the marker painted in
 START_BOMBS = opt('START_BOMBS', 3)     # original 3 (also used on continue); first Redux builds: 4
 BASE_SPEED  = opt('BASE_SPEED', 0x11)   # ship speed at spawn; original $0D. One speed chip: x8/6 -> $11
@@ -345,21 +345,17 @@ def marked_ship(rom):
     def put(fr, x, y, c):
         t = (x >> 3) * 4 + (y >> 3); o = fr + t * 32 + (y & 7) * 4 + (x & 7) // 2
         g[o] = (g[o] & 0x0F) | (c << 4) if x % 2 == 0 else (g[o] & 0xF0) | c
-    up, dn, lf, rt = HITBOX
-    x0, x1, y0, y1 = 16 - lf, 16 + rt - 1, 16 - up, 16 + dn - 1     # hitbox pixels, inclusive
+    # Hitbox marker (chosen by playtester): white core, glow in the hull's orange (palette 0 index 2,
+    # which stage 4 recolours to cyan along with the ship), grey ring ($8A8, index 15), black outline
+    # (index 5). Circles centred on the ship position, between sprite pixels 15 and 16.
     for fr in SHIP_FRAMES:
-        if max(HITBOX) <= 3:      # small box: filled white dot with a black outline
-            for y in range(y0 - 1, y1 + 2):
-                for x in range(x0 - 1, x1 + 2): put(fr, x, y, 5)
-            for y in range(y0, y1 + 1):
-                for x in range(x0, x1 + 1): put(fr, x, y, 1)
-        else:                     # larger box: white frame on the hitbox edge, black just outside, art kept inside
-            for y in range(y0 - 1, y1 + 2):
-                for x in range(x0 - 1, x1 + 2):
-                    edge_out = x in (x0 - 1, x1 + 1) or y in (y0 - 1, y1 + 1)
-                    edge_in = x in (x0, x1) or y in (y0, y1)
-                    if edge_out: put(fr, x, y, 5)
-                    elif edge_in: put(fr, x, y, 1)
+        for y in range(10, 22):
+            for x in range(10, 22):
+                r = ((x - 15.5) ** 2 + (y - 15.5) ** 2) ** 0.5
+                if r <= 1.6: put(fr, x, y, 1)
+                elif r <= 2.6: put(fr, x, y, 2)
+                elif 3.4 <= r < 4.3: put(fr, x, y, 15)
+                elif 4.3 <= r < 5.3: put(fr, x, y, 5)
     return bytes(g)
 
 def build(src, dst):
