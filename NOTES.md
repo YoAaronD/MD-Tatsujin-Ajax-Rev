@@ -33,6 +33,8 @@
   (+44); dies when damage >= HP (+28).
 - Bomb $20A0: object $FF17B0, box $6C00 each side, lasts $30 frames (cmpi at $2100). Cancels bullets ($5C8), hits enemies ($542).
 - Item collect $3990, jump table $3A48 by type: 1/2 life, 8 bomb, 9 red, A green, B blue, C speed, D chip ($3B2C).
+- Speed: player +52 ($FF00E4), template $0D; speed chip ($3B10) x8/6 up to the $21 cap: $0D->$11->$16->$1D->$26.
+  Redux spawns at $11 (SPAWNBOX). Measured in mdsim: 1.62 -> 2.12 px/frame.
 - Chip: $3B32 addq P; P==5 -> level up ($3B52), level 2 -> max flag. $1C30 converts stored P back into levels on respawn.
 - Item drop on enemy death $4152; descriptors at $4544 + 16*type (limit, limit ptr, table, count, sprite, attr).
 - Red level-3 pods: around $26E0-$2790 (box $600), not mapped yet.

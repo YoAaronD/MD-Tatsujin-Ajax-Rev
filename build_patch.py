@@ -19,6 +19,8 @@ def opt(name, default):
 # position (the centre of its 32x32 sprite). Original: 10, 13, 11, 11 (~22x23 px).
 HITBOX      = (2, 2, 2, 2)
 START_BOMBS = opt('START_BOMBS', 4)     # original 3 (also used on continue)
+BASE_SPEED  = opt('BASE_SPEED', 0x11)   # ship speed at spawn; original $0D. One speed chip: x8/6 -> $11
+                                        # (chips then go $16, $1D, $26 = same cap, one chip sooner)
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x3C)  # bomb blast duration; original $30 (48). +25% = $3C (60)
 CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 1)   # original 5
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
@@ -74,7 +76,7 @@ def drop_ret_jmp(t):    # leave the hooked caller and continue at t
     a.w(0x588F); a.jmp(t)              # addq.l #4,sp / jmp t
 RTS = 0x4E75
 
-# --- spawn: after the template copy ($1BCE), give Redux its small hitbox
+# --- spawn: after the template copy ($1BCE), give Redux its small hitbox and base speed
 a.L('SPAWNBOX')
 a.w(0x5240)                            # addq.w #1,d0        (original)
 a.w(0x3D41, 0x001E)                    # move.w d1,30(a6)    (original)
@@ -82,6 +84,7 @@ if_original('sb_r')
 up, dn, lf, rt = (p * 0x80 for p in HITBOX)
 a.w(0x2D7C); a.l(up << 16 | dn); a.w(0x0008)   # move.l #up:down,8(a6)
 a.w(0x2D7C); a.l(lf << 16 | rt); a.w(0x000C)   # move.l #left:right,12(a6)
+a.w(0x3D7C, BASE_SPEED, 0x0034)        # move.w #BASE_SPEED,52(a6)   speed
 a.L('sb_r'); a.w(RTS)
 
 # --- starting bombs ($AB2)
