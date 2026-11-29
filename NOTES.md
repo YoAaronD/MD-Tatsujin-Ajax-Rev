@@ -115,7 +115,7 @@
 - The hitbox marker's glow uses slot 2, so the core glows in the current weapon's colour.
 
 ## Status at end of session (2026-11-29, ~01:30 MST)
-- Built and pushed, NOT yet copied to the test folder (PC offline): main CRC32 2F25958F, trial 8E82593D
+- Built and pushed, NOT yet copied to the test folder (PC offline): main CRC32 A53EA3AF, trial 1B859DAB
   (14 px disc hitbox). First thing next session: ship both, verify CRCs on the PC.
 - Main: 10x10 hitbox (glowing-core marker, glow = weapon colour), 2 chips/level with halved drops, 3 bombs,
   54-frame bomb, base speed = one speed chip ($11), blue 1.25x, booster flame, Down + speed chip, pause fix.
@@ -136,7 +136,8 @@
   then MASKCHK looks the pixel up in a 14-row table (bit per column) that is the same disc as the marker.
 - Bullet: pixel = floor(((ship & $7F) + bullet - ship) / 128), row negated for y up.
   Enemy: closest point of the enemy's box to the ship centre (offsets -10 left, -12 right, -14 down, -16 up).
-- Marker: grey ring at radius 6..7 = the disc edge; core r <= 2 white, glow r <= 3.4 weapon colour.
+- Marker: rings black (r 4-5), dark grey $242 (5-6), light grey $8A8 (6-7 = disc edge); core r <= 2 white,
+  glow r <= 3.4 weapon colour. Chosen by the playtester.
 - mdsim: 19x19 bullet sweep hits exactly the 156 disc pixels; popcorn contact from 8 directions when its
   body's closest point is 5-7.7 px from centre (enemy moves ~1 px within the frame).
 - Original rules skip the table. Checkpoint of the previous 10x10 square: branch checkpoint/10x10-core-marker.

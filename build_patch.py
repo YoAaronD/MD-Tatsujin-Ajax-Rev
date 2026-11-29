@@ -439,16 +439,18 @@ def marked_ship(rom):
     def put(fr, x, y, c):
         t = (x >> 3) * 4 + (y >> 3); o = fr + t * 32 + (y & 7) * 4 + (x & 7) // 2
         g[o] = (g[o] & 0x0F) | (c << 4) if x % 2 == 0 else (g[o] & 0xF0) | c
-    # Hitbox marker: white core, glow in the hull's colour (palette 0 index 2 = weapon colour), grey ring
-    # (index 15) whose outer edge IS the hitbox edge. Pixel (col,row) offsets from the ship position,
+    # Hitbox marker (playtester's design): white core, glow in the weapon colour (index 2), then rings of
+    # black (5), dark grey $242 (12) and light grey $8A8 (15); the light ring's outer edge IS the hitbox edge. Pixel (col,row) offsets from the ship position,
     # sprite pixel (16+col, 16+row); r measured from the pixel centre.
     for fr in SHIP_FRAMES:
         for row in range(-HIT_R, HIT_R):
             for col in range(-HIT_R, HIT_R):
                 r = ((col + 0.5) ** 2 + (row + 0.5) ** 2) ** 0.5
-                if r <= 2.0: put(fr, 16 + col, 16 + row, 1)
-                elif r <= 3.4: put(fr, 16 + col, 16 + row, 2)
-                elif HIT_R - 1 <= r < HIT_R: put(fr, 16 + col, 16 + row, 15)
+                if r <= 2.0: put(fr, 16 + col, 16 + row, 1)                  # white core
+                elif r <= 3.4: put(fr, 16 + col, 16 + row, 2)                # glow, weapon colour
+                elif HIT_R - 3 <= r < HIT_R - 2: put(fr, 16 + col, 16 + row, 5)   # black ring
+                elif HIT_R - 2 <= r < HIT_R - 1: put(fr, 16 + col, 16 + row, 12)  # dark grey ring ($242)
+                elif HIT_R - 1 <= r < HIT_R: put(fr, 16 + col, 16 + row, 15)      # light grey ring = hitbox edge
     return bytes(g)
 
 def build(src, dst):
