@@ -43,6 +43,9 @@ class MD:
         self.pad = 0
         self.frames = 0
         self.audio = hasattr(L, 'snd_buf')
+        if self.audio:
+            L.snd_buf.restype = ctypes.POINTER(ctypes.c_int16)
+            L.snd_rate.restype = ctypes.c_double
 
     # --- running ---
     def run(self, n=1, pad=None, every=None):
@@ -107,3 +110,32 @@ class MD:
         arr = (ctypes.c_uint32 * len(pcs))(*pcs); self.L.md_set_breaks(arr, len(pcs)); self._bps = list(pcs)
     def hits(self):
         h = self.L.md_brk_hits(); return {pc: h[i] for i, pc in enumerate(self._bps)}
+
+    # --- audio / clips ---
+    def take_audio(self):
+        """Return and clear the audio produced since the last call (bytes, int16 stereo)."""
+        n = self.L.snd_count(); buf = ctypes.string_at(self.L.snd_buf(), n * 4); self.L.snd_clear()
+        return buf
+
+    def clip(self, path, frames, script=None, scale=2):
+        """Record frames to an MP4 with audio. script(i) -> buttons string for frame i (optional)."""
+        import tempfile, wave
+        w = self.L.md_width()
+        tmpd = tempfile.mkdtemp()
+        raw = os.path.join(tmpd, 'v.rgb'); wav = os.path.join(tmpd, 'a.wav')
+        self.take_audio()
+        audio = bytearray()
+        with open(raw, 'wb') as vf:
+            for i in range(frames):
+                if script: self.set_pad(script(i) or '')
+                self.L.md_frame(); self.frames += 1; self._check()
+                vf.write(self.frame_bytes())
+                audio += self.take_audio()
+        with wave.open(wav, 'wb') as wf:
+            wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(int(round(self.L.snd_rate()))); wf.writeframes(bytes(audio))
+        vfilter = 'crop=%d:224:0:0,scale=%d:%d:flags=neighbor' % (w, w * scale, 224 * scale)
+        subprocess.check_call(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '320x224',
+                               '-r', '59.922743', '-i', raw, '-i', wav, '-vf', vfilter, '-c:v', 'libx264', '-preset', 'veryfast',
+                               '-pix_fmt', 'yuv420p', '-crf', '18', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100',
+                               '-shortest', path])
+        return path

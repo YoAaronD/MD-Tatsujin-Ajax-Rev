@@ -205,7 +205,7 @@ void bus_write8(uint32_t a, uint32_t v) {
     if (a == 0xA11100) { md.z80_busreq = v & 1; return; }
     if (a == 0xA11200) { md.z80_reset = !(v & 1); return; }
     if ((a & 0xFFFFE0) == 0xC00000) {
-        if ((a & 0x1F) >= 0x10) return; /* PSG: TODO */
+        if ((a & 0x1F) >= 0x10) { extern void psg_write(uint8_t) __attribute__((weak)); if (psg_write && (a & 0x1F) == 0x11) psg_write(v); return; }
         bus_write16(a & ~1, (v << 8) | v);
         return;
     }
@@ -339,12 +339,21 @@ static void trace(uint32_t pc) {
 }
 extern void z80_run_line(void) __attribute__((weak));
 extern void audio_line(void) __attribute__((weak));
+extern void z80_vint(void) __attribute__((weak));
+extern void z80_reset_state(void) __attribute__((weak));
+extern void snd_reset(void) __attribute__((weak));
+extern int z80_state_size(void) __attribute__((weak));
+extern void *z80_state(void) __attribute__((weak));
+extern int snd_state_size(void) __attribute__((weak));
+extern void *snd_state(void) __attribute__((weak));
+static int extra_size(void) { return (z80_state_size ? z80_state_size() : 0) + (snd_state_size ? snd_state_size() : 0); }
 
 void md_frame(void) {
     int hint_ctr = R(10);
     for (int line = 0; line < LINES; line++) {
         md.line = line;
         if (line == 224) {
+            if (z80_vint) z80_vint();
             md.status_vblank = 1;
             md.vint_pending = 1;
             if (R(1) & 0x20) m68k_irq(6);
@@ -370,10 +379,12 @@ void md_frame(void) {
 int md_load(const uint8_t *data, uint32_t len) {
     free(rom); rom = malloc(len); memcpy(rom, data, len); rom_len = len;
     memset(&md, 0, sizeof md); md.version = 0xA0;
+    if (z80_reset_state) z80_reset_state();
+    if (snd_reset) snd_reset();
     m68k_reset();
     return 0;
 }
-void md_reset(void) { uint8_t v = md.version; memset(&md, 0, sizeof md); md.version = v; m68k_reset(); }
+void md_reset(void) { uint8_t v = md.version; memset(&md, 0, sizeof md); md.version = v; md.z80_reset = 1; if (z80_reset_state) z80_reset_state(); if (snd_reset) snd_reset(); m68k_reset(); }
 void md_set_version(int v) { md.version = v; }
 void md_set_pad(int port, int bits) { md.pad[port & 1] = bits; }
 uint8_t *md_fb(void) { return fb; }
@@ -389,11 +400,17 @@ uint32_t md_read16(uint32_t a) { return bus_read16(a & 0xFFFFFE); }
 uint32_t md_read8(uint32_t a) { return bus_read8(a & 0xFFFFFF); }
 void md_write8(uint32_t a, uint32_t v) { bus_write8(a & 0xFFFFFF, v); }
 void md_write16(uint32_t a, uint32_t v) { bus_write16(a & 0xFFFFFE, v); }
-int md_state_size(void) { return sizeof md + sizeof cpu; }
-void md_state_save(uint8_t *p) { memcpy(p, &md, sizeof md); memcpy(p + sizeof md, &cpu, sizeof cpu); }
+int md_state_size(void) { return sizeof md + sizeof cpu + extra_size(); }
+void md_state_save(uint8_t *p) {
+    memcpy(p, &md, sizeof md); p += sizeof md; memcpy(p, &cpu, sizeof cpu); p += sizeof cpu;
+    if (z80_state_size) { memcpy(p, z80_state(), z80_state_size()); p += z80_state_size(); }
+    if (snd_state_size) memcpy(p, snd_state(), snd_state_size());
+}
 void md_state_load(const uint8_t *p) {
     void (*t)(uint32_t) = cpu.trace_pc;
-    memcpy(&md, p, sizeof md); memcpy(&cpu, p + sizeof md, sizeof cpu); cpu.trace_pc = t;
+    memcpy(&md, p, sizeof md); p += sizeof md; memcpy(&cpu, p, sizeof cpu); p += sizeof cpu; cpu.trace_pc = t;
+    if (z80_state_size) { memcpy(z80_state(), p, z80_state_size()); p += z80_state_size(); }
+    if (snd_state_size) memcpy(snd_state(), p, snd_state_size());
 }
 void md_set_breaks(const uint32_t *pcs, int n) {
     nbrk = n > 16 ? 16 : n; memcpy(brk_pc, pcs, nbrk * 4); memset(md.brk_hits, 0, sizeof md.brk_hits);
