@@ -79,9 +79,16 @@ a.w(0x33FC, START_BOMBS); a.l(0xFF0050)
 a.L('bo_r'); a.w(RTS)
 
 # --- bomb duration compare ($2100); caller branches on the flags
+#     The skull flashes by toggling VDP reg $11 (window) on bit 2 of the counter: $9114 = full-screen
+#     window (skull), $918F = sidebar only. The original 48 frames happen to end on $918F; any other
+#     length must restore it when the bomb ends, or the skull stays on screen.
 a.L('BOMBCMP')
 if_original('bc_o')
-a.w(0x0C6E, BOMB_FRAMES, 0x001C); a.w(RTS)    # cmpi.w #BOMB_FRAMES,28(a6)
+a.w(0x0C6E, BOMB_FRAMES, 0x001C)       # cmpi.w #BOMB_FRAMES,28(a6)
+a.bcc_s(BNE, 'bc_r')
+a.w(0x33FC, 0x918F); a.l(0xC00004)     # move.w #$918F,($C00004).l  window back to the sidebar
+a.w(0x44FC, 0x0004)                    # move #4,ccr  (Z set: caller ends the bomb)
+a.L('bc_r'); a.w(RTS)
 a.L('bc_o'); a.w(0x0C6E, 0x0030, 0x001C); a.w(RTS)
 
 # --- chip pickup: level up when the count reaches N ($3B44: cmpi #5,(a0) / bne.w $3466)

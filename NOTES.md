@@ -55,3 +55,9 @@
   rebuilds area, rank and stream pointers ($44B08 + pos*640) from $FF0032. Any progress unit is a valid restart.
 - Spawn with preset weapon: $1BD8 (demo mode, $FF0001 bit 7): weapon = $FF0008*8, level 1 + max flag.
 - Sound queue $3466 (d0 = id) -> 12 slots at $FF000E. Demo mode mutes ids < 8 and $17-$1E.
+
+## Bomb skull
+- The skull is drawn on the window plane. $213C toggles VDP reg $11 on bit 2 of the bomb counter:
+  $9114 = full-screen window (skull), $918F = window on the HUD sidebar only (normal play).
+- The original 48 frames end on a $918F frame by luck. Redux writes $918F explicitly when the bomb ends
+  (BOMBCMP), so any BOMB_FRAMES works. Bomb button is B.
