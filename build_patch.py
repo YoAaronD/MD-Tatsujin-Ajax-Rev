@@ -61,6 +61,13 @@ RAM_TRWPN = 0xFF1C0C     # training: weapon 0 red / 1 green / 2 blue
 RAM_TRPWR = 0xFF1C0D     # training: power 0-2 (2 = max)
 RAM_TRAIN = 0xFF1C0E     # 1 = the next game start is a training start
 RAM_TRSPAWN = 0xFF1C0F   # 1 = apply the training weapon on the next spawn
+RAM_TEMPO = 0xFF1C10     # 0 = music at 50 Hz tempo (default), 1 = original NTSC speed (20% fast)
+RAM_TEMPOFX = 0xFF1C11   # 1 = the Z80 is currently skipping 1 tick in 6 (NTSC and RAM_TEMPO = 0)
+RAM_MUSEL = 0xFF1C12     # music screen cursor
+RAM_MUTRK = 0xFF1C13     # music: selected / playing track index
+RAM_MUALL = 0xFF1C14     # music: 0 = play one, 1 = play all in turn
+RAM_MUPLAY = 0xFF1C15    # music: 1 while a track started from the player is playing
+RAM_MUCNT = 0xFF1C16     # music: word, play-all progress (tempo-weighted)
 RAM_ORIGINAL = 0xFF1C02  # 0 = Redux (default after power-on), nonzero = Original rules
 # ------------------------------------------
 
@@ -84,12 +91,14 @@ MENU_ROWS = [14, 16, 18, 20]
 def menu_line(i, sel):
     n = MENU_ITEMS[i]
     return text_line(MENU_ROWS[i], ' ' * 8 + ('(' + n + ')' if sel else ' ' + n + ' '))
-OPT_ROWS = [('RULES', ('REDUX', 'ORIGINAL')), ('HITBOX', ('SHOW', 'HIDE')), ('BOOSTER', ('ON', 'OFF')), ('EXIT', None)]
+OPT_ROWS = [('RULES', ('REDUX', 'ORIGINAL')), ('HITBOX', ('SHOW', 'HIDE')), ('BOOSTER', ('ON', 'OFF')),
+            ('TEMPO', ('50HZ', '60HZ')), ('EXIT', None)]   # TEMPO label is a placeholder (user to decide)
+OPT_Y = [14, 16, 18, 20, 22]
 def opt_line(i, val, sel):
     lab, vals = OPT_ROWS[i]
     body = lab.ljust(9) + (vals[val] if vals else '')
     body = body.rstrip()
-    return text_line(MENU_ROWS[i], ' ' + ('(' + body + ')' if sel else ' ' + body + ' '))
+    return text_line(OPT_Y[i], ' ' + ('(' + body + ')' if sel else ' ' + body + ' '))
 
 # ---------------- training mode ----------------
 def rewind_table(rom):
@@ -131,6 +140,28 @@ def tr_label(i, sel):
     return text_line(TR_ROWS[i], ('  (' if sel else '   ') + lab, width=13)
 def tr_value(i, v, sel):
     return text_line(TR_ROWS[i], TR_VALUES[i][v] + (')' if sel else ''), col=20, width=13)
+
+# ---------------- music player ----------------
+# (sound id, name, play-all length in 60 Hz driver ticks). Loops: intro + 2 loops; jingles: last note + 1.5 s.
+# Measured in mdsim from the YM key-on / frequency stream (loop = smallest exact repeat).
+MU_TRACKS = [(0x01, 'STAGE 1', 1 + 2 * 2432), (0x02, 'STAGE 2', 1 + 2 * 3008), (0x05, 'STAGE 3', 1 + 2 * 2048),
+             (0x04, 'STAGE 4', 10 + 2 * 2592), (0x03, 'STAGE 5', 4 + 2 * 2816), (0x06, 'BOSS', 129 + 2 * 1792),
+             (0x1B, 'MISS', 266 + 90), (0x1D, 'GAME OVER', 136 + 90), (0x21, 'CONTINUE', 1269 + 90),
+             (0x1E, 'SECRET', 1665 + 2 * 1664), (0x1C, 'UNUSED', 768 + 90)]
+MU_ROWS = [14, 16, 18, 20, 22, 24]
+MU_LABELS = ['TRACK', 'MODE', 'TEMPO', 'PLAY', 'STOP', 'EXIT']
+MU_VALUES = [[t[1] for t in MU_TRACKS], ['ONE', 'ALL'], ['50HZ', '60HZ']]
+def mu_label(i, sel):
+    lab = MU_LABELS[i]
+    if i >= 3: return text_line(MU_ROWS[i], ('  (' + lab + ')') if sel else '   ' + lab)
+    return text_line(MU_ROWS[i], ('  (' if sel else '   ') + lab, width=13)
+def mu_value(i, v, sel):
+    return text_line(MU_ROWS[i], MU_VALUES[i][v] + (')' if sel else ''), col=20, width=13)
+
+# Z80 tick handler at Z80 $1760 (free, never written at runtime); $0038 jumps here. Flag $17FF, counter $17FE.
+Z80_DRV = 0xAAE8
+Z80_TICK = bytes.fromhex('cde90a' 'cd2e09' '3aff17' 'b7' '280d' '21fe17' '34' '7e' 'fe06' '3804' '3600' '1806'
+                         'cdb50b' 'cd890f' 'cdfb0a' 'ed4d')
 
 def hit_mask():
     """14 words, one per pixel row -7..6 (screen order, top = ahead); bit c = column c-7. Same disc as the marker."""
@@ -502,6 +533,7 @@ def beep(): a.w(0x7020); jsr(0x3466)  # moveq #32,d0 / jsr $3466   (the game's c
 
 a.L('MENU')
 jsr(0x34BC); jsr(0x390E); jsr(0x31D4); jsr(0xDE2)     # the setup $914-$920 did
+jsr_l('SETTEMPO')                                    # tell the Z80 the tempo setting (every game passes here)
 a.L('mn_draw')
 a.w(0x7600)                            # moveq #0,d3   item index
 a.L('mn_dl')
@@ -534,7 +566,7 @@ a.jmp(0x924)
 a.L('mn_n0')
 a.w(0x0C00, 0x0003); a.bcc_w(BEQ, 'OPTIONS')         # OPTIONS
 a.w(0x0C00, 0x0001); a.bcc_w(BEQ, 'TRAINING')        # TRAINING
-a.bcc_w(BRA, 'mn_loop')                              # TRAINING / MUSIC: not built yet
+a.bcc_w(BRA, 'MUSIC')                                # MUSIC
 
 a.L('OPTIONS')
 beep(); a.w(0x4239); a.l(RAM_OPTSEL)
@@ -552,27 +584,28 @@ a.L('op_nv')
 a.w(0x3003, 0xE540, 0xD042, 0xD042, 0xD041, 0xE540)      # d0 = ((row*4 + val*2) + sel) * 4
 lea_a0('OPTPTR'); a.w(0x2070, 0x0000)
 jsr(0x8062)
-a.w(0x5203, 0x0C03, 0x0004); a.bcc_s(BCS, 'op_dl')
+a.w(0x5203, 0x0C03, 0x0005); a.bcc_s(BCS, 'op_dl')
 a.L('op_loop')
 wait1(); edges()
 a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'op_nu')
 a.w(0x5339); a.l(RAM_OPTSEL); a.bcc_s(0x6A, 'op_mv')
-a.w(0x13FC, 0x0003); a.l(RAM_OPTSEL); a.bcc_s(BRA, 'op_mv')
+a.w(0x13FC, 0x0004); a.l(RAM_OPTSEL); a.bcc_s(BRA, 'op_mv')
 a.L('op_nu')
 a.w(0x0801, 0x0001); a.bcc_s(BEQ, 'op_nd')
 a.w(0x5239); a.l(RAM_OPTSEL)
-a.w(0x0C39, 0x0004); a.l(RAM_OPTSEL); a.bcc_s(BCS, 'op_mv')
+a.w(0x0C39, 0x0005); a.l(RAM_OPTSEL); a.bcc_s(BCS, 'op_mv')
 a.w(0x4239); a.l(RAM_OPTSEL)
 a.L('op_mv'); beep(); a.bcc_w(BRA, 'op_draw')
 a.L('op_nd')
 a.w(0x0201, 0x008C)                    # andi.b #$8C,d1   Left / Right / Start
 a.bcc_s(BEQ, 'op_loop')
 a.w(0x7000, 0x1039); a.l(RAM_OPTSEL)
-a.w(0x0C00, 0x0003); a.bcc_s(BNE, 'op_tg')
-beep(); a.bcc_w(BRA, 'mn_draw')        # EXIT -> back to the menu
+a.w(0x0C00, 0x0004); a.bcc_s(BNE, 'op_tg')
+a.bcc_w(BRA, 'tr_exit')                # EXIT -> copyright lines back, then the menu
 a.L('op_tg')
 lea_a0('OPTFLAGS'); a.w(0xE540, 0x2270, 0x0000)   # asl.w #2,d0 / movea.l 0(a0,d0.w),a1
 a.w(0x0A11, 0x0001)                    # eori.b #1,(a1)   toggle
+jsr_l('SETTEMPO')
 a.bcc_s(BRA, 'op_mv')
 
 
@@ -648,6 +681,99 @@ a.L('tr_exit')
 tr_clear_restore()
 beep(); a.bcc_w(BRA, 'mn_draw')
 
+# --- Music tempo: the Z80 handler (patched into the driver image) skips the sequencer on 1 tick in 6 when the
+# flag byte at Z80 $17FF is set. SETTEMPO sets it on NTSC when RAM_TEMPO = 0 (PAL already runs at 50 Hz).
+a.L('SETTEMPO')
+a.w(0x7000)                                          # moveq #0,d0
+a.w(0x4A39); a.l(RAM_TEMPO); a.bcc_s(BNE, 'stp_w')
+a.w(0x0839, 0x0006); a.l(0xA10001); a.bcc_s(BNE, 'stp_w')   # PAL console
+a.w(0x7001)
+a.L('stp_w')
+a.w(0x13C0); a.l(RAM_TEMPOFX)
+a.w(0x33FC, 0x0100); a.l(0xA11100)                   # Z80 bus request
+a.L('stp_b'); a.w(0x0839, 0x0000); a.l(0xA11100); a.bcc_s(BNE, 'stp_b')
+a.w(0x13C0); a.l(0xA017FF)
+a.w(0x33FC, 0x0000); a.l(0xA11100)
+a.w(RTS)
+
+# --- Music player: TRACK, MODE (one / all in turn), TEMPO, PLAY, STOP, EXIT (rows 14-24)
+def mu_sel():
+    a.w(0x7000, 0x1039); a.l(RAM_MUSEL); a.w(0x7200, 0xB003, 0x6602, 0x7201)
+def mu_play():                         # play track RAM_MUTRK, reset the play-all counter
+    a.w(0x7000, 0x1039); a.l(RAM_MUTRK); lea_a0('MUIDS'); a.w(0x1030, 0x0000)   # d0 = id
+    jsr(0x3466)
+    a.w(0x13FC, 0x0001); a.l(RAM_MUPLAY); a.w(0x4279); a.l(RAM_MUCNT)
+a.L('MUSIC')
+beep(); a.w(0x4239); a.l(RAM_MUSEL)
+a.L('mu_draw')
+a.w(0x7600)
+a.L('mu_dl')
+mu_sel()
+a.w(0x3003, 0xD040, 0xD041, 0xE540)
+lea_a0('MULBL'); a.w(0x2070, 0x0000); jsr(0x8062)
+a.w(0x0C03, 0x0003); a.bcc_s(BCC, 'mu_nx')
+a.w(0x7400)
+lea_a0('MUVADDR'); a.w(0x3003, 0xE540, 0x2270, 0x0000, 0x1411)
+lea_a0('MUVBASE'); a.w(0x3003, 0xE540, 0x2270, 0x0000)
+mu_sel()
+a.w(0x3002, 0xD040, 0xD041, 0xE540, 0x2071, 0x0000)
+jsr(0x8062)
+a.L('mu_nx')
+a.w(0x5203, 0x0C03, 0x0006); a.bcc_s(BCS, 'mu_dl')
+a.L('mu_loop')
+wait1()
+# play all: advance when the tempo-weighted counter passes the track's length (in 60 Hz driver ticks * 6)
+a.w(0x4A39); a.l(RAM_MUPLAY); a.bcc_s(BEQ, 'mu_in')
+a.w(0x4A39); a.l(RAM_MUALL); a.bcc_s(BEQ, 'mu_in')
+a.w(0x7006, 0x4A39); a.l(RAM_TEMPOFX); a.bcc_s(BEQ, 'mu_c6'); a.w(0x7005)   # +6 per frame, +5 when skipping
+a.L('mu_c6')
+a.w(0xD179); a.l(RAM_MUCNT)                          # add.w d0,(MUCNT)
+a.w(0x7000, 0x1039); a.l(RAM_MUTRK); a.w(0xD040)     # d0 = track*2
+lea_a0('MULEN'); a.w(0x3030, 0x0000)                 # move.w 0(a0,d0.w),d0
+a.w(0xB079); a.l(RAM_MUCNT); a.bcc_s(BHI, 'mu_in')   # cmp.w (MUCNT),d0 / bhi  not yet
+a.w(0x5239); a.l(RAM_MUTRK)
+a.w(0x0C39, len(MU_TRACKS)); a.l(RAM_MUTRK); a.bcc_s(BCS, 'mu_np'); a.w(0x4239); a.l(RAM_MUTRK)
+a.L('mu_np')
+mu_play(); a.bcc_w(BRA, 'mu_draw')
+a.L('mu_in')
+edges()
+a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'mu_nu')
+a.w(0x5339); a.l(RAM_MUSEL); a.bcc_s(0x6A, 'mu_mv')
+a.w(0x13FC, 0x0005); a.l(RAM_MUSEL); a.bcc_s(BRA, 'mu_mv')
+a.L('mu_nu')
+a.w(0x0801, 0x0001); a.bcc_s(BEQ, 'mu_nd')
+a.w(0x5239); a.l(RAM_MUSEL)
+a.w(0x0C39, 0x0006); a.l(RAM_MUSEL); a.bcc_s(BCS, 'mu_mv')
+a.w(0x4239); a.l(RAM_MUSEL)
+a.L('mu_mv'); beep(); a.bcc_w(BRA, 'mu_draw')
+a.L('mu_nd')
+a.w(0x0801, 0x0007); a.bcc_w(BNE, 'mu_start')
+a.w(0x0201, 0x000C); a.bcc_w(BEQ, 'mu_loop')                     # Left / Right
+a.w(0x7000, 0x1039); a.l(RAM_MUSEL)
+a.w(0x0C00, 0x0003); a.bcc_w(BCC, 'mu_loop')
+a.w(0x3600, 0xE543); lea_a0('MUVADDR'); a.w(0x2270, 0x3000)
+lea_a0('MUMAX'); a.w(0x1430, 0x0000)
+a.w(0x7600, 0x1611)
+a.w(0x0801, 0x0003); a.bcc_s(BEQ, 'mu_lf')
+a.w(0x5203, 0xB602); a.bcc_s(BCS, 'mu_st'); a.w(0x7600); a.bcc_s(BRA, 'mu_st')
+a.L('mu_lf')
+a.w(0x5303); a.bcc_s(0x6A, 'mu_st'); a.w(0x1602, 0x5303)
+a.L('mu_st')
+a.w(0x1283)
+jsr_l('SETTEMPO')                                    # (harmless for the other rows)
+a.bcc_w(BRA, 'mu_mv')
+a.L('mu_start')
+a.w(0x7000, 0x1039); a.l(RAM_MUSEL)
+a.w(0x0C00, 0x0004); a.bcc_s(BEQ, 'mu_stop')
+a.bcc_s(BHI, 'mu_exit')
+mu_play(); a.bcc_w(BRA, 'mu_draw')                   # Start on TRACK / MODE / TEMPO / PLAY: play
+a.L('mu_stop')
+a.w(0x4239); a.l(RAM_MUPLAY); a.w(0x70FE); jsr(0x3466)                # moveq #-2,d0 ($FE: stop all sound)
+a.bcc_w(BRA, 'mu_loop')
+a.L('mu_exit')
+a.w(0x4239); a.l(RAM_MUPLAY); a.w(0x70FE); jsr(0x3466)
+a.bcc_w(BRA, 'tr_exit')
+
 # --- game start, just before the first stage build ($B5A): place a training start
 a.L('TRAINGO')
 a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_s(BEQ, 'tg_x')
@@ -670,9 +796,9 @@ a.L('MENUPTR')
 for i in range(4):
     for sel in (0, 1): a.fix.append(('l', len(a.b), 'mt%d%d' % (i, sel))); a.l(0)
 a.L('OPTFLAGS')
-for f in (RAM_ORIGINAL, RAM_HIDEHB, RAM_NOBOOST, 0): a.l(f)
+for f in (RAM_ORIGINAL, RAM_HIDEHB, RAM_NOBOOST, RAM_TEMPO, 0): a.l(f)
 a.L('OPTPTR')
-for i in range(4):
+for i in range(5):
     for val in (0, 1):
         for sel in (0, 1): a.fix.append(('l', len(a.b), 'ot%d%d%d' % (i, val, sel))); a.l(0)
 for i in range(4):
@@ -680,7 +806,7 @@ for i in range(4):
         a.L('mt%d%d' % (i, sel)); a.w(*menu_line(i, sel))
 for r in range(4):
     a.L('mclr%d' % r); a.w(*text_line(MENU_ROWS[r], ''))
-for i in range(4):
+for i in range(5):
     for val in (0, 1):
         for sel in (0, 1):
             a.L('ot%d%d%d' % (i, val, sel)); a.w(*opt_line(i, val if OPT_ROWS[i][1] else 0, sel))
@@ -713,6 +839,27 @@ for i in range(5):
 for r in range(7):
     a.L('trclr%d' % r); a.w(*text_line(TR_ROWS[r], ''))
 
+a.L('MUIDS'); a.b += bytes(t[0] for t in MU_TRACKS); a.b += b'\0' * (len(a.b) % 2)
+a.L('MULEN')
+for t in MU_TRACKS: assert t[2] * 6 < 0x10000; a.w(t[2] * 6)
+a.L('MUMAX'); a.b += bytes([len(MU_TRACKS), 2, 2, 0])
+a.L('MUVADDR')
+for f in (RAM_MUTRK, RAM_MUALL, RAM_TEMPO): a.l(f)
+a.L('MUVBASE')
+for i in range(3): a.fix.append(('l', len(a.b), 'muvt%d' % i)); a.l(0)
+a.L('MULBL')
+for i in range(6):
+    for sel in (0, 1): a.fix.append(('l', len(a.b), 'mul%d%d' % (i, sel))); a.l(0)
+for i in range(3):
+    a.L('muvt%d' % i)
+    for v in range(len(MU_VALUES[i])):
+        for sel in (0, 1): a.fix.append(('l', len(a.b), 'muv%d_%d%d' % (i, v, sel))); a.l(0)
+for i in range(6):
+    for sel in (0, 1): a.L('mul%d%d' % (i, sel)); a.w(*mu_label(i, sel))
+for i in range(3):
+    for v in range(len(MU_VALUES[i])):
+        for sel in (0, 1): a.L('muv%d_%d%d' % (i, v, sel)); a.w(*mu_value(i, v, sel))
+
 code = a.done()
 L = a.labels
 assert FREE + len(code) <= FREE_END
@@ -743,6 +890,8 @@ patches = [
     (0x1E40, '2D700000000C', jsr_b(L['XBOX']), 'per-frame hitbox width (Redux keeps 2 px)'),
     (0x1E52, '068100061540', jsr_b(L['SHIPSRC']), 'ship graphics source (marked copy)'),
     (0x0624, '610000B0640C', jsr_b(L['PCONT1']), 'ship vs enemy with HP: box test + pixel table'),
+    (Z80_DRV + 0x38, 'CDE90A', bytes.fromhex('C36017'), 'Z80: tick handler -> $1760 (tempo)'),
+    (Z80_DRV + 0x1760, '00' * len(Z80_TICK), Z80_TICK, 'Z80: tick handler with 1-in-6 sequencer skip'),
     (0x0B5A, '700060002236', bytes.fromhex('4EF9') + struct.pack('>I', L['TRAINGO']), 'game start: training position'),
     (0x0914, '61002BA661002FF4', bytes.fromhex('4EF9') + struct.pack('>I', L['MENU']) + NOP, 'title: Start opens the menu'),
     (0x0662, '610000726510', jsr_b(L['PCONT2']), 'ship vs one-hit enemy: box test + pixel table'),

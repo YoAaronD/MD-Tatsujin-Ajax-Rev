@@ -115,7 +115,7 @@
 - The hitbox marker's glow uses slot 2, so the core glows in the current weapon's colour.
 
 ## Status (2026-11-29, afternoon)
-- In the test folder (CRCs checked on the PC): main 084EC7F5, trial 88082999 (menu + Training mode).
+- In the test folder (CRCs checked on the PC): main 149CBE94, trial 8A365A5F (menu, Training, Music, tempo).
 - Main: 14 px disc hitbox matching the marker, 2 chips/level with halved drops, 3 bombs, 54-frame bomb,
   base speed = one speed chip ($11), blue 1.25x, booster flame, Down + speed chip, pause fix, title menu.
 - Trial: main + CHIPS_PER_LEVEL=3.
@@ -124,14 +124,14 @@
   - 2 vs 3 chips per level (trial).
   - Booster flame box size: maybe shrink to the flame pixels only.
   - Keep the Booster On/Off option in Options? (added as a switch, default On)
-- Still to build: music player (identify remaining track IDs), 50 Hz music tempo option (label TBD), web patcher + release.
+- Still to build: web patcher + release. Tempo option label is a placeholder (50HZ/60HZ): user to decide.
 
 ## Title menu (style A)
 - Hook $914 (start of the difficulty screen, reached from $B6C after Start on the title) -> jmp MENU.
   MENU repeats the screen setup calls ($34BC, $390E, $31D4, $DE2), then loops on $2D94 (wait one frame).
 - Items: GAME START / TRAINING / MUSIC / OPTIONS; the selected item is drawn in brackets.
   GAME START clears the menu rows and jumps to $924 (the original difficulty screen).
-  MUSIC is a placeholder (does nothing yet).
+  MUSIC opens the music player.
 - OPTIONS: RULES REDUX/ORIGINAL ($FF1C02), HITBOX SHOW/HIDE ($FF1C07), BOOSTER ON/OFF ($FF1C08), EXIT.
   Left/Right/Start toggle. Flags live above the game-start clear, so they persist until power-off.
 - RAM: $FF1C05 menu row, $FF1C06 options row.
@@ -156,9 +156,7 @@
 - Original rules skip the table. Checkpoint of the previous 10x10 square: branch checkpoint/10x10-core-marker.
 
 ## Backlog
-- Music tempo option: the sound driver ticks once per Z80 vblank interrupt (handler at Z80 $0038 = five calls
-  + RETI), so music written for 50 Hz plays 20% fast at 60 Hz. Fix: skip 1 tick in 6 on NTSC (music only or
-  all sound). mdsim confirmed tick-driven. Label undecided: the user does not want "as composed".
+- Tempo option: built (see Music). Label undecided: the user does not want "as composed".
 
 ## Training mode (layout B)
 - Rows 14-26: STAGE, POINT, WEAPON, POWER, RULES, START, EXIT. The copyright lines (descriptors $80A8, $80C2,
@@ -176,3 +174,22 @@
   $FF1C0F spawn flag. Settings persist until power-off.
 - mdsim: screen, wrap, exit/copyright restore, starts at S1-S5 incl. BOSS points (pos, area, music, HUD stage),
   weapon/power at spawn, normal GAME START still begins at position 0.
+
+## Music and tempo
+- Z80 driver: ROM $AAE8, $1800 bytes copied to Z80 $0000 at boot ($326). Image ends at $1754; Z80 $1755-$17FF
+  is never written at runtime (mdsim, 1 min of play). Driver RAM is above $1800, mailbox $1D00, stack $2000.
+- Tick handler $0038: call $0AE9 (key on/off, rst 8 per channel), $092E (mailbox command), $0BB5 (sequencer,
+  6 channel blocks of $20 at $1E22), $0F89 (second updater), $0AFB (YM register output), RETI.
+- Tempo fix: $0038 -> jp $1760. New handler runs $0AE9 and $092E every tick, skips $0BB5 + $0F89 on 1 tick in
+  6 when flag $17FF is set (counter $17FE), then $0AFB. Sound effects share the sequencer, so they slow too
+  (same as a PAL console). mdsim: note changes land exactly 1.200x later with the flag set.
+- SETTEMPO (68k): flag = 1 on NTSC when RAM_TEMPO ($FF1C10) = 0 (default), 0 on PAL ($A10001 bit 6) or 60HZ.
+  Called on every menu entry and whenever TEMPO changes (Options row 4, Music row 2). Copy in RAM_TEMPOFX.
+- Sound ids: music 01 stage 1, 02 stage 2, 05 stage 3, 04 stage 4, 03 stage 5, 06 boss; 1B miss (each death,
+  $4100), 1D game over ($BDE), 21 continue screen ($D50), 1E secret-code screen ($880A), 1C 13 s tune queued
+  at the first spawn ($1C14) but replaced by id 01 a frame later (never heard). $FE stops all sound,
+  $C0+id fades. Effects 08-1A, 1F-27.
+- Loops (60 Hz frames): 01 2432, 02 3008, 03 2816, 04 2592, 05 2048, 06 1792 (intro 129), 1E 1664.
+- Music player rows 14-24: TRACK (11), MODE ONE/ALL, TEMPO, PLAY, STOP, EXIT. ALL advances after intro +
+  2 loops (jingles: last note + 1.5 s); the counter adds 6 per frame, 5 when the tempo skip is on, so lengths
+  stay right at either tempo. EXIT stops the music. Options gained row TEMPO (5 rows; EXIT restores copyright).
