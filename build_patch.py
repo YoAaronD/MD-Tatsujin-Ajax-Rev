@@ -17,7 +17,7 @@ def opt(name, default):
 
 # Player bullet hitbox, half-extents in pixels (up, down, left, right) from the ship's
 # position (the centre of its 32x32 sprite). Original: 10, 13, 11, 11 (~22x23 px).
-HITBOX      = (2, 2, 2, 2)
+HITBOX      = (3, 3, 3, 3)   # 6x6 px (was 4x4 in the first builds)
 SHOW_HITBOX = opt('SHOW_HITBOX', True)  # Redux: a white 4x4 dot (black outline) painted on the ship over the hitbox
 SHIP_GFX    = 0x61540                   # ship tilt frames: $61540 + word[$2052 + tilt*4], 16 tiles (32x32) each
 SHIP_FRAMES = (0x0000, 0x7120, 0x7320, 0x75A0)
@@ -26,7 +26,7 @@ START_BOMBS = opt('START_BOMBS', 4)     # original 3 (also used on continue)
 BASE_SPEED  = opt('BASE_SPEED', 0x11)   # ship speed at spawn; original $0D. One speed chip: x8/6 -> $11
                                         # (chips then go $16, $1D, $26 = same cap, one chip sooner)
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x3C)  # bomb blast duration; original $30 (48). +25% = $3C (60)
-CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 1)   # original 5
+CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 2)   # original 5 (first Redux builds: 1)
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
 BLUE_BONUS  = opt('BLUE_BONUS', True)   # blue (thunder laser) does 1.25x: 1 extra hit per 4 hits
 BOOSTER     = opt('BOOSTER', False)     # TRIAL FEATURE (off by default): the exhaust flame damages air enemies behind the ship
