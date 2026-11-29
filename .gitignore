@@ -1,0 +1,7 @@
+*.bin
+*.md.rom
+*.gen
+*.smd
+*.zip
+/out/
+__pycache__/

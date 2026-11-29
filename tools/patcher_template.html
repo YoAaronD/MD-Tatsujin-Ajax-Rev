@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toki Redux Patcher</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a friendly arcade-cabinet service panel - one job, done right in front of you.
+   IDEA: the Mega Drive HUD strip: black bar, three hearts, chunky arcade lettering.
+   PICTURE: the drop slot itself, framed like a cartridge port, with the pixel hearts filling as it works.
+   COLOUR and TYPE: jungle-night green field, HUD black, banana yellow accent, heart red-orange; Bungee + Inter.
+   LAYOUT: one centred column: title, the slot, the result; notes below. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#0f3d2a,#06170f);--panel:#050505;--ink:light-dark(#f4f1e6,#eceadf);
+  --muted:light-dark(#b9c9bd,#93a597);--yellow:#eeef00;--red:#ee4500;--grey:#cecece;--line:#1f5a40}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;
+  background-image:radial-gradient(ellipse at 50% -20%,rgba(238,239,0,.10),transparent 60%)}
+main{max-width:760px;margin:0 auto;padding:clamp(28px,5vw,64px) max(5vw,16px) 48px}
+h1{font:400 clamp(32px,6vw,52px)/1.05 Bungee,Impact,sans-serif;margin:0 0 8px;text-wrap:balance;color:var(--yellow)}
+.sub{margin:0 0 28px;color:var(--muted);max-width:60ch}
+.slot{position:relative;background:var(--panel);border:3px solid #000;border-radius:14px;padding:26px 22px 22px;
+  box-shadow:0 0 0 3px var(--line),0 18px 40px rgba(0,0,0,.45)}
+.hud{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.hud .label{font:400 15px Bungee,sans-serif;color:#fff;letter-spacing:.02em}
+.hearts{display:flex;gap:6px}
+.hearts svg{width:40px;height:40px;image-rendering:pixelated;transition:transform .25s}
+.hearts svg.on{transform:scale(1.08)}
+.drop{display:grid;place-items:center;text-align:center;gap:6px;min-height:170px;border:2px dashed #3d3d3d;border-radius:10px;
+  padding:22px;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over,.drop:focus-visible{border-color:var(--yellow);background:#111;outline:none}
+.drop strong{font:400 20px Bungee,sans-serif;color:#fff}
+.drop span{color:#a9a9a9;font-size:15px}
+input[type=file]{display:none}
+.status{margin-top:18px;min-height:28px;color:#fff}
+.status .ok{color:var(--yellow)}.status .err{color:#ff7b52}
+.status dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:10px 0 0;font-size:15px}
+.status dt{color:#9a9a9a}.status dd{margin:0;overflow-wrap:anywhere}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;margin-top:16px;border:0;border-radius:10px;
+  background:var(--yellow);color:#111;font:400 17px Bungee,sans-serif;cursor:pointer;text-decoration:none}
+.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.btn[hidden]{display:none}
+section{margin-top:40px}
+h2{font:400 22px/1.2 Bungee,sans-serif;margin:0 0 10px;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+td code{font-size:14px;white-space:nowrap}
+ul{padding-left:1.2em;margin:0}li{margin:4px 0}
+a{color:var(--yellow)}
+.small{color:var(--muted);font-size:14px;margin-top:28px}
+@media(prefers-reduced-motion:reduce){.hearts svg{transition:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+  <h1>Toki Redux Patcher</h1>
+  <p class="sub">Drop in your <em>Toki: Going Ape Spit</em> ROM. The page works out which release it is, applies the matching Redux patch and checks the result. Everything happens in your browser; nothing is uploaded.</p>
+
+  <div class="slot">
+    <div class="hud"><span class="label">ROM</span><div class="hearts" id="hearts"></div></div>
+    <label class="drop" id="drop" tabindex="0" for="file">
+      <strong>Drop ROM here</strong>
+      <span>or click to choose a .md, .bin, .gen or .zip file</span>
+    </label>
+    <input type="file" id="file" accept=".md,.bin,.gen,.zip">
+    <div class="status" id="status" aria-live="polite"></div>
+    <a class="btn" id="save" hidden>Download patched ROM</a>
+  </div>
+
+  <section>
+    <h2>Supported ROMs</h2>
+    <table class="stack">
+      <thead><tr><th>Release</th><th>CRC32 in</th><th>CRC32 out</th></tr></thead>
+      <tbody id="versions"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>What Redux changes</h2>
+    <ul>
+      <li>Toki takes 3 hits from enemies and projectiles, shown as hearts on the HUD. Spikes, pits and time over still kill instantly.</li>
+      <li>5 seconds of invincibility after a hit, with a knockback tumble and the apes' "oof".</li>
+      <li>Walks 1.5× faster, with the walk animation sped up to match.</li>
+      <li>Star, shoes and spit weapons last twice as long.</li>
+    </ul>
+  </section>
+
+  <p class="small">Patch build __BUILD__ · <a href="https://github.com/YoAaronD/Toki-Going-Ape-Spit-Redux">source on GitHub</a></p>
+</main>
+<script>
+{
+const VERSIONS = __VERSIONS__;
+const HEART = __HEART__;
+const PAL = {3:'#ee4500',4:'#cecece',9:'#422000',5:'#000'};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function heartSvg(grey){
+  let r = '';
+  HEART.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '.') return;
+    let v = +ch; if (grey && (v === 3 || v === 4)) v = 4;
+    r += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${PAL[v]}"/>`;
+  }));
+  return `<svg viewBox="0 0 16 16" aria-hidden="true">${r}</svg>`;
+}
+function setHearts(n){
+  $('hearts').innerHTML = [0,1,2].map(i => heartSvg(i >= n)).join('');
+  [...$('hearts').children].forEach((s, i) => s.classList.toggle('on', i < n));
+}
+setHearts(0);
+
+$('versions').innerHTML = VERSIONS.map(v =>
+  `<tr><td>${esc(v.name)}</td><td><code>${esc(v.crc)}</code></td><td><code>${esc(v.out)}</code></td></tr>`).join('');
+
+const TABLE = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function crc32(b){ let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = TABLE[(c ^ b[i]) & 255] ^ (c >>> 8); return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).toUpperCase().padStart(8, '0'); }
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+function applyIps(rom, ips){
+  const out = new Uint8Array(rom);
+  const tag = String.fromCharCode(...ips.slice(0, 5));
+  if (tag !== 'PATCH') throw new Error('bad patch data');
+  let p = 5;
+  for (;;){
+    const off = (ips[p] << 16) | (ips[p+1] << 8) | ips[p+2]; p += 3;
+    if (off === 0x454F46) break;
+    let n = (ips[p] << 8) | ips[p+1]; p += 2;
+    if (n === 0){ const rl = (ips[p] << 8) | ips[p+1], val = ips[p+2]; p += 3; out.fill(val, off, off + rl); }
+    else { out.set(ips.subarray(p, p + n), off); p += n; }
+  }
+  return out;
+}
+
+async function unzipFirstRom(buf){
+  const d = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let e = buf.length - 22; while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a readable zip file');
+  let p = d.getUint32(e + 16, true); const count = d.getUint16(e + 10, true);
+  for (let i = 0; i < count; i++){
+    const method = d.getUint16(p + 10, true), csize = d.getUint32(p + 20, true);
+    const nlen = d.getUint16(p + 28, true), xlen = d.getUint16(p + 30, true), clen = d.getUint16(p + 32, true);
+    const local = d.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nlen));
+    p += 46 + nlen + xlen + clen;
+    if (!/\.(md|bin|gen|smd)$/i.test(name)) continue;
+    const start = local + 30 + d.getUint16(local + 26, true) + d.getUint16(local + 28, true);
+    const data = buf.subarray(start, start + csize);
+    if (method === 0) return { name, data };
+    if (method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('this zip needs unpacking first');
+    const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return { name, data: new Uint8Array(await new Response(ds).arrayBuffer()) };
+  }
+  throw new Error('no ROM file found inside the zip');
+}
+
+let url = null, outBlob = null, outName = '';
+// Inside the claude.ai viewer, downloads go through its 'downloads' capability; elsewhere
+// (GitHub Pages) the plain <a download> link works as usual.
+let dl = null;
+if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(x => { dl = x; }, () => {});
+function show(html){ $('status').innerHTML = html; }
+
+async function handle(file){
+  $('save').hidden = true; if (url) { URL.revokeObjectURL(url); url = null; }
+  setHearts(0);
+  try{
+    let name = file.name, data = new Uint8Array(await file.arrayBuffer());
+    if (/\.zip$/i.test(name)) ({ name, data } = await unzipFirstRom(data));
+    if (data.length === 0x80000 + 512) throw new Error('this looks like an interleaved .smd dump; convert it to .bin/.md first');
+    const crc = crc32(data);
+    const already = VERSIONS.find(v => v.out === crc);
+    if (already){ setHearts(3); show(`<span class="ok">This ROM is already patched with Redux</span> (${esc(already.name)}).`); return; }
+    const v = VERSIONS.find(v => v.crc === crc);
+    if (!v) throw new Error(`unrecognised ROM (CRC32 ${crc}). See the supported list below.`);
+    setHearts(1);
+    const out = applyIps(data, b64(v.ips));
+    setHearts(2);
+    const got = crc32(out);
+    if (got !== v.out) throw new Error(`patched ROM has CRC32 ${got}, expected ${v.out}; nothing was saved`);
+    setHearts(3);
+    outName = name.replace(/\.(md|bin|gen|smd)$/i, '') + ' [Redux].' + (/\.bin$/i.test(name) ? 'bin' : 'md');
+    outBlob = new Blob([out], { type: 'application/octet-stream' });
+    url = URL.createObjectURL(outBlob);
+    const a = $('save'); a.href = url; a.download = outName; a.hidden = false;
+    show(`<span class="ok">Patched and verified.</span><dl>
+      <dt>Release</dt><dd>${esc(v.name)}</dd>
+      <dt>CRC32</dt><dd><code>${esc(crc)}</code> → <code>${esc(got)}</code></dd>
+      <dt>File</dt><dd>${esc(outName)}</dd></dl>`);
+  } catch (err){
+    show(`<span class="err">Couldn't patch: ${esc(err.message)}</span>`);
+  }
+}
+
+$('save').addEventListener('click', async e => {
+  if (!dl || !outBlob) return;            // normal browser download via the link
+  e.preventDefault();
+  try { await dl.save({ filename: outName.replace(/\.bin$/i, '.md'), data: outBlob }); }
+  catch (err) { if (err && err.code !== 'declined') show(`<span class="err">Couldn't save here (${esc(err.code || 'error')}). Use the GitHub page to download.</span>`); }
+});
+
+const drop = $('drop');
+$('file').addEventListener('change', e => e.target.files[0] && handle(e.target.files[0]));
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => e.dataTransfer.files[0] && handle(e.dataTransfer.files[0]));
+}
+</script>
+</body>
+</html>
