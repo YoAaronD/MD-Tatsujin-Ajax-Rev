@@ -108,3 +108,8 @@
 - VRAM tiles never written in a full 5-stage run: every 4th tile in $083-$0CF and others (list in session).
 - Display latency: sprites are drawn ~2 frames behind their RAM positions while moving (all objects alike).
 - mdsim bullet test: Redux hit for |dx| <= 2 px, Original out to 10+ px.
+
+## Ship palette follows the weapon (not the stage)
+- Palette 0 slots 2/3/4/6/13 are the ship's weapon colours: slot 2 = $06E red weapon, $2C4 green, $CA0 blue.
+  (An earlier note called the blue set the "stage 4 palette": wrong, the survey bot had picked up blue.)
+- The hitbox marker's glow uses slot 2, so the core glows in the current weapon's colour.
