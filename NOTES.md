@@ -61,3 +61,13 @@
   $9114 = full-screen window (skull), $918F = window on the HUD sidebar only (normal play).
 - The original 48 frames end on a $918F frame by luck. Redux writes $918F explicitly when the bomb ends
   (BOMBCMP), so any BOMB_FRAMES works. Bomb button is B.
+
+## Booster flame (trial, BOOSTER=1, off by default)
+- Hook at $4C6 runs once per frame after the shot-vs-air-enemy pass. Fake object at $FF1C20 (status at
+  $FF1C38) holds the flame box: 14 px behind the ship centre, 6 px half-height, 4 px half-width.
+- Hit rule: enemy body overlaps the flame box ($6D6 box test) AND enemy centre is behind the ship centre.
+  Air enemies with max HP <= 72 get lethal hits (normal death: score, drops); tougher ones 1 hit / 3 frames.
+- Stage 1 air enemy HP: 18, 30, 48, 72, 132, 168. Green max ~19 dmg/s (8 per volley, volley every 25 frames).
+- Ground targets ($4C6 loop) die to any single shot; only air enemies (type >= $40) can ram the player.
+- mdsim checks: backing into an enemy, flame kills it before contact (Original: contact at 26 px for a
+  24 px-tall enemy); level at the side or head-on: contact as in the original.

@@ -23,6 +23,10 @@ BOMB_FRAMES = opt('BOMB_FRAMES', 0x3C)  # bomb blast duration; original $30 (48)
 CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 1)   # original 5
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
 BLUE_BONUS  = opt('BLUE_BONUS', True)   # blue (thunder laser) does 1.25x: 1 extra hit per 4 hits
+BOOSTER     = opt('BOOSTER', False)     # TRIAL FEATURE (off by default): the exhaust flame damages air enemies behind the ship
+BOOST_KILL_HP = 72        # air enemies with max HP <= this die on touching the flame (stage 1: 18/30/48/72)
+BOOST_EVERY = 3           # tougher enemies take 1 hit every N frames (3 -> 20/s, about green's max rate)
+BOOST_BOX   = (14, 6, 4)  # flame box: centre px behind the ship centre, half-height px, half-width px
 
 ROM_SIZE = 0x100000   # expanded from 512 KB to 1 MB; the game never reads above $7FFFF
 FREE     = 0x080000   # all new code and data live in the expansion
@@ -30,6 +34,8 @@ FREE_END = ROM_SIZE
 # (also verified free, unused for now: $A7E6-$AAE7, 770 bytes of $FF before the Z80 driver)
 RAM_CHIPTOG = 0xFF1C00   # free RAM: nothing references $FF1BD8 and up (cleared at boot)
 RAM_BLUEACC = 0xFF1C01
+RAM_BTICK = 0xFF1C03     # booster slow-damage frame counter
+RAM_BOOSTOBJ = 0xFF1C20  # 32-byte fake object holding the flame's box (status word at +24)
 RAM_ORIGINAL = 0xFF1C02  # 0 = Redux (default after power-on), nonzero = Original rules
 # ------------------------------------------
 
@@ -45,14 +51,21 @@ class Asm:
     def bcc_s(self, op, lab):   # op = high byte, e.g. 0x66 bne
         self.fix.append(('s', len(self.b), lab)); self.w(op << 8)
     def jmp(self, a): self.w(0x4EF9); self.l(a)
+    def bcc_w(self, op, lab):  # 16-bit displacement branch
+        self.w(op << 8); self.fix.append(('w', len(self.b), lab)); self.w(0)
+    def dbf(self, reg, lab):   # dbf dN,label
+        self.w(0x51C8 | reg); self.fix.append(('w', len(self.b), lab)); self.w(0)
     def done(self):
         for kind, off, lab in self.fix:
+            if kind == 'w':
+                disp = self.labels[lab] - (self.org + off)
+                assert -32768 <= disp <= 32767; self.b[off:off+2] = struct.pack('>h', disp); continue
             disp = self.labels[lab] - (self.org + off + 2)
             assert -128 <= disp <= 127 and disp != 0, (lab, disp)
             self.b[off+1] = disp & 0xFF
         return bytes(self.b)
 
-BNE, BEQ, BCS, BRA = 0x66, 0x67, 0x65, 0x60
+BNE, BEQ, BCS, BRA, BCC, BHI = 0x66, 0x67, 0x65, 0x60, 0x64, 0x62
 a = Asm(FREE)
 
 def if_original(lab):   # tst.b (RAM_ORIGINAL).l / bne lab
@@ -156,6 +169,58 @@ if BLUE_BONUS:
     a.w(0x526E, 0x0012)                    # addq.w #1,18(a6) one extra hit
 a.L('sh_r'); a.w(RTS)
 
+# --- booster flame: runs once per frame in place of "lea ($FF0B48).l,a6" at $4C6 (after the
+#     shot-vs-air-enemy pass). An enemy is hit when its body overlaps the flame's box (the game's
+#     box test $6D6, with a fake object for the flame) AND its centre is behind the ship's centre,
+#     so enemies level with or ahead of the ship still collide with it normally.
+a.L('BOOST')
+a.w(0x48E7, 0xFFFE)                    # movem.l d0-d7/a0-a6,-(sp)
+if BOOSTER:
+    a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_w(BNE, 'bt_done')   # Original rules: no booster
+    a.w(0x3039); a.l(0xFF00C8)         # move.w ($FF00C8).l,d0   player status
+    a.w(0x0240, 0xC000, 0x0C40, 0x8000)  # andi.w #$C000,d0 / cmpi.w #$8000,d0  alive, not hit
+    a.bcc_w(BNE, 'bt_done')
+    by, bh, bw = BOOST_BOX
+    a.w(0x4BF9); a.l(RAM_BOOSTOBJ + 24)  # lea (flame status).l,a5
+    a.w(0x3039); a.l(0xFF00B4)         # move.w ($FF00B4).l,d0   player y (y up)
+    a.w(0x0440, by * 0x80)             # subi.w #behind,d0
+    a.w(0x3B40, 0xFFEC)                # move.w d0,-20(a5)
+    a.w(0x3B79); a.l(0xFF00B6); a.w(0xFFEE)          # move.w ($FF00B6).l,-18(a5)  x
+    a.w(0x2B7C); a.l((bh * 0x80) << 16 | bh * 0x80); a.w(0xFFF0)   # move.l #h:h,-16(a5)
+    a.w(0x2B7C); a.l((bw * 0x80) << 16 | bw * 0x80); a.w(0xFFF4)   # move.l #w:w,-12(a5)
+    a.w(0x5239); a.l(RAM_BTICK)                       # addq.b #1,(BTICK).l
+    a.w(0x0C39, BOOST_EVERY); a.l(RAM_BTICK)          # cmpi.b #N,(BTICK).l
+    a.bcc_s(BCS, 'bt_t')
+    a.w(0x4239); a.l(RAM_BTICK)                       # clr.b (BTICK).l
+    a.L('bt_t')
+    a.w(0x3C39); a.l(0xFF00B4)         # move.w ($FF00B4).l,d6   player y, for the 'behind' test
+    a.w(0x4DF9); a.l(0xFF0B48)         # lea ($FF0B48).l,a6   enemy status words
+    a.w(0x7E0E)                        # moveq #14,d7
+    a.L('bt_loop')
+    a.w(0x0C6E, 0x0040, 0x0008)        # cmpi.w #$40,8(a6)   air enemy?
+    a.bcc_s(BCS, 'bt_next')
+    a.w(0x3016, 0x0240, 0xE800, 0x0C40, 0x8000)   # move.w (a6),d0 / andi #$E800 / cmpi #$8000
+    a.bcc_s(BNE, 'bt_next')
+    a.w(0x3006, 0x906E, 0xFFEC)        # move.w d6,d0 / sub.w -20(a6),d0   player y - enemy y
+    a.bcc_s(0x6F, 'bt_next')           # ble: enemy centre not behind the ship -> a side/front collision
+    a.w(0x4EB9); a.l(0x6D6)            # jsr $6D6   enemy body overlaps the flame box -> C
+    a.bcc_s(BCC, 'bt_next')
+    a.w(0x0C6E, BOOST_KILL_HP, 0x0004) # cmpi.w #KILL_HP,4(a6)   max HP
+    a.bcc_s(BHI, 'bt_tough')
+    a.w(0x066E, 0x0100, 0x0012)        # addi.w #$100,18(a6)   lethal hits
+    a.bcc_s(BRA, 'bt_next')
+    a.L('bt_tough')
+    a.w(0x4A39); a.l(RAM_BTICK)        # tst.b (BTICK).l
+    a.bcc_s(BNE, 'bt_next')
+    a.w(0x526E, 0x0012)                # addq.w #1,18(a6)
+    a.L('bt_next')
+    a.w(0x4DEE, 0x00C0)                # lea 192(a6),a6
+    a.dbf(7, 'bt_loop')
+a.L('bt_done')
+a.w(0x4CDF, 0x7FFF)                    # movem.l (sp)+,d0-d7/a0-a6
+a.w(0x4DF9); a.l(0xFF0B48)             # lea ($FF0B48).l,a6   (original instruction)
+a.w(RTS)
+
 code = a.done()
 L = a.labels
 assert FREE + len(code) <= FREE_END
@@ -178,6 +243,7 @@ patches = [
     (0x048A, '526E00120C4500046604', jsr_b(L['SHOTHIT']) + bytes.fromhex('6006') + NOP,
      'shot hit hook (+ bra.s $498, nop)'),
     (0x0494, '00438000', NOP * 2, 'nops (moved into SHOTHIT)'),
+    (0x04C6, '4DF900FF0B48', jsr_b(L['BOOST']), 'booster flame pass (after shots vs air enemies)'),
 ]
 
 def build(src, dst):
