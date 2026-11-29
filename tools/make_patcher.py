@@ -1,15 +1,30 @@
 #!/usr/bin/env python3
-"""Build docs/index.html: the in-browser patcher, with every patch in patch/ embedded.
+"""Build docs/index.html: the in-browser patcher with patch/Tatsujin_Redux_World.ips embedded.
 
-    python3 tools/make_patcher.py <JP ROM> <USA/Europe ROM>
+    python3 tools/make_patcher.py "Truxton (World).md"
 
-The ROMs are only used to work out each patch's expected output CRC32; they are not embedded.
+The ROM is only used to work out the patched CRC32; it is not embedded.
 """
 import base64, json, os, subprocess, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, ROOT)
-import heart_art
+
+SUPPORTED = {0x5BD0882D: 'World (JP/US), GM G-4020 -00'}
+HIT_R = 7
+FEATURES = [
+    'Smaller, round hitbox, 14 px across, shown on the ship by a marker '
+    'whose outer ring is the hitbox edge. The marker glows in the colour of your weapon and can be hidden.',
+    'Two power-up chips per weapon level instead of five, and carriers drop chips half as often.',
+    'You start at the speed of one speed chip. Hold Down while collecting a speed chip to slow down one step.',
+    'The booster flame burns small enemies that touch it from behind (can be switched off).',
+    'Bomb lasts 54 frames instead of 48. Pausing no longer lets a bomb keep damaging enemies.',
+    'Blue weapon (thunder laser) does 1.25&times; damage.',
+    'New title menu: Game Start, Training (any stage and respawn point, any weapon and power), Music (all 11 '
+    'tracks, including a 13-second tune the game cuts off at the start of every run) and Options.',
+    'Music tempo option: the sound driver was timed for 50 Hz, so on a 60 Hz console the music played 20% fast. '
+    'Redux plays it at 50 Hz speed by default.',
+    'Every gameplay change can be switched off with Rules: Original in Options.',
+]
 
 def apply_ips(rom, ips):
     out = bytearray(rom); p = 5
@@ -18,30 +33,40 @@ def apply_ips(rom, ips):
         if off == 0x454F46: return bytes(out)
         n = int.from_bytes(ips[p:p+2], 'big'); p += 2
         if n == 0:
-            rl = int.from_bytes(ips[p:p+2], 'big'); out[off:off+rl] = bytes([ips[p+2]]) * rl; p += 3
+            rl = int.from_bytes(ips[p:p+2], 'big'); end = off + rl
+            if end > len(out): out += b'\0' * (end - len(out))
+            out[off:end] = bytes([ips[p+2]]) * rl; p += 3
         else:
-            out[off:off+n] = ips[p:p+n]; p += n
+            end = off + n
+            if end > len(out): out += b'\0' * (end - len(out))
+            out[off:end] = ips[p:p+n]; p += n
 
-versions = []
-for rom_path in sys.argv[1:]:
-    rom = open(rom_path, 'rb').read()
-    crc = zlib.crc32(rom)
-    # identify the release from build_patch.py's VERSIONS table
-    import re
-    src = open(os.path.join(ROOT, 'build_patch.py')).read()
-    table = dict(re.findall(r"0x([0-9A-F]{8}): \('\w+', '([^']+)'\)", src))
-    name = table.get('%08X' % crc)
-    if not name: raise SystemExit('unrecognised ROM %s' % rom_path)
-    ips = open(os.path.join(ROOT, 'patch', 'Toki Redux - %s.ips' % name), 'rb').read()
-    out = apply_ips(rom, ips)
-    versions.append({'name': name, 'crc': '%08X' % crc, 'out': '%08X' % zlib.crc32(out),
-                     'ips': base64.b64encode(ips).decode()})
+def marker():
+    """Same rings as build_patch.marked_ship: 1 white core, 2 glow, 5 black, 12 dark grey, 15 light grey edge."""
+    g = []
+    for row in range(-HIT_R, HIT_R):
+        line = []
+        for col in range(-HIT_R, HIT_R):
+            r = ((col + 0.5) ** 2 + (row + 0.5) ** 2) ** 0.5
+            line.append(1 if r <= 2.0 else 2 if r <= 3.4 else 5 if HIT_R - 3 <= r < HIT_R - 2 else
+                        12 if HIT_R - 2 <= r < HIT_R - 1 else 15 if HIT_R - 1 <= r < HIT_R else 0)
+        g.append(line)
+    return g
 
+rom = open(sys.argv[1], 'rb').read()
+crc = zlib.crc32(rom)
+if crc not in SUPPORTED: raise SystemExit('unsupported ROM %s (CRC32 %08X)' % (sys.argv[1], crc))
+ips = open(os.path.join(ROOT, 'patch', 'Tatsujin_Redux_World.ips'), 'rb').read()
+out = apply_ips(rom, ips)
+versions = [{'name': SUPPORTED[crc], 'crc': '%08X' % crc, 'out': '%08X' % zlib.crc32(out),
+             'ips': base64.b64encode(ips).decode()}]
 build = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip() or 'local'
 html = open(os.path.join(HERE, 'patcher_template.html')).read()
 html = (html.replace('__VERSIONS__', json.dumps(versions))
-            .replace('__HEART__', json.dumps(heart_art.HEART))
+            .replace('__MARKER__', json.dumps(marker()))
+            .replace('__FEATURES__', '\n'.join('      <li>%s</li>' % f for f in FEATURES))
             .replace('__BUILD__', build))
+assert '__' not in html.replace('__proto__', ''), 'unfilled placeholder'
 os.makedirs(os.path.join(ROOT, 'docs'), exist_ok=True)
 open(os.path.join(ROOT, 'docs', 'index.html'), 'w').write(html)
-for v in versions: print('%-40s %s -> %s' % (v['name'], v['crc'], v['out']))
+for v in versions: print('%-34s %s -> %s  (%d bytes of patch)' % (v['name'], v['crc'], v['out'], len(ips)))
