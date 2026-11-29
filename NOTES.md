@@ -141,3 +141,8 @@
 - mdsim: 19x19 bullet sweep hits exactly the 156 disc pixels; popcorn contact from 8 directions when its
   body's closest point is 5-7.7 px from centre (enemy moves ~1 px within the frame).
 - Original rules skip the table. Checkpoint of the previous 10x10 square: branch checkpoint/10x10-core-marker.
+
+## Backlog
+- Music tempo option: the sound driver ticks once per Z80 vblank interrupt (handler at Z80 $0038 = five calls
+  + RETI), so music written for 50 Hz plays 20% fast at 60 Hz. Fix: skip 1 tick in 6 on NTSC (music only or
+  all sound). mdsim confirmed tick-driven. Label undecided: the user does not want "as composed".

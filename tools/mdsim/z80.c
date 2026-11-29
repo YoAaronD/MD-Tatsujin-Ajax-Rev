@@ -21,6 +21,7 @@ typedef struct {
     int was_reset;
 } Z80;
 static Z80 z;
+uint32_t z80_int_count;   /* debug */
 
 #define FC 0x01
 #define FN 0x02
@@ -32,7 +33,9 @@ static Z80 z;
 #define FS 0x80
 
 /* ---- bus ---- */
+uint32_t z80_rd_hist[16];   /* debug: reads per 4 KB region */
 static uint8_t zrd(uint16_t a) {
+    z80_rd_hist[a >> 12]++;
     if (a < 0x4000) return md_z80ram()[a & 0x1FFF];
     if (a < 0x6000) return ym_read();
     if (a >= 0x8000) return bus_read8((z.bank << 15) | (a & 0x7FFF));
@@ -324,7 +327,7 @@ static void exec_main(uint8_t op) {
 
 static void z80_step(void) {
     if (z.irq && z.iff1 && !z.ei_delay) {
-        z.irq = 0; z.halted = 0; z.iff1 = z.iff2 = 0;
+        z.irq = 0; z.halted = 0; z.iff1 = z.iff2 = 0; z80_int_count++;
         push(z.pc); z.pc = 0x38; z.cyc += 13;
         return;
     }
@@ -348,7 +351,8 @@ void z80_run_line(void) {
     while (z.cyc < 0) z80_step();
     z.irq = 0;   /* the Z80 INT line is only held for about one line */
 }
-void z80_vint(void) { z.irq = 1; }   /* taken during the next z80_run_line */
+int z80_vint_skip = 0, z80_vint_ctr = 0;   /* debug: drop 1 of every N Z80 vblank interrupts */
+void z80_vint(void) { if (z80_vint_skip && ++z80_vint_ctr >= z80_vint_skip) { z80_vint_ctr = 0; return; } z.irq = 1; }   /* taken during the next z80_run_line */
 void z80_reset_state(void) { memset(&z, 0, sizeof z); }
 int z80_state_size(void) { return sizeof z; }
 void *z80_state(void) { return &z; }
