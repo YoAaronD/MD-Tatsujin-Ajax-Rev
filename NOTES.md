@@ -93,3 +93,14 @@
 - Verify on the PC with device_bash (python3 zlib CRC32 of *.bin) against the build output, and delete any
   other file in the folder (delete permission was granted for this folder).
 - Tell the user the CRCs only after that check.
+
+## Hitbox width bug (fixed) and visible hitbox
+- $1E30 runs every frame: tilt table $205E rewrites the box's left/right extents (11 px level, 7 px banking),
+  and the ship frame source = $61540 + word[$2052 + tilt*4] (frames +$0000, +$7120, +$7320, +$75A0;
+  32x32, 16 tiles, hflip for the other direction). Before this fix the Redux box was 4 px tall but 22 px wide.
+- XBOX ($1E40) keeps the Redux width; SHIPSRC ($1E52) points Redux at a copy of the ship graphics at $90000
+  with a white 4x4 dot (pal 0 index 1 = $EEE) and black outline (index 5) painted at sprite pixel (16,16).
+- All 80 sprite slots are linked by the game: no free slot for a separate marker sprite.
+- VRAM tiles never written in a full 5-stage run: every 4th tile in $083-$0CF and others (list in session).
+- Display latency: sprites are drawn ~2 frames behind their RAM positions while moving (all objects alike).
+- mdsim bullet test: Redux hit for |dx| <= 2 px, Original out to 10+ px.

@@ -18,6 +18,10 @@ def opt(name, default):
 # Player bullet hitbox, half-extents in pixels (up, down, left, right) from the ship's
 # position (the centre of its 32x32 sprite). Original: 10, 13, 11, 11 (~22x23 px).
 HITBOX      = (2, 2, 2, 2)
+SHOW_HITBOX = opt('SHOW_HITBOX', True)  # Redux: a white 4x4 dot (black outline) painted on the ship over the hitbox
+SHIP_GFX    = 0x61540                   # ship tilt frames: $61540 + word[$2052 + tilt*4], 16 tiles (32x32) each
+SHIP_FRAMES = (0x0000, 0x7120, 0x7320, 0x75A0)
+SHIP_COPY   = 0x090000                  # expansion copy of $61540-$61540+$7800 with the marker painted in
 START_BOMBS = opt('START_BOMBS', 4)     # original 3 (also used on continue)
 BASE_SPEED  = opt('BASE_SPEED', 0x11)   # ship speed at spawn; original $0D. One speed chip: x8/6 -> $11
                                         # (chips then go $16, $1D, $26 = same cap, one chip sooner)
@@ -265,6 +269,22 @@ if PAUSE_FIX:
 a.L('vc_run'); a.w(0x4EB9); a.l(0x438)   # jsr $438   collisions
 a.L('vc_skip'); a.w(0x33FC, 0x0100); a.l(0xA11100); a.w(RTS)  # move.w #$100,($A11100).l (original)
 
+# --- hitbox width: the game rewrites the box's left/right extents every frame from a tilt table
+#     ($1E40: move.l 0(a0,d0.w),12(a6); 11 px level, 7 px banking). Redux keeps its own width.
+a.L('XBOX')
+if_original('xb_o')
+a.w(0x2D7C); a.l((HITBOX[2] * 0x80) << 16 | HITBOX[3] * 0x80); a.w(0x000C); a.w(RTS)   # move.l #l:r,12(a6)
+a.L('xb_o'); a.w(0x2D70, 0x0000, 0x000C); a.w(RTS)        # move.l 0(a0,d0.w),12(a6)  (original)
+
+# --- ship graphics source ($1E52: addi.l #$61540,d1): Redux + SHOW_HITBOX read the marked copies.
+#     Leaves Z clear for the following beq, like the original add.
+a.L('SHIPSRC')
+a.w(0x0681); a.l(SHIP_GFX)             # addi.l #$61540,d1
+if SHOW_HITBOX:
+    if_original('ss_r')
+    a.w(0x0681); a.l(SHIP_COPY - SHIP_GFX)   # addi.l #(copy - original),d1
+a.L('ss_r'); a.w(RTS)
+
 code = a.done()
 L = a.labels
 assert FREE + len(code) <= FREE_END
@@ -292,7 +312,24 @@ patches = [
     (0x0B9A, '0839000700FF005B66F4', jsr_b(L['PAUSECHK']) + NOP * 2, 'pause: set flag'),
     (0x0BC8, '303900FF0038', jsr_b(L['PAUSEOFF']), 'resume: clear flag'),
     (0x2CB0, '6100D78633FC010000A11100', jsr_b(L['VCOLL']) + NOP * 3, 'vblank: no collisions while paused'),
+    (0x1E40, '2D700000000C', jsr_b(L['XBOX']), 'per-frame hitbox width (Redux keeps 2 px)'),
+    (0x1E52, '068100061540', jsr_b(L['SHIPSRC']), 'ship graphics source (marked copy)'),
 ]
+
+def marked_ship(rom):
+    """Copy of the ship graphics with the hitbox marker painted into each tilt frame.
+    Frame = 32x32 sprite, 4x4 tiles column-major; the ship's position is sprite pixel (16, 16)."""
+    g = bytearray(rom[SHIP_GFX:SHIP_GFX + 0x7800])
+    def put(fr, x, y, c):
+        t = (x >> 3) * 4 + (y >> 3); o = fr + t * 32 + (y & 7) * 4 + (x & 7) // 2
+        g[o] = (g[o] & 0x0F) | (c << 4) if x % 2 == 0 else (g[o] & 0xF0) | c
+    up, dn, lf, rt = HITBOX
+    for fr in SHIP_FRAMES:
+        for y in range(16 - up - 1, 16 + dn + 1):          # black outline (palette 0 index 5 = $000)
+            for x in range(16 - lf - 1, 16 + rt + 1): put(fr, x, y, 5)
+        for y in range(16 - up, 16 + dn):                  # white inside (index 1 = $EEE)
+            for x in range(16 - lf, 16 + rt): put(fr, x, y, 1)
+    return bytes(g)
 
 def build(src, dst):
     rom = bytearray(open(src, 'rb').read())
@@ -305,6 +342,8 @@ def build(src, dst):
     rom += b'\xFF' * (ROM_SIZE - len(rom))
     rom[0x1A4:0x1A8] = struct.pack('>I', ROM_SIZE - 1)      # header: ROM end
     rom[FREE:FREE+len(code)] = code
+    assert FREE + len(code) <= SHIP_COPY
+    rom[SHIP_COPY:SHIP_COPY+0x7800] = marked_ship(rom)
     s = sum(struct.unpack('>%dH' % ((len(rom) - 0x200) // 2), rom[0x200:])) & 0xFFFF
     rom[0x18E:0x190] = struct.pack('>H', s)
     open(dst, 'wb').write(rom)

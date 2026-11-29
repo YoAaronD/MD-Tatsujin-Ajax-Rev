@@ -34,8 +34,9 @@ extern uint32_t z80_hook_read(uint32_t a);
 /* ---------------- VDP ---------------- */
 #define R(n) md.reg[n]
 static inline uint16_t vram16(uint32_t a) { a &= 0xFFFE; return (md.vram[a] << 8) | md.vram[a + 1]; }
+uint32_t vram_touch[2048];   /* per 32-byte tile: number of writes (debug; not saved in states) */
 static void vram_w16(uint32_t a, uint32_t v) {
-    a &= 0xFFFF;
+    a &= 0xFFFF; vram_touch[a >> 5]++;
     md.vram[a] = v >> 8; md.vram[a ^ 1] = v & 0xFF;
 }
 static void vdp_write_target(uint32_t v) {
@@ -64,7 +65,7 @@ static void vdp_dma(void) {
     } else { /* VRAM copy */
         uint32_t src = R(21) | (R(22) << 8);
         for (uint32_t i = 0; i < len; i++) {
-            md.vram[md.addr ^ 1] = md.vram[src ^ 1];
+            md.vram[md.addr ^ 1] = md.vram[src ^ 1]; vram_touch[md.addr >> 5]++;
             src = (src + 1) & 0xFFFF; md.addr = (md.addr + R(15)) & 0xFFFF;
         }
         R(19) = R(20) = 0;
@@ -99,7 +100,7 @@ static void vdp_data_w(uint32_t v) {
         md.dma_fill = 0;
         uint32_t len = R(19) | (R(20) << 8); if (!len) len = 0x10000;
         vdp_write_target(v);
-        for (uint32_t i = 0; i < len; i++) { md.vram[md.addr ^ 1] = v >> 8; md.addr = (md.addr + R(15)) & 0xFFFF; }
+        for (uint32_t i = 0; i < len; i++) { md.vram[md.addr ^ 1] = v >> 8; vram_touch[md.addr >> 5]++; md.addr = (md.addr + R(15)) & 0xFFFF; }
         R(19) = R(20) = 0;
         return;
     }
