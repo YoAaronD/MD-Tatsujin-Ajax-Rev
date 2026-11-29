@@ -24,8 +24,10 @@ CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 1)   # original 5
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
 BLUE_BONUS  = opt('BLUE_BONUS', True)   # blue (thunder laser) does 1.25x: 1 extra hit per 4 hits
 
-FREE     = 0x00A7E6   # $FF padding before the Z80 driver at $AAE8 (770 bytes, nothing points in)
-FREE_END = 0x00AAE8
+ROM_SIZE = 0x100000   # expanded from 512 KB to 1 MB; the game never reads above $7FFFF
+FREE     = 0x080000   # all new code and data live in the expansion
+FREE_END = ROM_SIZE
+# (also verified free, unused for now: $A7E6-$AAE7, 770 bytes of $FF before the Z80 driver)
 RAM_CHIPTOG = 0xFF1C00   # free RAM: nothing references $FF1BD8 and up (cleared at boot)
 RAM_BLUEACC = 0xFF1C01
 # ------------------------------------------
@@ -110,12 +112,13 @@ patches = [
 def build(src, dst):
     rom = bytearray(open(src, 'rb').read())
     assert len(rom) == 0x80000 and zlib.crc32(rom) == 0x5BD0882D, 'expected Truxton (World), CRC32 5BD0882D'
-    assert rom[FREE:FREE_END] == b'\xFF' * (FREE_END - FREE), 'free space not free'
     for addr, exp, new, note in patches:
         exp = bytes.fromhex(exp)
         assert len(exp) == len(new), (hex(addr), note)
         assert rom[addr:addr+len(exp)] == exp, ('original bytes not found', hex(addr), note)
         rom[addr:addr+len(new)] = new
+    rom += b'\xFF' * (ROM_SIZE - len(rom))
+    rom[0x1A4:0x1A8] = struct.pack('>I', ROM_SIZE - 1)      # header: ROM end
     rom[FREE:FREE+len(code)] = code
     s = sum(struct.unpack('>%dH' % ((len(rom) - 0x200) // 2), rom[0x200:])) & 0xFFFF
     rom[0x18E:0x190] = struct.pack('>H', s)
@@ -123,13 +126,26 @@ def build(src, dst):
     return rom
 
 def ips(orig, new, path):
-    out = bytearray(b'PATCH'); i = 0; n = len(orig)
+    out = bytearray(b'PATCH'); i = 0; n = len(new)
+    orig = bytes(orig) + b'\x00' * (n - len(orig))   # expansion: everything past the old end is new
     while i < n:
+        # long runs of one byte (the $FF expansion padding) as RLE records
+        r = i
+        while r < n and r - i < 0xFFFF and new[r] == new[i]: r += 1
+        if r - i >= 16 and new[i:r] != orig[i:r]:
+            out += struct.pack('>I', i)[1:] + b'\x00\x00' + struct.pack('>H', r - i) + new[i:i+1]; i = r; continue
         if orig[i] == new[i]: i += 1; continue
         j = i
         while j < n and j - i < 0xFFFF and (orig[j] != new[j] or (j+1 < n and orig[j+1] != new[j+1])):
             j += 1
-        if i == 0x454F46: i -= 1   # avoid the 'EOF' offset
+        k = i
+        while k < j:   # stop a literal record where an RLE-worthy run starts
+            r = k
+            while r < j and new[r] == new[k]: r += 1
+            if r - k >= 16: break
+            k = r
+        j = max(k, i + 1)
+        assert i != 0x454F46, 'record at the EOF offset'
         out += struct.pack('>I', i)[1:] + struct.pack('>H', j - i) + new[i:j]; i = j
     out += b'EOF'
     open(path, 'wb').write(out)
@@ -139,7 +155,12 @@ def apply_ips(orig, path):
     r = bytearray(orig); i = 5
     while p[i:i+3] != b'EOF':
         off = int.from_bytes(p[i:i+3], 'big'); n = int.from_bytes(p[i+3:i+5], 'big'); i += 5
-        r[off:off+n] = p[i:i+n]; i += n
+        if n == 0:
+            n = int.from_bytes(p[i:i+2], 'big'); data = p[i+2:i+3] * n; i += 3
+        else:
+            data = p[i:i+n]; i += n
+        if len(r) < off + n: r += bytes(off + n - len(r))
+        r[off:off+n] = data
     return bytes(r)
 
 if __name__ == '__main__':

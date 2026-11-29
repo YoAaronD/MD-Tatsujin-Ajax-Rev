@@ -35,3 +35,22 @@
 - Chip: $3B32 addq P; P==5 -> level up ($3B52), level 2 -> max flag. $1C30 converts stored P back into levels on respawn.
 - Item drop on enemy death $4152; descriptors at $4544 + 16*type (limit, limit ptr, table, count, sprite, attr).
 - Red level-3 pods: around $26E0-$2790 (box $600), not mapped yet.
+
+## 1 MB expansion
+- ROM padded with $FF to $FFFFF, header ROM end ($1A4) = $000FFFFF, checksum over $200-$FFFFF. New code at $80000.
+- IPS uses RLE records for the padding, so the patch stays small and the output is exactly 1 MB.
+
+## Game flow (for Training mode / music player)
+- Difficulty select $914: $FF000A = 1 EASY / 2 NORMAL / 3 HARD, left/right edges from $FF0059 (held) vs $FF005B (prev),
+  Start = bit 7. Text drawn by $8062 from descriptors: VRAM addr word, then nametable words, $FFFF end.
+  Letters = tile $3E6 + (c - 'A'); $83E4 = blank; bit 15 = priority (used for the highlighted choice). Lines at $F9E table.
+- Start game $A5A: clears $FF002E-$FF1BD1, stores difficulty. Demo ($8B4) then sets $FF0032/$FF0034/$FF003C,
+  so the game can start mid-scroll.
+- $FF0032 = progress (one continuous scroll for all 5 stages), $FF0034 = area, $FF0036 = loop, $FF0052 = rank.
+- Stage/music table $1A46 (pos, area, music): stage starts $02/$14/$2A/$3D/$50, bosses $10/$26/$39/$4C/$63.
+  Music: 1 stage 1, 2 stage 2, 5 stage 3, 4 stage 4, 3 stage 5, 6 boss. $C0+id fades a track.
+  $FF0038 = current music (replayed on respawn, $1C26).
+- Death rewind $14D6: table $1A82 gives offsets for listed positions (-4,-3,-2,0,+1), default -1; then the game
+  rebuilds area, rank and stream pointers ($44B08 + pos*640) from $FF0032. Any progress unit is a valid restart.
+- Spawn with preset weapon: $1BD8 (demo mode, $FF0001 bit 7): weapon = $FF0008*8, level 1 + max flag.
+- Sound queue $3466 (d0 = id) -> 12 slots at $FF000E. Demo mode mutes ids < 8 and $17-$1E.
