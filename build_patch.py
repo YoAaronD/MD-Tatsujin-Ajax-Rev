@@ -26,6 +26,9 @@ CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 1)   # original 5
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
 BLUE_BONUS  = opt('BLUE_BONUS', True)   # blue (thunder laser) does 1.25x: 1 extra hit per 4 hits
 BOOSTER     = opt('BOOSTER', False)     # TRIAL FEATURE (off by default): the exhaust flame damages air enemies behind the ship
+SPEED_DOWN  = opt('SPEED_DOWN', False)  # TRIAL FEATURE (off by default): hold Down while collecting a speed chip
+                                        # to drop one speed step instead (at base speed: no change)
+PAUSE_FIX   = opt('PAUSE_FIX', True)    # no collisions while paused (original: a bomb kept hitting during pause)
 BOOST_KILL_HP = 72        # air enemies with max HP <= this die on touching the flame (stage 1: 18/30/48/72)
 BOOST_EVERY = 3           # tougher enemies take 1 hit every N frames (3 -> 20/s, about green's max rate)
 BOOST_BOX   = (14, 6, 4)  # flame box: centre px behind the ship centre, half-height px, half-width px
@@ -38,6 +41,7 @@ RAM_CHIPTOG = 0xFF1C00   # free RAM: nothing references $FF1BD8 and up (cleared 
 RAM_BLUEACC = 0xFF1C01
 RAM_BTICK = 0xFF1C03     # booster slow-damage frame counter
 RAM_BOOSTOBJ = 0xFF1C20  # 32-byte fake object holding the flame's box (status word at +24)
+RAM_PAUSED = 0xFF1C04    # set while the game is paused (PAUSE_FIX)
 RAM_ORIGINAL = 0xFF1C02  # 0 = Redux (default after power-on), nonzero = Original rules
 # ------------------------------------------
 
@@ -224,6 +228,43 @@ a.w(0x4CDF, 0x7FFF)                    # movem.l (sp)+,d0-d7/a0-a6
 a.w(0x4DF9); a.l(0xFF0B48)             # lea ($FF0B48).l,a6   (original instruction)
 a.w(RTS)
 
+# --- speed chip ($3B10, in place of "moveq #0,d0 / move.w 52(a5),d0")
+steps = [BASE_SPEED]
+while steps[-1] < 0x21: steps.append(steps[-1] * 8 // 6)      # the game's x8/6 per chip, up to the cap
+a.L('SPDCHIP')
+a.w(0x7000, 0x302D, 0x0034)            # moveq #0,d0 / move.w 52(a5),d0   (original)
+if SPEED_DOWN:
+    if_original('sp_r')
+    a.w(0x0839, 0x0001); a.l(0xFF0059) # btst #1,($FF0059).l   Down held?
+    a.bcc_s(BEQ, 'sp_r')
+    down = list(reversed(steps[:-1]))
+    for k, t in enumerate(down):       # highest step below the current speed
+        a.w(0x0C40, t)                 # cmpi.w #t,d0
+        a.bcc_s(0x63, 'sp_n%X' % t)    # bls: not above this step, try the next one down
+        a.w(0x3B7C, t, 0x0034)         # move.w #t,52(a5)
+        if k < len(down) - 1: a.bcc_s(BRA, 'sp_done')
+        a.L('sp_n%X' % t)
+    a.L('sp_done')                     # (at base speed: nothing changes, the chip is still used up)
+    a.w(0x700A); drop_ret_jmp(0x3466)  # moveq #10,d0 / leave via the pickup sound, like the original
+a.L('sp_r'); a.w(RTS)
+
+# --- pause: flag while paused; the vblank skips collisions while it is set (Redux)
+a.L('PAUSECHK')                        # replaces "btst #7,($FF005B).l / bne.s $B98" at $B9A
+a.w(0x0839, 0x0007); a.l(0xFF005B)     # btst #7,($FF005B).l   Start held last frame?
+a.bcc_s(BEQ, 'pc_p')
+a.w(0x588F, RTS)                       # addq.l #4,sp / rts   (= bne $B98: rts)
+a.L('pc_p'); a.w(0x13FC, 0x0001); a.l(RAM_PAUSED); a.w(RTS)   # move.b #1,(PAUSED).l
+a.L('PAUSEOFF')                        # replaces "move.w ($FF0038).l,d0" at $BC8 (resume)
+a.w(0x4239); a.l(RAM_PAUSED)           # clr.b (PAUSED).l
+a.w(0x3039); a.l(0xFF0038); a.w(RTS)   # move.w ($FF0038).l,d0
+a.L('VCOLL')                           # replaces "bsr.w $438 / move.w #$100,($A11100).l" at $2CB0
+if PAUSE_FIX:
+    a.w(0x4A39); a.l(RAM_PAUSED); a.bcc_s(BEQ, 'vc_run')
+    if_original('vc_run')
+    a.bcc_s(BRA, 'vc_skip')
+a.L('vc_run'); a.w(0x4EB9); a.l(0x438)   # jsr $438   collisions
+a.L('vc_skip'); a.w(0x33FC, 0x0100); a.l(0xA11100); a.w(RTS)  # move.w #$100,($A11100).l (original)
+
 code = a.done()
 L = a.labels
 assert FREE + len(code) <= FREE_END
@@ -247,6 +288,10 @@ patches = [
      'shot hit hook (+ bra.s $498, nop)'),
     (0x0494, '00438000', NOP * 2, 'nops (moved into SHOTHIT)'),
     (0x04C6, '4DF900FF0B48', jsr_b(L['BOOST']), 'booster flame pass (after shots vs air enemies)'),
+    (0x3B10, '7000302D0034', jsr_b(L['SPDCHIP']), 'speed chip (Down = speed down, trial)'),
+    (0x0B9A, '0839000700FF005B66F4', jsr_b(L['PAUSECHK']) + NOP * 2, 'pause: set flag'),
+    (0x0BC8, '303900FF0038', jsr_b(L['PAUSEOFF']), 'resume: clear flag'),
+    (0x2CB0, '6100D78633FC010000A11100', jsr_b(L['VCOLL']) + NOP * 3, 'vblank: no collisions while paused'),
 ]
 
 def build(src, dst):

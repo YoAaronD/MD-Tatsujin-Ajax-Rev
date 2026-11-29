@@ -73,3 +73,13 @@
 - Ground targets ($4C6 loop) die to any single shot; only air enemies (type >= $40) can ram the player.
 - mdsim checks: backing into an enemy, flame kills it before contact (Original: contact at 26 px for a
   24 px-tall enemy); level at the side or head-on: contact as in the original.
+
+## Pause
+- Pause loop $BA4-$BC6 (entered at $B9A on a Start edge) waits on vblanks; the vblank handler still runs the
+  collision pass ($2CB0 -> $438) every paused frame. PAUSE_FIX: flag $FF1C04 set at $B9A, cleared at $BC8;
+  VCOLL skips $438 while set (Redux). mdsim: $438 runs 120/120 paused frames original, 0/120 Redux.
+- Bomb-vs-air-enemy branch only on even frame counter ($52E); main loop logic runs at 30 Hz.
+
+## Speed down (trial, SPEED_DOWN=1)
+- Speed chip handler $3B10 hooked: Down held ($FF0059 bit 1) -> highest step below current speed
+  ($26->$1D->$16->$11), base: no change. Without Down: original (x8/6, points at the cap).
