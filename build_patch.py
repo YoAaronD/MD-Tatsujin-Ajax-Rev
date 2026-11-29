@@ -36,6 +36,7 @@ PAUSE_FIX   = opt('PAUSE_FIX', True)    # no collisions while paused (original: 
 BOOST_KILL_HP = 72        # air enemies with max HP <= this die on touching the flame (stage 1: 18/30/48/72)
 BOOST_EVERY = 3           # tougher enemies take 1 hit every N frames (3 -> 20/s, about green's max rate)
 BOOST_BOX   = (14, 6, 4)  # flame box: centre px behind the ship centre, half-height px, half-width px
+BOOST_MIN_BEHIND = 8      # an enemy's centre must be at least this far behind the ship (= where the flame starts)
 
 ROM_SIZE = 0x100000   # expanded from 512 KB to 1 MB; the game never reads above $7FFFF
 FREE     = 0x080000   # all new code and data live in the expansion
@@ -213,7 +214,8 @@ if BOOSTER:
     a.w(0x3016, 0x0240, 0xE800, 0x0C40, 0x8000)   # move.w (a6),d0 / andi #$E800 / cmpi #$8000
     a.bcc_s(BNE, 'bt_next')
     a.w(0x3006, 0x906E, 0xFFEC)        # move.w d6,d0 / sub.w -20(a6),d0   player y - enemy y
-    a.bcc_s(0x6F, 'bt_next')           # ble: enemy centre not behind the ship -> a side/front collision
+    a.w(0x0C40, BOOST_MIN_BEHIND * 0x80)   # cmpi.w #min,d0
+    a.bcc_s(0x6F, 'bt_next')           # ble: not clearly behind the ship -> a side/front collision
     a.w(0x4EB9); a.l(0x6D6)            # jsr $6D6   enemy body overlaps the flame box -> C
     a.bcc_s(BCC, 'bt_next')
     a.w(0x0C6E, BOOST_KILL_HP, 0x0004) # cmpi.w #KILL_HP,4(a6)   max HP
@@ -227,6 +229,26 @@ if BOOSTER:
     a.L('bt_next')
     a.w(0x4DEE, 0x00C0)                # lea 192(a6),a6
     a.dbf(7, 'bt_loop')
+    # second pass: one-hit enemies (type < $40). Same filter as the game's own contact check for
+    # them ($63E: status & $F800 = $9000, y < $7800); killed like a shot kills them (bset #6).
+    a.w(0x4DF9); a.l(0xFF0B48)         # lea ($FF0B48).l,a6
+    a.w(0x7E0E)                        # moveq #14,d7
+    a.L('b2_loop')
+    a.w(0x0C6E, 0x0040, 0x0008)        # cmpi.w #$40,8(a6)
+    a.bcc_s(BCC, 'b2_next')            # type >= $40: handled above
+    a.w(0x3016, 0x0240, 0xF800, 0x0C40, 0x9000)   # move.w (a6),d0 / andi #$F800 / cmpi #$9000
+    a.bcc_s(BNE, 'b2_next')
+    a.w(0x0C6E, 0x7800, 0xFFEC)        # cmpi.w #$7800,-20(a6)
+    a.bcc_s(BCC, 'b2_next')
+    a.w(0x3006, 0x906E, 0xFFEC)        # move.w d6,d0 / sub.w -20(a6),d0   behind?
+    a.w(0x0C40, BOOST_MIN_BEHIND * 0x80)   # cmpi.w #min,d0
+    a.bcc_s(0x6F, 'b2_next')           # ble
+    a.w(0x4EB9); a.l(0x6D6)            # jsr $6D6
+    a.bcc_s(BCC, 'b2_next')
+    a.w(0x08D6, 0x0006)                # bset #6,(a6)   destroyed
+    a.L('b2_next')
+    a.w(0x4DEE, 0x00C0)                # lea 192(a6),a6
+    a.dbf(7, 'b2_loop')
 a.L('bt_done')
 a.w(0x4CDF, 0x7FFF)                    # movem.l (sp)+,d0-d7/a0-a6
 a.w(0x4DF9); a.l(0xFF0B48)             # lea ($FF0B48).l,a6   (original instruction)
