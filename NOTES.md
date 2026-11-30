@@ -270,3 +270,7 @@
 ## Open idea: blue focus (playtester considering, 2026-11-29)
 - Mushi 1.5 callback: rapid stronger than focus for blue. Playtester's version: blue +25% on C (149/s). Suggested
   instead: blue unchanged on C (119/s), -20% while focusing (drop 1 hit in 5 -> ~95/s), so blue never exceeds today.
+- Decided: pause-menu RESTART = start of the current stage from zero (no power-ups, score 0).
+
+## Backlog idea: last-life power boost (playtester doodling, no action)
+- When starting your last life (game over if you die), start one power level up (e.g. power 2).
