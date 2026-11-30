@@ -264,3 +264,7 @@
   draw on the sidebar. Restart can reuse the training restart (stack reset + $A4E). Decide: what "restart the
   level" means in a normal game (stage start, lives/score), and whether the A+B+C+Start hold stays.
 - Patcher/README list only settled features; experiments (focus shot, 3 chips per level) stay off until decided.
+
+## Open idea: blue focus (playtester considering, 2026-11-29)
+- Mushi 1.5 callback: rapid stronger than focus for blue. Playtester's version: blue +25% on C (149/s). Suggested
+  instead: blue unchanged on C (119/s), -20% while focusing (drop 1 hit in 5 -> ~95/s), so blue never exceeds today.
