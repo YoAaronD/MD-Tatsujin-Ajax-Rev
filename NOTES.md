@@ -303,5 +303,6 @@
 
 ## Decisions (2026-11-29, late)
 - Speed down (Down + speed chip) switched off: the focus shot makes it obsolete. SPEED_DOWN stays as a switch.
-- Patcher and README show no feature list: players discover the changes themselves.
+- Patcher and README show no feature list: players discover the changes themselves. The repo stays public with
+  NOTES and history as they are (anyone curious enough to read can find everything).
 - Focus speed 13 vs 10: playtester liked both (10 felt like Mushi); decides after more play.
