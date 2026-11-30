@@ -73,6 +73,7 @@ RAM_INTRAIN = 0xFF1C18   # 1 while a game started from Training is running (clea
 RAM_RSCNT = 0xFF1C19     # frames A+B+C+Start has been held in the pause loop (training restart)
 RAM_TRSP = 0xFF1C1A      # long: stack pointer at the training game's start (restart returns to it)
 RAM_RSBUF = 0xFF1C40     # 40 bytes: sidebar rows saved under the restart countdown
+RAM_BLOCKB = 0xFF1C1E    # 1 = ignore B (bomb) until it is released (set by the training restart)
 RAM_RSTILE = 0xFF1C80    # 256 bytes: VRAM tiles borrowed for the countdown's letters
 RAM_ORIGINAL = 0xFF1C02  # 0 = Redux (default after power-on), nonzero = Original rules
 # ------------------------------------------
@@ -165,9 +166,46 @@ def mu_value(i, v, sel):
     return text_line(MU_ROWS[i], MU_VALUES[i][v] + (')' if sel else ''), col=20, width=13)
 
 # Z80 tick handler at Z80 $1760 (free, never written at runtime); $0038 jumps here. Flag $17FF, counter $17FE.
+# On 5 ticks in 6 it runs the driver as before. On the 6th (flag set) it runs only the effect channel blocks of
+# both sequencers (FM: 6 blocks at $1E22 -> $0BCC; PSG: 3 blocks at $1EE2 -> $0FA2), so music runs at 50 Hz
+# tempo and effects keep their 60 Hz speed. Block byte +$1F is the sound-data entry index: music entries are
+# $01-$32 (stages, boss), $49-$65 (miss, launch, game over, secret), $68-$6F (continue); effects are the rest.
+def z80_tick():
+    org = 0x1760; b = bytearray(); lab = {}; fix = []
+    def e(*x): b.extend(x)
+    def L(n): lab[n] = org + len(b)
+    def jr(op, n): e(op, 0); fix.append((len(b) - 1, n))
+    def w(v): e(v & 0xFF, v >> 8)
+    TAB = 0x17E0
+    e(0xCD); w(0x0AE9); e(0xCD); w(0x092E)                  # key on/off, mailbox (every tick)
+    e(0x3A); w(0x17FF); e(0xB7); jr(0x28, 'run')            # ld a,(flag) / or a / jr z,run
+    e(0x21); w(0x17FE); e(0x34, 0x7E, 0xFE, 6); jr(0x38, 'run')   # inc counter / cp 6 / jr c,run
+    e(0x36, 0)                                              # ld (hl),0
+    for base, n, call, use_hl, tag in ((0x1E22, 6, 0x0BCC, False, 'f'), (0x1EE2, 3, 0x0FA2, True, 'p')):
+        e(0xDD, 0x21); w(base); e(0x06, n)                  # ld ix,base / ld b,n
+        L(tag + 'l'); e(0xC5)                               # push bc
+        e(0xDD, 0x7E, 0x1F); e(0xCD); fix.append((len(b), 'ismus')); w(0); jr(0x20, tag + 'n')   # music: skip
+        if use_hl: e(0xDD, 0xE5, 0xE1, 0x23, 0x7E)         # push ix / pop hl / inc hl / ld a,(hl)  (as $0F89)
+        else: e(0xDD, 0x7E, 0x01)                           # ld a,(ix+1)                            (as $0BB5)
+        e(0x07, 0xDC); w(call)                              # rlca / call c,channel
+        L(tag + 'n'); e(0x11); w(0x20); e(0xDD, 0x19, 0xC1); jr(0x10, tag + 'l')   # next block / djnz
+    jr(0x18, 'out')
+    L('run'); e(0xCD); w(0x0BB5); e(0xCD); w(0x0F89)        # full sequencers
+    L('out'); e(0xCD); w(0x0AFB); e(0xED, 0x4D)             # register output / reti
+    L('ismus')                                              # a = entry index -> NZ if music
+    e(0x5F, 0x0F, 0x0F, 0x0F, 0xE6, 0x1F, 0x21); w(TAB); e(0x85, 0x6F, 0x4E, 0x7B, 0xE6, 7)
+    jr(0x28, 'im2'); e(0x47); L('im1'); e(0xCB, 0x09); jr(0x10, 'im1')
+    L('im2'); e(0xCB, 0x41, 0xC9)
+    for off, n in fix:
+        if isinstance(n, str) and off + 2 <= len(b) and b[off - 1] == 0xCD:
+            b[off:off + 2] = lab[n].to_bytes(2, 'little'); continue
+        d = lab[n] - (org + off + 1); assert -128 <= d <= 127; b[off] = d & 0xFF
+    assert org + len(b) <= TAB, hex(org + len(b))
+    music = set(range(0x01, 0x33)) | set(range(0x49, 0x66)) | set(range(0x68, 0x70))
+    tab = bytes(sum(1 << k for k in range(8) if i * 8 + k in music) for i in range(16))
+    return bytes(b), tab
 Z80_DRV = 0xAAE8
-Z80_TICK = bytes.fromhex('cde90a' 'cd2e09' '3aff17' 'b7' '280d' '21fe17' '34' '7e' 'fe06' '3804' '3600' '1806'
-                         'cdb50b' 'cd890f' 'cdfb0a' 'ed4d')
+Z80_TICK, Z80_MUSTAB = z80_tick()
 
 def hit_mask():
     """14 words, one per pixel row -7..6 (screen order, top = ahead); bit c = column c-7. Same disc as the marker."""
@@ -825,7 +863,7 @@ a.L('hc_c3')
 a.w(0x0C00, 121); a.bcc_w(BCS, 'hc_out')
 jsr_l('rs_restore')                                      # 2 s: restart from the training point
 a.w(0x4239); a.l(RAM_RSCNT); a.w(0x4239); a.l(RAM_PAUSED)
-a.w(0x13FC, 0x0001); a.l(RAM_TRAIN)
+a.w(0x13FC, 0x0001); a.l(RAM_TRAIN); a.w(0x13FC, 0x0001); a.l(RAM_BLOCKB)   # fingers are still on B
 a.w(0x2E79); a.l(RAM_TRSP)                               # movea.l (TRSP),sp
 a.jmp(0xA4E)                                             # the game-start path the difficulty screen takes
 a.L('hc_rel')
@@ -846,6 +884,15 @@ for i, c in enumerate(RS_LETTERS):
     a.w(0x43F9); a.l(RAM_RSTILE + i * 32); a.w(0x720F)
     a.L('rs_tr%d' % i); a.w(0x33D9); a.l(0xC00000); a.dbf(1, 'rs_tr%d' % i)
 ints_on(); a.w(RTS)
+
+# --- bomb button ($1D4A "btst #5,d0 / beq.s $1D62"): holding B repeats a bomb every 40 frames. After a training
+# restart B is still held, so it is ignored until released once. Not pressed -> return to $1D62 (+$12).
+a.L('BOMBIN')
+a.w(0x0800, 0x0005); a.bcc_s(BEQ, 'bi_no')
+a.w(0x4A39); a.l(RAM_BLOCKB); a.bcc_s(BNE, 'bi_skip')
+a.w(RTS)                                                 # pressed: continue at $1D50
+a.L('bi_no'); a.w(0x4239); a.l(RAM_BLOCKB)
+a.L('bi_skip'); a.w(0x0697, 0x0000, 0x0012); a.w(RTS)   # addi.l #$12,(sp)
 
 # --- game start, just before the first stage build ($B5A): place a training start
 a.L('TRAINGO')
@@ -973,7 +1020,9 @@ patches = [
     (0x1E52, '068100061540', jsr_b(L['SHIPSRC']), 'ship graphics source (marked copy)'),
     (0x0624, '610000B0640C', jsr_b(L['PCONT1']), 'ship vs enemy with HP: box test + pixel table'),
     (Z80_DRV + 0x38, 'CDE90A', bytes.fromhex('C36017'), 'Z80: tick handler -> $1760 (tempo)'),
-    (Z80_DRV + 0x1760, '00' * len(Z80_TICK), Z80_TICK, 'Z80: tick handler with 1-in-6 sequencer skip'),
+    (Z80_DRV + 0x1760, '00' * len(Z80_TICK), Z80_TICK, 'Z80: tick handler, 1-in-6 skip for music blocks only'),
+    (Z80_DRV + 0x17E0, '00' * 16, Z80_MUSTAB, 'Z80: music/effect entry table'),
+    (0x1D4A, '080000056712', jsr_b(L['BOMBIN']), 'bomb button: ignore B after a restart until released'),
     (0x0BAE, '0839000700FF0059', jsr_b(L['HOLDCHK']) + NOP, 'pause: training restart hold (keeps bne.s $BA8)'),
     (0x0B5A, '700060002236', bytes.fromhex('4EF9') + struct.pack('>I', L['TRAINGO']), 'game start: training position'),
     (0x0914, '61002BA661002FF4', bytes.fromhex('4EF9') + struct.pack('>I', L['MENU']) + NOP, 'title: Start opens the menu'),

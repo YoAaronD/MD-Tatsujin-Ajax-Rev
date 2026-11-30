@@ -181,9 +181,13 @@
   is never written at runtime (mdsim, 1 min of play). Driver RAM is above $1800, mailbox $1D00, stack $2000.
 - Tick handler $0038: call $0AE9 (key on/off, rst 8 per channel), $092E (mailbox command), $0BB5 (sequencer,
   6 channel blocks of $20 at $1E22), $0F89 (second updater), $0AFB (YM register output), RETI.
-- Tempo fix: $0038 -> jp $1760. New handler runs $0AE9 and $092E every tick, skips $0BB5 + $0F89 on 1 tick in
-  6 when flag $17FF is set (counter $17FE), then $0AFB. Sound effects share the sequencer, so they slow too
-  (same as a PAL console). mdsim: note changes land exactly 1.200x later with the flag set.
+- Tempo fix: $0038 -> jp $1760. New handler runs $0AE9 and $092E every tick. On 1 tick in 6 (flag $17FF set,
+  counter $17FE) it runs only the EFFECT channel blocks of both sequencers (FM: 6 blocks at $1E22 -> $0BCC;
+  PSG: 3 blocks at $1EE2 -> $0FA2), skipping music blocks; otherwise $0BB5 + $0F89 as before; then $0AFB.
+  Block byte +$1F = sound-data entry index: music $01-$32, $49-$65, $68-$6F; effects the rest (16-byte bitmap
+  at Z80 $17E0). Effects share blocks dynamically with music (e.g. 0E takes the first free block).
+  mdsim: music notes land 1.200x later; effects identical to 60 Hz, alone and over music.
+  (First version slowed effects too; the playtester said they sounded wrong at 50 Hz.)
 - SETTEMPO (68k): flag = 1 on NTSC when RAM_TEMPO ($FF1C10) = 0 (default), 0 on PAL ($A10001 bit 6) or 60HZ.
   Called on every menu entry and whenever TEMPO changes (Options row 4, Music row 2). Copy in RAM_TEMPOFX.
 - Sound ids: music 01 stage 1, 02 stage 2, 05 stage 3, 04 stage 4, 03 stage 5, 06 boss; 1B miss (each death,
@@ -226,3 +230,6 @@
 - $520-$5C6 is the bomb (object $FF17C8): each other frame it deals max HP / 64 (/256 with the flag at obj+21,
   minimum 1) to enemies it touches, and on the other frames it cancels enemy bullets.
 - Decision (playtester): no blue buff. BLUE_BONUS off by default (it was 1.25x = 149/s).
+- Bomb after restart: holding B repeats a bomb every 40 frames ($1D48-$1D62: counter at player+42, request bit 3
+  of +27). After a training restart B is still held, so RAM_BLOCKB ($FF1C1E) ignores B until it is released
+  (hook $1D4A, "not pressed" returns to $1D62). mdsim: 400 frames held after restart, no bombs; then normal.

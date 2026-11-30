@@ -20,8 +20,8 @@ FEATURES = [
     'Bomb lasts 54 frames instead of 48. Pausing no longer lets a bomb keep damaging enemies.',
     'New title menu: Game Start, Training (any stage and respawn point, any weapon and power), Music (all 11 '
     'tracks, from the launch fanfare to the continue screen) and Options.',
-    'Music tempo option: the sound driver was timed for 50 Hz, so on a 60 Hz console the music played 20% fast. '
-    'Redux plays it at 50 Hz speed by default.',
+    'Music tempo option: the music was timed for 50 Hz, so on a 60 Hz console it played 20% fast. '
+    'Redux plays the music at 50 Hz speed by default; sound effects keep their normal speed.',
     'Every gameplay change can be switched off with Rules: Original in Options.',
 ]
 
