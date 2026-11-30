@@ -1,6 +1,6 @@
-# Tatsujin Redux (Mega Drive)
+# Tatsujin Ajax Rev. (Mega Drive/Genesis)
 
-A ROM hack of Toaplan's *Tatsujin* / *Truxton* for the Sega Mega Drive / Genesis. Work in progress.
+A reimagining of Toaplan's *Tatsujin* / *Truxton* for the Sega Mega Drive / Genesis.
 
 ## Supported ROM
 
