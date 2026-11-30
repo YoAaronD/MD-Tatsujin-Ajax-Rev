@@ -16,8 +16,6 @@ FEATURES = [
     'whose outer ring is the hitbox edge. The marker glows in the colour of your weapon and can be hidden.',
     'Two power-up chips per weapon level instead of five, and carriers drop chips half as often.',
     'You start at the speed of one speed chip. Hold Down while collecting a speed chip to slow down one step.',
-    'Focus shot on A: the same fire rate as rapid fire (C), but you move slower and red and green do 25% more damage. '
-    'C stays rapid fire at full speed.',
     'The booster flame burns small enemies that touch it from behind (can be switched off).',
     'Bomb lasts 54 frames instead of 48. Pausing no longer lets a bomb keep damaging enemies.',
     'New title menu: Game Start, Training (any stage and respawn point, any weapon and power), Music (all 11 '

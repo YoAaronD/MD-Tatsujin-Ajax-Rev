@@ -255,3 +255,12 @@
 - mdsim: speed 17 -> 2.1 px/frame; focus 13 -> 1.6, focus 10 -> 1.25. A and C both 27 shots/s (red P1). Bonus
   exactly 25% red/green with A, 0 with C, 0 for blue.
 - Builds for comparison: main FOCUS_SPEED=$0D (13), trial FOCUS_SPEED=10; 3-chips-per-level paused for this round.
+
+## Backlog: pause menu (playtester idea, 2026-11-29)
+- Start opens a menu instead of a bare pause: RESUME, MUSIC TEMPO, RESTART (stage / training point), TITLE.
+- Resume counts down from 2 before play continues (like M2 ShotTriggers releases).
+- Notes for later: the pause loop is $BA8-$BC8 (hooks PAUSECHK, HOLDCHK, PAUSEOFF already there); the window plane
+  can cover the play area (the bomb skull uses reg $11 = $9114), and HOLDCHK already shows how to borrow tiles and
+  draw on the sidebar. Restart can reuse the training restart (stack reset + $A4E). Decide: what "restart the
+  level" means in a normal game (stage start, lives/score), and whether the A+B+C+Start hold stays.
+- Patcher/README list only settled features; experiments (focus shot, 3 chips per level) stay off until decided.
