@@ -261,8 +261,10 @@
 - Resume counts down from 2 before play continues (like M2 ShotTriggers releases).
 - Notes for later: the pause loop is $BA8-$BC8 (hooks PAUSECHK, HOLDCHK, PAUSEOFF already there); the window plane
   can cover the play area (the bomb skull uses reg $11 = $9114), and HOLDCHK already shows how to borrow tiles and
-  draw on the sidebar. Restart can reuse the training restart (stack reset + $A4E). Decide: what "restart the
-  level" means in a normal game (stage start, lives/score), and whether the A+B+C+Start hold stays.
+  draw on the sidebar. Restart can reuse the training restart (stack reset + $A4E).
+- Decided: RESTART = back to the start of the current stage. The A+B+C+Start hold stays as Training's quick
+  restart. Still open: lives, bombs, score and weapon on a pause-menu restart (proposal: fresh start at the stage
+  start with starting lives/bombs, score 0, weapon and power kept).
 - Patcher/README list only settled features; experiments (focus shot, 3 chips per level) stay off until decided.
 
 ## Open idea: blue focus (playtester considering, 2026-11-29)
