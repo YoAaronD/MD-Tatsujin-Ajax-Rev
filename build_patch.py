@@ -43,6 +43,7 @@ FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (ship speeds: $0D
                                          # $16, $1D, $26 with chips). Trial compares $0A.
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', True)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
+CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
 SPEED_DOWN  = opt('SPEED_DOWN', False)  # off: the focus shot replaces it (was: Down + speed chip = one step slower)   # hold Down while collecting a speed chip (kept after trial)
                                         # to drop one speed step instead (at base speed: no change)
@@ -1194,6 +1195,8 @@ a.w(0x5250)                                   # addq.w #1,(a0)   (original)
 if_original('ca_r')
 a.w(0x0C50, CHIP_STORE_CAP); a.bcc_s(0x63, 'ca_r')            # cmpi.w #cap,(a0) / bls
 a.w(0x30BC, CHIP_STORE_CAP)                                   # move.w #cap,(a0)
+if CHIP_FULL_BONUS:                                           # stock already full: the 5000 bonus, like S / same-
+    a.w(0x588F); a.jmp(0x3B74)                                # colour weapon / bombs at 10 (popup + score)
 a.L('ca_r'); a.jmp(0x2FB8)                                    # bsr $2FB8 tail (it returns to $3B38)
 
 # --- game start, just before the first stage build ($B5A): place a training start

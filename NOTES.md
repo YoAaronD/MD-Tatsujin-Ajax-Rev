@@ -326,3 +326,6 @@
 - Chip handler $3B2C: addq #1 to $FF003A, redraw; if maxed (ship+27 bit 4) the count just grows = stored stock
   (respawn converts it back into levels). CHIPADD ($3B32) caps it at CHIP_STORE_CAP = 6 in Redux (two levels).
 - Blue + focus (A held, not C): 1 hit in 5 dropped (RAM $FF1D83), so blue's rapid beats its focus.
+- The game's "can't use it" bonus ($3B74: item becomes a score popup, +$490 BCD, plus the usual 10 = 5000 shown):
+  S at max speed (>= $21), red/green/blue when already that weapon, bomb item with 10 bombs. P chips had none.
+  Redux: a P chip with the stock already at 6 gets the same bonus (CHIP_FULL_BONUS); below the cap it is stored.
