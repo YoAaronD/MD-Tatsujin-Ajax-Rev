@@ -329,3 +329,10 @@
 - The game's "can't use it" bonus ($3B74: item becomes a score popup, +$490 BCD, plus the usual 10 = 5000 shown):
   S at max speed (>= $21), red/green/blue when already that weapon, bomb item with 10 bombs. P chips had none.
   Redux: a P chip with the stock already at 6 gets the same bonus (CHIP_FULL_BONUS); below the cap it is stored.
+
+## Release name / subtitle
+- Working name AJAX REV. (playtester pick, may still change): `SUBTITLE` setting (env override, '' = none).
+- Drawn on plane B row 13, right-aligned to column 32 (visible under the logo's right end; the logo's tiles there are
+  blank). Drawn by hooks at $7E8 (title PUSH START blink, per frame in state 2) and $CAC (title setup); MENU clears it.
+- '.' is title-font tile $402.
+- Build: main CA414F10, trial 53734F6D (FOCUS_SPEED=10).

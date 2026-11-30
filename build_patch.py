@@ -110,6 +110,7 @@ def text_tiles(t):
         elif '0' <= ch <= '9': out.append(0x83B4 + ord(ch) - 48)
         elif ch == '(': out.append(0x83CD)
         elif ch == ')': out.append(0x83CE)
+        elif ch == '.': out.append(0x0402)
         else: raise ValueError(ch)
     return out
 def text_line(row, t, col=7, width=26):   # plane B is scrolled 40 px on the title: visible columns 5..34
@@ -652,6 +653,7 @@ def beep(): a.w(0x7020); jsr(0x3466)  # moveq #32,d0 / jsr $3466   (the game's c
 
 a.L('MENU')
 jsr(0x34BC); jsr(0x390E); jsr(0x31D4); jsr(0xDE2)     # the setup $914-$920 did
+lea_a0('subclr'); jsr(0x8062)                       # clear the title subtitle
 jsr_l('SETTEMPO')                                    # tell the Z80 the tempo setting (every game passes here)
 a.w(0x4239); a.l(RAM_INTRAIN)                        # clr.b (INTRAIN): no training run from here on
 a.w(0x08B9, 0x0007); a.l(0xFF0001)                   # bclr #7,($FF0001): leave demo mode (the queue mutes music in it)
@@ -1000,6 +1002,7 @@ PM_FONT = {'A': 58920, 'C': 59912, 'E': 58888, 'G': 60040, 'H': 60072, 'I': 6010
            'O': 60296, 'P': 60328, 'R': 60392, 'S': 58952, 'T': 60456, 'U': 60488, 'Z': 60648}
 PM_FONT.update({'5': 0xE428, '0': 0xE388, '6': 0xE448, '(': 0xE6A8, ')': 0xE6C8})
 PM_DIGIT = {'1': 58280, '2': 58312}
+SUBTITLE = opt('SUBTITLE', 'AJAX REV.')   # release name on the title screen (row 13, right-aligned under the logo; '' = none)
 PM_OUTLINE = opt('PM_OUTLINE', True)    # pause text: keep a 1-px black edge (else white strokes only)
 def see_through(tile):
     """Font tile (32 bytes, black = colour 5 fills the background) -> colour 0 (transparent) where it is not
@@ -1227,6 +1230,13 @@ a.w(0x4CDF, 0x0102)                                              # movem.l (sp)+
 a.L('tg_x')
 a.w(0x7000); a.jmp(0x2D94)                                       # original: moveq #0,d0 / bra.w $2D94
 
+a.L('SUBT')                                   # title setup: PUSH START BUTTON (as $CAC did), then the subtitle
+a.w(0x41F9); a.l(0x8082); jsr(0x8062)
+lea_a0('subtxt'); jsr(0x8062)
+a.w(0x4E75)
+SUB_COL = 33 - len(SUBTITLE)
+a.L('subtxt'); a.w(*text_line(13, SUBTITLE, col=SUB_COL, width=len(SUBTITLE)))
+a.L('subclr'); a.w(*text_line(13, '', col=SUB_COL, width=len(SUBTITLE)))
 a.L('MENUPTR')
 for i in range(4):
     for sel in (0, 1): a.fix.append(('l', len(a.b), 'mt%d%d' % (i, sel))); a.l(0)
@@ -1354,6 +1364,8 @@ patches = [
     (0x0BB8, '7000610021D8', bytes.fromhex('4EF9') + struct.pack('>I', L['PMENU']), 'pause: menu instead of "wait for Start"'),
     (0x0BAE, '0839000700FF0059', jsr_b(L['HOLDCHK']) + NOP, 'pause: training restart hold (keeps bne.s $BA8)'),
     (0x0B5A, '700060002236', bytes.fromhex('4EF9') + struct.pack('>I', L['TRAINGO']), 'game start: training position'),
+    (0x07E8, '41F90000808260007872', bytes.fromhex('4EF9') + struct.pack('>I', L['SUBT']) + NOP * 2, 'title blink: PUSH START BUTTON + subtitle'),
+    (0x0CAC, '41F900008082610073AE', jsr_b(L['SUBT']) + NOP * 2, 'title: PUSH START BUTTON + subtitle'),
     (0x0914, '61002BA661002FF4', bytes.fromhex('4EF9') + struct.pack('>I', L['MENU']) + NOP, 'title: Start opens the menu'),
     (0x0662, '610000726510', jsr_b(L['PCONT2']), 'ship vs one-hit enemy: box test + pixel table'),
     (0x06BC, '6100005E640A', jsr_b(L['PBULLET']), 'ship vs enemy bullet: box test + pixel table'),
