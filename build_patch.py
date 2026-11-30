@@ -39,8 +39,8 @@ BLUE_BONUS  = opt('BLUE_BONUS', False)  # blue +25% (1 extra hit per 4). Off: bl
                                          # in the original (mdsim: 119 hits/s on the stage 1 boss vs 55-60 for maxed red/green)
 BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages enemies behind the ship (approved after trial)
 FOCUS       = opt('FOCUS', True)        # A = focus shot: C's fire rate, fixed slow movement, red/green +25% damage
-FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (ship speeds: $0D original start, $11 Redux start,
-                                         # $16, $1D, $26 with chips). Trial compares $0A.
+FOCUS_SPEED = opt('FOCUS_SPEED', 0x0A)  # focus movement speed (10, playtester's pick 2026-11-30; 13 also tried) (ship speeds: $0D original start, $11 Redux start,
+                                         # $16, $1D, $26 with chips).
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', True)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)

@@ -340,3 +340,7 @@
   Name and output file set at the top of tools/make_patcher.py: NAME 'Tatsujin Ajax Rev.', OUTFILE
   'tatsujin ajax rev.bin'. Same checks as before (CRC in, IPS, CRC out, zip, already-patched); tested in Chrome
   at desktop and phone widths. Status ticks "checking... patching... verifying..." (~0.4 s per step, for show).
+
+## Single build (2026-11-30)
+- Focus speed 10 ($0A) is the default (playtester: "for now", may revise after play). Trial build retired:
+  the test folder now holds only `Tatsujin Redux.bin` (CRC 53734F6D, identical to the last trial build).
