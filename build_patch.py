@@ -122,7 +122,7 @@ MENU_ROWS = [14, 16, 18, 20]
 def menu_line(i, sel):
     n = MENU_ITEMS[i]
     return text_line(MENU_ROWS[i], ' ' * 8 + ('(' + n + ')' if sel else ' ' + n + ' '))
-SUBTITLE = opt('SUBTITLE', 'AJAX REV.')   # release name on the title screen (row 13, right-aligned under the logo; '' = none)
+SUBTITLE = opt('SUBTITLE', 'AJAX REV.')   # release name on the title screen (row 13, right-aligned under the logo, on the title and every menu screen; "" = none)
 RULES_NAME = SUBTITLE or 'REDUX'   # the new ruleset is named after the release (RULES rows in Options and Training)
 OPT_ROWS = [('RULES', (RULES_NAME, 'ORIGINAL')), ('HITBOX', ('SHOW', 'HIDE')),
             ('MUSIC TEMPO', ('50HZ', '60HZ')), ('EXIT', None)]   # booster: always on in Redux (no option)
@@ -655,7 +655,7 @@ def beep(): a.w(0x7020); jsr(0x3466)  # moveq #32,d0 / jsr $3466   (the game's c
 
 a.L('MENU')
 jsr(0x34BC); jsr(0x390E); jsr(0x31D4); jsr(0xDE2)     # the setup $914-$920 did
-lea_a0('subclr'); jsr(0x8062)                       # clear the title subtitle
+lea_a0('subtxt'); jsr(0x8062)                       # keep the subtitle on the menu screens
 jsr_l('SETTEMPO')                                    # tell the Z80 the tempo setting (every game passes here)
 a.w(0x4239); a.l(RAM_INTRAIN)                        # clr.b (INTRAIN): no training run from here on
 a.w(0x08B9, 0x0007); a.l(0xFF0001)                   # bclr #7,($FF0001): leave demo mode (the queue mutes music in it)
