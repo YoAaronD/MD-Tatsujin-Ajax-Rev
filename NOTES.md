@@ -296,3 +296,7 @@
 - mdsim: menu, tempo toggle, resume (palette, plane A, borrowed tiles restored byte-exact), restart (stage 2 start,
   red P1, score 0), title (clean SEGA -> title -> menu, options kept; cold boot clears), Original plain pause,
   training hold restart and the pause menu after it.
+- Pause text is see-through (playtester request): the font tiles (title-font letters, HUD digits 5/0/6 and brackets,
+  all with a solid black colour-5 background) are converted at build time: black stays only next to a stroke
+  (1-px outline, PM_OUTLINE), the rest becomes colour 0, so the dimmed game shows around the letters. All 20 glyphs
+  now come from these copies (ROM: letters as before, digits $E388/$E428/$E448, brackets $E6A8/$E6C8).

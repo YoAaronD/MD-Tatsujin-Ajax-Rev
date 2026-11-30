@@ -979,17 +979,31 @@ a.L('fs_w'); a.w(0x3D40, 0x0010, RTS)   # move.w d0,16(a6)
 # with title-font letters copied into the borrowed VRAM tiles. RESUME counts 2, 1 with 2x2 digits.
 PM_ROWS, PM_COLS, PM_R0, PM_C0 = 10, 20, 7, 4            # screen rows 7-16, columns 4-23 of the play area
 PM_TILES = [0x083 + 4 * k for k in range(20)]           # same never-written tiles the restart countdown borrows
-PM_LETTERS = 'PAUSERMICTOHZLG'
+PM_LETTERS = 'PAUSERMICTOHZLG506()'                   # 20 glyphs, one per borrowed tile
 PM_FONT = {'A': 58920, 'C': 59912, 'E': 58888, 'G': 60040, 'H': 60072, 'I': 60104, 'L': 60200, 'M': 60232,
            'O': 60296, 'P': 60328, 'R': 60392, 'S': 58952, 'T': 60456, 'U': 60488, 'Z': 60648}
+PM_FONT.update({'5': 0xE428, '0': 0xE388, '6': 0xE448, '(': 0xE6A8, ')': 0xE6C8})
 PM_DIGIT = {'1': 58280, '2': 58312}
+PM_OUTLINE = opt('PM_OUTLINE', True)    # pause text: keep a 1-px black edge (else white strokes only)
+def see_through(tile):
+    """Font tile (32 bytes, black = colour 5 fills the background) -> colour 0 (transparent) where it is not
+    next to a stroke, so the dimmed game shows around the letters. With PM_OUTLINE, a 1-px black edge stays."""
+    h = len(tile) * 2 // 8
+    px = [[(tile[y * 4 + x // 2] >> (4 if x % 2 == 0 else 0)) & 15 for x in range(8)] for y in range(h)]
+    def stroke(x, y): return 0 <= x < 8 and 0 <= y < h and px[y][x] not in (0, 5)
+    out = bytearray()
+    for y in range(h):
+        row = []
+        for x in range(8):
+            v = px[y][x]
+            if v == 5 and not (PM_OUTLINE and any(stroke(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))): v = 0
+            row.append(v)
+        for x in range(0, 8, 2): out.append((row[x] << 4) | row[x + 1])
+    return bytes(out)
 KEEP_ON_TITLE = {RAM_ORIGINAL, RAM_HIDEHB, RAM_NOBOOST, RAM_TRSTG, RAM_TRPNT, RAM_TRWPN, RAM_TRPWR, RAM_TEMPO,
                  RAM_MUTRK, RAM_MUALL}
 def pm_char(ch):
     if ch == ' ': return 0
-    if ch == '(': return 0x83CD
-    if ch == ')': return 0x83CE
-    if ch.isdigit(): return 0x83B4 + ord(ch) - 48
     return 0x8000 | PM_TILES[PM_LETTERS.index(ch)]
 def pm_frame(sel, tempo):
     g = [[0] * PM_COLS for _ in range(PM_ROWS)]
@@ -1073,7 +1087,7 @@ a.w(0x33C0); a.l(RAM_PMCB)
 pm_cells('save'); pm_tiles(True)
 for k, ch in enumerate(PM_LETTERS):
     a.w(0x23FC); a.l(vdp_cmd(PM_TILES[k] * 32, True)); a.l(0xC00004)
-    a.w(0x43F9); a.l(PM_FONT[ch]); a.w(0x720F)
+    a.w(0x43F9); a.fix.append(('l', len(a.b), 'pmg%d' % k)); a.l(0); a.w(0x720F)
     a.L('pm_l%d' % k); a.w(0x33D9); a.l(0xC00000); a.dbf(1, 'pm_l%d' % k)
 ints_on()
 a.L('pm_draw')
@@ -1266,8 +1280,11 @@ for sel in range(4):
     for tempo in (0, 1): a.w(*pm_frame(sel, tempo))
 a.L('PMCOUNT'); a.w(*pm_count_frame())
 _rom = open(sys.argv[1], 'rb').read()
-a.L('pmbig2'); a.b += big_digit(_rom, PM_DIGIT['2'])
-a.L('pmbig1'); a.b += big_digit(_rom, PM_DIGIT['1'])
+def _see4(t): return b''.join(see_through(t[i:i + 32]) for i in range(0, 128, 32))
+a.L('pmbig2'); a.b += _see4(big_digit(_rom, PM_DIGIT['2']))
+a.L('pmbig1'); a.b += _see4(big_digit(_rom, PM_DIGIT['1']))
+for k, ch in enumerate(PM_LETTERS):
+    a.L('pmg%d' % k); a.b += see_through(_rom[PM_FONT[ch]:PM_FONT[ch] + 32])
 
 code = a.done()
 L = a.labels
