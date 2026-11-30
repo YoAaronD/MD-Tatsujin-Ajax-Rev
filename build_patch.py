@@ -19,8 +19,9 @@ def opt(name, default):
 # position (the centre of its 32x32 sprite). Original: 10, 13, 11, 11 (~22x23 px).
 HIT_R       = 7                          # hitbox = disc of radius 7 px (14 px across), exactly the drawn marker
 # Banking: the dome (marker rings + hitbox) narrows to an oval of these horizontal radii at slight / full bank;
-# the core and glow never change. Main 6.5/6.0 = 14 -> 12 -> 12 px wide ("gentle"); trial 6.0/5.0 = 14 -> 12 -> 10.
-BANK_OVAL   = tuple(float(x) for x in os.environ.get('BANK_OVAL', '6.5,6.0').split(','))
+# the core and glow never change. 6.0/5.0 = 14 -> 12 -> 10 px wide (playtester's pick, "stronger");
+# 6.5/6.0 = 14 -> 12 -> 12 ("gentle").
+BANK_OVAL   = tuple(float(x) for x in os.environ.get('BANK_OVAL', '6.0,5.0').split(','))
 HIT_MASK    = opt('HIT_MASK', True)      # pixel-table hitbox; the game's rectangle test is only a pre-filter
 HITBOX      = (HIT_R + 1,) * 4 if HIT_MASK else (5, 5, 5, 5)   # pre-filter rectangle, 1 px larger than the disc
 # history: 4x4, 6x6, 10x10 square (checkpoint/10x10-core-marker), now a 14 px disc; original ~22x23
