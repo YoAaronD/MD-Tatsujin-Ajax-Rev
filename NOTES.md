@@ -244,3 +244,14 @@
   picks one by stage (mulu #28). Painted into the three ship frames of the $90000 copy.
 - mdsim bullet sweep (bullet list $FF0128 = status words, y/x at -20/-18): hit pixels main 156/140/136, trial
   156/136/112, exactly the masks.
+
+## Focus shot (A)
+- Pad byte $FF0059: A bit 4, B bit 5 (bomb), C bit 6. Fire repeat at $1D06: C -> every 5 frames, A only -> every 25
+  (the "trickle"); blue fires continuously either way. Movement: $1D8A add.w 52(a6) (speed) to a small diagonal
+  adjust -> +16 (move speed).
+- FOCFIRE ($1D0E): A held fires at C's rate. FOCSPD ($1D8A): A held and C not -> FOCUS_SPEED instead of the ship's
+  speed (speed chips only affect C / no-fire movement). SHOTHIT: red/green +1 hit per 4 while focusing
+  (accumulator $FF1C1F). Original rules: all off.
+- mdsim: speed 17 -> 2.1 px/frame; focus 13 -> 1.6, focus 10 -> 1.25. A and C both 27 shots/s (red P1). Bonus
+  exactly 25% red/green with A, 0 with C, 0 for blue.
+- Builds for comparison: main FOCUS_SPEED=$0D (13), trial FOCUS_SPEED=10; 3-chips-per-level paused for this round.

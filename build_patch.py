@@ -38,6 +38,10 @@ CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every 
 BLUE_BONUS  = opt('BLUE_BONUS', False)  # blue +25% (1 extra hit per 4). Off: blue already out-damages the others
                                          # in the original (mdsim: 119 hits/s on the stage 1 boss vs 55-60 for maxed red/green)
 BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages enemies behind the ship (approved after trial)
+FOCUS       = opt('FOCUS', True)        # A = focus shot: C's fire rate, fixed slow movement, red/green +25% damage
+FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (ship speeds: $0D original start, $11 Redux start,
+                                         # $16, $1D, $26 with chips). Trial compares $0A.
+FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 SPEED_DOWN  = opt('SPEED_DOWN', True)   # hold Down while collecting a speed chip (kept after trial)
                                         # to drop one speed step instead (at base speed: no change)
 PAUSE_FIX   = opt('PAUSE_FIX', True)    # no collisions while paused (original: a bomb kept hitting during pause)
@@ -77,6 +81,7 @@ RAM_INTRAIN = 0xFF1C18   # 1 while a game started from Training is running (clea
 RAM_RSCNT = 0xFF1C19     # frames A+B+C+Start has been held in the pause loop (training restart)
 RAM_TRSP = 0xFF1C1A      # long: stack pointer at the training game's start (restart returns to it)
 RAM_RSBUF = 0xFF1C40     # 40 bytes: sidebar rows saved under the restart countdown
+RAM_FOCACC = 0xFF1C1F    # focus damage accumulator (1 extra hit per 4)
 RAM_BLOCKB = 0xFF1C1E    # 1 = ignore B (bomb) until it is released (set by the training restart)
 RAM_RSTILE = 0xFF1C80    # 256 bytes: VRAM tiles borrowed for the countdown's letters
 RAM_ORIGINAL = 0xFF1C02  # 0 = Redux (default after power-on), nonzero = Original rules
@@ -381,7 +386,7 @@ a.L('cd_ok'); a.w(RTS)                 # -> $4162
 a.L('SHOTHIT')
 a.w(0x526E, 0x0012)                    # addq.w #1,18(a6)   hit count this frame
 a.w(0x0C45, 0x0004)                    # cmpi.w #4,d5       blue weapon?
-a.bcc_s(BNE, 'sh_r')
+a.bcc_s(BNE, 'sh_nb')
 a.w(0x0043, 0x8000)                    # ori.w #$8000,d3    (original)
 if BLUE_BONUS:
     if_original('sh_r')
@@ -390,6 +395,16 @@ if BLUE_BONUS:
     a.bcc_s(BCS, 'sh_r')
     a.w(0x4239); a.l(RAM_BLUEACC)          # clr.b (BLUEACC).l
     a.w(0x526E, 0x0012)                    # addq.w #1,18(a6) one extra hit
+a.w(RTS)
+a.L('sh_nb')                           # red / green: focus bonus (A held, C not)
+if FOCUS and FOCUS_BONUS:
+    if_original('sh_r')
+    a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')     # A held?
+    a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'sh_r')     # C held: normal shot
+    a.w(0x5239); a.l(RAM_FOCACC)
+    a.w(0x0C39, 0x0004); a.l(RAM_FOCACC); a.bcc_s(BCS, 'sh_r')
+    a.w(0x4239); a.l(RAM_FOCACC)
+    a.w(0x526E, 0x0012)                # one extra hit
 a.L('sh_r'); a.w(RTS)
 
 # --- booster flame: runs once per frame in place of "lea ($FF0B48).l,a6" at $4C6 (after the
@@ -930,6 +945,25 @@ a.w(RTS)                                                 # pressed: continue at 
 a.L('bi_no'); a.w(0x4239); a.l(RAM_BLOCKB)
 a.L('bi_skip'); a.w(0x0697, 0x0000, 0x0012); a.w(RTS)   # addi.l #$12,(sp)
 
+# --- Focus shot (A). $1D06 picks the fire repeat: C ($40) -> every 5 frames, A only -> every 25. FOCFIRE gives A
+# C's rate; FOCSPD replaces "add.w 52(a6),d0 / move.w d0,16(a6)" at $1D8A with the fixed focus speed while A is
+# held and C is not. Original rules: untouched.
+a.L('FOCFIRE')                          # at $1D0E: replaces "andi.w #$40,d2 / beq.s $1D16"; return $1D14 = fast
+a.w(0x0242, 0x0040); a.bcc_s(BNE, 'ff_fast')
+if FOCUS:
+    if_original('ff_slow')
+    a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BNE, 'ff_fast')
+a.L('ff_slow'); a.w(0x5497)             # addq.l #2,(sp)  -> $1D16 (keeps the slow repeat)
+a.L('ff_fast'); a.w(RTS)
+a.L('FOCSPD')
+if FOCUS:
+    if_original('fs_n')
+    a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'fs_n')     # A held
+    a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'fs_n')     # and not C
+    a.w(0x0640, FOCUS_SPEED); a.bcc_s(BRA, 'fs_w')               # addi.w #FOCUS_SPEED,d0
+a.L('fs_n'); a.w(0xD06E, 0x0034)        # add.w 52(a6),d0   (original)
+a.L('fs_w'); a.w(0x3D40, 0x0010, RTS)   # move.w d0,16(a6)
+
 # --- game start, just before the first stage build ($B5A): place a training start
 a.L('TRAINGO')
 a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_s(BEQ, 'tg_x')
@@ -1058,6 +1092,8 @@ patches = [
     (Z80_DRV + 0x38, 'CDE90A', bytes.fromhex('C36017'), 'Z80: tick handler -> $1760 (tempo)'),
     (Z80_DRV + 0x1760, '00' * len(Z80_TICK), Z80_TICK, 'Z80: tick handler, 1-in-6 skip for music blocks only'),
     (Z80_DRV + 0x17E0, '00' * 16, Z80_MUSTAB, 'Z80: music/effect entry table'),
+    (0x1D0E, '024200406702', jsr_b(L['FOCFIRE']), 'fire repeat: A (focus) fires at C\'s rate'),
+    (0x1D8A, 'D06E00343D400010', jsr_b(L['FOCSPD']) + NOP, 'movement speed: fixed while focusing (A)'),
     (0x1D4A, '080000056712', jsr_b(L['BOMBIN']), 'bomb button: ignore B after a restart until released'),
     (0x0BAE, '0839000700FF0059', jsr_b(L['HOLDCHK']) + NOP, 'pause: training restart hold (keeps bne.s $BA8)'),
     (0x0B5A, '700060002236', bytes.fromhex('4EF9') + struct.pack('>I', L['TRAINGO']), 'game start: training position'),
