@@ -353,3 +353,19 @@
   reach the API).
 - Ruleset renamed: RULES rows (Options, Training) read AJAX REV. / ORIGINAL (RULES_NAME = SUBTITLE).
 - Tried keeping the subtitle on every menu screen (48D25A42): too crowded over the Options/Training rows. Back to title only. Build 77E60064.
+
+## Blue re-examined (2026-11-30) - corrects "Weapon damage" above
+- Hits are not damage. Some enemies get their HP from a per-weapon table at spawn ($4678: word at a2 + weapon/4,
+  HP = v - v/4), and big-enemy HP also scales with the player's power level (stage 1 boss 2:3:4 for P1/P2/P3).
+  Stage 1 boss HP at P3: red 576, green 336, blue 6144. A mid enemy in stage 1: red 72, green 48, blue 960.
+  Popcorn (0 HP) and the 28-HP enemies are the same for every weapon.
+- Blue streams = 1/3/5 (P1/P2/P3), 8 pieces each (objects $FF06F0 - k*$100, piece +j*32, status +24). A stream
+  touching a target lands 2 hits per frame (120/s). Stage 1 boss, ship centred below: P2 and P3 both hit with the
+  centre + 2 inner streams (360/s); the 2 outer P3 streams never touch the boss.
+- Stage 1 boss time to kill (mdsim, Original rules, holding C, centred below): red P2 5.8 s, P3 7.4 s; green P3
+  5.6 s; blue P1 25.6 s, P2 14.4 s, P3 18.7 s. Blue is the slowest on the boss, and P3 is slower than P2.
+- So the earlier "blue 119/s" (hit counts) overstated blue; the blue focus penalty was decided on that basis.
+- Difficulty value $FF000A: 3 EASY, 2 NORMAL (default), 1 HARD (left = +1). Rank $FF0052 = (progress + loop*64
+  + 4 on a JP console) >> value-shift (HARD 1, NORMAL 2, EASY 3), +4 on HARD with a JP console, max 24. Progress
+  resets each loop ($19D2); each loop also gives +1 life and +10 continues. Continues: NORMAL 6, HARD 3, EASY free
+  play. EASY turns a same-colour weapon item into a P chip.
