@@ -351,3 +351,4 @@
   docs/title.png = mdsim title screenshot.
 - Publishing needs the owner: GitHub Pages (main, /docs) and the v1.0 release (the session's GitHub token can't
   reach the API).
+- Ruleset renamed: RULES rows (Options, Training) read AJAX REV. / ORIGINAL (RULES_NAME = SUBTITLE). Build 77E60064.

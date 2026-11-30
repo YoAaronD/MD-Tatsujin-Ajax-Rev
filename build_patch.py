@@ -122,7 +122,9 @@ MENU_ROWS = [14, 16, 18, 20]
 def menu_line(i, sel):
     n = MENU_ITEMS[i]
     return text_line(MENU_ROWS[i], ' ' * 8 + ('(' + n + ')' if sel else ' ' + n + ' '))
-OPT_ROWS = [('RULES', ('REDUX', 'ORIGINAL')), ('HITBOX', ('SHOW', 'HIDE')),
+SUBTITLE = opt('SUBTITLE', 'AJAX REV.')   # release name on the title screen (row 13, right-aligned under the logo; '' = none)
+RULES_NAME = SUBTITLE or 'REDUX'   # the new ruleset is named after the release (RULES rows in Options and Training)
+OPT_ROWS = [('RULES', (RULES_NAME, 'ORIGINAL')), ('HITBOX', ('SHOW', 'HIDE')),
             ('MUSIC TEMPO', ('50HZ', '60HZ')), ('EXIT', None)]   # booster: always on in Redux (no option)
 OPT_Y = [14, 16, 18, 20]
 N_OPT = len(OPT_ROWS)
@@ -165,7 +167,7 @@ def training_points(rom):
 TR_ROWS = [14, 16, 18, 20, 22, 24, 26]
 TR_LABELS = ['STAGE', 'POINT', 'WEAPON', 'POWER', 'RULES', 'START', 'EXIT']
 TR_VALUES = [[str(i) for i in range(1, 6)], ['%02d' % i for i in range(1, 21)] + ['BOSS'],
-             ['RED', 'GREEN', 'BLUE'], ['1', '2', '3'], ['REDUX', 'ORIGINAL']]
+             ['RED', 'GREEN', 'BLUE'], ['1', '2', '3'], [RULES_NAME, 'ORIGINAL']]
 def tr_label(i, sel):
     lab = TR_LABELS[i]
     if i >= 5: return text_line(TR_ROWS[i], ('  (' + lab + ')') if sel else '   ' + lab)
@@ -1002,7 +1004,6 @@ PM_FONT = {'A': 58920, 'C': 59912, 'E': 58888, 'G': 60040, 'H': 60072, 'I': 6010
            'O': 60296, 'P': 60328, 'R': 60392, 'S': 58952, 'T': 60456, 'U': 60488, 'Z': 60648}
 PM_FONT.update({'5': 0xE428, '0': 0xE388, '6': 0xE448, '(': 0xE6A8, ')': 0xE6C8})
 PM_DIGIT = {'1': 58280, '2': 58312}
-SUBTITLE = opt('SUBTITLE', 'AJAX REV.')   # release name on the title screen (row 13, right-aligned under the logo; '' = none)
 PM_OUTLINE = opt('PM_OUTLINE', True)    # pause text: keep a 1-px black edge (else white strokes only)
 def see_through(tile):
     """Font tile (32 bytes, black = colour 5 fills the background) -> colour 0 (transparent) where it is not
