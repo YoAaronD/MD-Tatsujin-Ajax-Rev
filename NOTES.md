@@ -69,7 +69,7 @@
   $FF1C38) holds the flame box: 14 px behind the ship centre, 6 px half-height, 4 px half-width.
 - Hit rule: enemy body overlaps the flame box ($6D6 box test) AND enemy centre is behind the ship centre.
   Air enemies with max HP <= 72 get lethal hits (normal death: score, drops); tougher ones 1 hit / 3 frames.
-- Stage 1 air enemy HP: 18, 30, 48, 72, 132, 168. Green max ~19 dmg/s (8 per volley, volley every 25 frames).
+- Stage 1 air enemy HP: 18, 30, 48, 72, 132, 168. (An older line had green at ~19 dmg/s: that was tapped fire, not C.)
 - Two enemy classes: type >= $40 have HP (shots add hits); type < $40 die to one hit. Both can ram the player:
   loop $5E8 (type >= $40, status & $B800 = $9000) and loop $63E (any type, status & $F800 = $9000, y < $7800).
   The flame covers both (second pass kills one-hit enemies with bset #6). The first trial only did type >= $40,
@@ -216,3 +216,13 @@
 - Pressing B before Start fires a bomb (B is the bomb button); harmless when restarting, costs a bomb if you let go.
 - mdsim: countdown, release restores rows and tiles byte-exact, two restarts in a row, 20 s of play after, normal
   games only pause.
+
+## Weapon damage (mdsim, stage 1 boss, first second of fire holding C)
+- Every shot hit adds 1 to the enemy's hit count ($48A); weapons differ only in how many hits land.
+  Damage/s, power 1/2/3: red 24/60/60, green 11/33/55, blue 119/119/119 (Original). Red = Redux, green = Redux.
+- Shots fired per second: red 27/81/96 (a fan: many miss one target), green 12/36/60 (12 volleys/s of 1/3/5
+  arrows straight up: nearly all land). Blue is a few long-lived laser pieces, about 2 hits per frame on one
+  target whatever the level (levels widen it).
+- $520-$5C6 is the bomb (object $FF17C8): each other frame it deals max HP / 64 (/256 with the flag at obj+21,
+  minimum 1) to enemies it touches, and on the other frames it cancels enemy bullets.
+- Decision (playtester): no blue buff. BLUE_BONUS off by default (it was 1.25x = 149/s).

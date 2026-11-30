@@ -31,7 +31,8 @@ BASE_SPEED  = opt('BASE_SPEED', 0x11)   # ship speed at spawn; original $0D. One
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x36)  # bomb blast duration; original $30 (48); first Redux builds $3C (60)
 CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 2)   # original 5 (first Redux builds: 1)
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
-BLUE_BONUS  = opt('BLUE_BONUS', True)   # blue (thunder laser) does 1.25x: 1 extra hit per 4 hits
+BLUE_BONUS  = opt('BLUE_BONUS', False)  # blue +25% (1 extra hit per 4). Off: blue already out-damages the others
+                                         # in the original (mdsim: 119 hits/s on the stage 1 boss vs 55-60 for maxed red/green)
 BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages enemies behind the ship (approved after trial)
 SPEED_DOWN  = opt('SPEED_DOWN', True)   # hold Down while collecting a speed chip (kept after trial)
                                         # to drop one speed step instead (at base speed: no change)
