@@ -306,3 +306,12 @@
 - Patcher and README show no feature list: players discover the changes themselves. The repo stays public with
   NOTES and history as they are (anyone curious enough to read can find everything).
 - Focus speed 13 vs 10: playtester liked both (10 felt like Mushi); decides after more play.
+
+## The difficulty-screen code = ending viewer
+- $94E records every change of the pad word $FF0058 into $FF0078.. (15 entries, first 15 changes only); if they
+  match $F80 the ending plays ($8806 x5 with $FF0036 = 0..4; the real ending after stage 5 calls it from $1998).
+- Code (hold A+B+C before arriving, Start released): A+B+C, B+C, C, A+C, A, A+B, B, B+C, A+B+C, A+C, C, B+C, B,
+  A+B, A - one button pressed or released per step, never all released. Track $1E is the ending theme (music
+  player: ENDING, was SECRET). Afterwards an enemy roll call with point values.
+- Redux menu: GAME START now waits for Start to be released before entering the difficulty screen, else a
+  normal-length Start press is recorded as the first entry and the code can't match.
