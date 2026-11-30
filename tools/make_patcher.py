@@ -9,6 +9,7 @@ import base64, json, os, subprocess, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
+# Features are left for players to discover (playtester's call); FEATURES is kept for later, not shown.
 SUPPORTED = {0x5BD0882D: 'World (JP/US), GM G-4020 -00'}
 HIT_R = 7
 FEATURES = [
@@ -63,7 +64,7 @@ build = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--short', 'HEAD'], capt
 html = open(os.path.join(HERE, 'patcher_template.html')).read()
 html = (html.replace('__VERSIONS__', json.dumps(versions))
             .replace('__MARKER__', json.dumps(marker()))
-            .replace('__FEATURES__', '\n'.join('      <li>%s</li>' % f for f in FEATURES))
+            
             .replace('__BUILD__', build))
 assert '__' not in html.replace('__proto__', ''), 'unfilled placeholder'
 os.makedirs(os.path.join(ROOT, 'docs'), exist_ok=True)

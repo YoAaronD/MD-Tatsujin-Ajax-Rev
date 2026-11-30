@@ -300,3 +300,8 @@
   all with a solid black colour-5 background) are converted at build time: black stays only next to a stroke
   (1-px outline, PM_OUTLINE), the rest becomes colour 0, so the dimmed game shows around the letters. All 20 glyphs
   now come from these copies (ROM: letters as before, digits $E388/$E428/$E448, brackets $E6A8/$E6C8).
+
+## Decisions (2026-11-29, late)
+- Speed down (Down + speed chip) switched off: the focus shot makes it obsolete. SPEED_DOWN stays as a switch.
+- Patcher and README show no feature list: players discover the changes themselves.
+- Focus speed 13 vs 10: playtester liked both (10 felt like Mushi); decides after more play.

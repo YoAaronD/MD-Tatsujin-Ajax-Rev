@@ -42,7 +42,7 @@ FOCUS       = opt('FOCUS', True)        # A = focus shot: C's fire rate, fixed s
 FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (ship speeds: $0D original start, $11 Redux start,
                                          # $16, $1D, $26 with chips). Trial compares $0A.
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
-SPEED_DOWN  = opt('SPEED_DOWN', True)   # hold Down while collecting a speed chip (kept after trial)
+SPEED_DOWN  = opt('SPEED_DOWN', False)  # off: the focus shot replaces it (was: Down + speed chip = one step slower)   # hold Down while collecting a speed chip (kept after trial)
                                         # to drop one speed step instead (at base speed: no change)
 PAUSE_FIX   = opt('PAUSE_FIX', True)    # no collisions while paused (original: a bomb kept hitting during pause)
 BOOST_KILL_HP = 72        # air enemies with max HP <= this die on touching the flame (stage 1: 18/30/48/72)
