@@ -187,9 +187,9 @@
 - SETTEMPO (68k): flag = 1 on NTSC when RAM_TEMPO ($FF1C10) = 0 (default), 0 on PAL ($A10001 bit 6) or 60HZ.
   Called on every menu entry and whenever TEMPO changes (Options row 4, Music row 2). Copy in RAM_TEMPOFX.
 - Sound ids: music 01 stage 1, 02 stage 2, 05 stage 3, 04 stage 4, 03 stage 5, 06 boss; 1B miss (each death,
-  $4100), 1D game over ($BDE), 21 continue screen ($D50), 1E secret-code screen ($880A), 1C 13 s tune queued
-  at the first spawn ($1C14), then id 01 a frame later. 01 takes FM 4-6 but not FM 3, so 1C's FM 3 part keeps
-  playing over stage 1 for ~13 s at every game start; the rest of 1C is never heard (mdsim key-on counts). $FE stops all sound,
+  $4100), 1D game over ($BDE), 21 continue screen ($D50), 1E secret-code screen ($880A), 1C launch tune: plays as the ship launches at the start of a game,
+  before the stage 1 music (playtester, on hardware/emulator). Queued at the first spawn ($1C14). My earlier
+  mdsim reading ("replaced a frame later") was wrong; the player calls it LAUNCH. $FE stops all sound,
   $C0+id fades. Effects 08-1A, 1F-27.
 - Loops (60 Hz frames): 01 2432, 02 3008, 03 2816, 04 2592, 05 2048, 06 1792 (intro 129), 1E 1664.
 - Music player rows 14-24: TRACK (11), MODE ONE/ALL, TEMPO, PLAY, STOP, EXIT. ALL advances after intro +

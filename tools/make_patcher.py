@@ -19,7 +19,7 @@ FEATURES = [
     'The booster flame burns small enemies that touch it from behind (can be switched off).',
     'Bomb lasts 54 frames instead of 48. Pausing no longer lets a bomb keep damaging enemies.',
     'New title menu: Game Start, Training (any stage and respawn point, any weapon and power), Music (all 11 '
-    'tracks, including a 13-second tune the game cuts off at the start of every run) and Options.',
+    'tracks, from the launch fanfare to the continue screen) and Options.',
     'Music tempo option: the sound driver was timed for 50 Hz, so on a 60 Hz console the music played 20% fast. '
     'Redux plays it at 50 Hz speed by default.',
     'Every gameplay change can be switched off with Rules: Original in Options.',

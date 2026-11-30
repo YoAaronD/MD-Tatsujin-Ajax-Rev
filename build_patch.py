@@ -153,7 +153,7 @@ def tr_value(i, v, sel):
 MU_TRACKS = [(0x01, 'STAGE 1', 1 + 2 * 2432), (0x02, 'STAGE 2', 1 + 2 * 3008), (0x05, 'STAGE 3', 1 + 2 * 2048),
              (0x04, 'STAGE 4', 10 + 2 * 2592), (0x03, 'STAGE 5', 4 + 2 * 2816), (0x06, 'BOSS', 129 + 2 * 1792),
              (0x1B, 'MISS', 266 + 90), (0x1D, 'GAME OVER', 136 + 90), (0x21, 'CONTINUE', 1269 + 90),
-             (0x1E, 'SECRET', 1665 + 2 * 1664), (0x1C, 'UNUSED', 768 + 90)]
+             (0x1E, 'SECRET', 1665 + 2 * 1664), (0x1C, 'LAUNCH', 768 + 90)]
 MU_ROWS = [14, 16, 18, 20, 22, 24]
 MU_LABELS = ['TRACK', 'MODE', 'TEMPO', 'PLAY', 'STOP', 'EXIT']
 MU_VALUES = [[t[1] for t in MU_TRACKS], ['ONE', 'ALL'], ['50HZ', '60HZ']]
