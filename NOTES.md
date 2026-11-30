@@ -344,3 +344,10 @@
 ## Single build (2026-11-30)
 - Focus speed 10 ($0A) is the default (playtester: "for now", may revise after play). Trial build retired:
   the test folder now holds only `tatsujin ajax rev.bin` (same name as the patcher output; CRC 53734F6D, identical to the last trial build).
+
+## Release prep (2026-11-30)
+- IPS renamed patch/tatsujin_ajax_rev.ips (reproduces 53734F6D from 5BD0882D). README: how to play, supported ROM,
+  credits, building from source; HTML-comment slots for the playtester's controls/changes/credits text.
+  docs/title.png = mdsim title screenshot.
+- Publishing needs the owner: GitHub Pages (main, /docs) and the v1.0 release (the session's GitHub token can't
+  reach the API).

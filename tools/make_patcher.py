@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build docs/index.html: the in-browser patcher with patch/Tatsujin_Redux_World.ips embedded.
+"""Build docs/index.html: the in-browser patcher with patch/tatsujin_ajax_rev.ips embedded.
 
     python3 tools/make_patcher.py "Truxton (World).md"
 
@@ -56,7 +56,7 @@ def marker():
 rom = open(sys.argv[1], 'rb').read()
 crc = zlib.crc32(rom)
 if crc not in SUPPORTED: raise SystemExit('unsupported ROM %s (CRC32 %08X)' % (sys.argv[1], crc))
-ips = open(os.path.join(ROOT, 'patch', 'Tatsujin_Redux_World.ips'), 'rb').read()
+ips = open(os.path.join(ROOT, 'patch', 'tatsujin_ajax_rev.ips'), 'rb').read()
 out = apply_ips(rom, ips)
 versions = [{'name': SUPPORTED[crc], 'crc': '%08X' % crc, 'out': '%08X' % zlib.crc32(out),
              'ips': base64.b64encode(ips).decode()}]

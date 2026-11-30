@@ -2,22 +2,45 @@
 
 A reimagining of Toaplan's *Tatsujin* / *Truxton* for the Sega Mega Drive / Genesis.
 
+![Title screen](docs/title.png)
+
+## How to play
+
+1. Open the **[patcher](https://yoaarond.github.io/MD-Tatsujin-Redux/)**.
+2. Choose your ROM (see below). A `.zip` works too.
+3. Save `tatsujin ajax rev.bin` and play it on hardware, a flash cart, MiSTer or an emulator.
+
+Patching happens in your browser. Nothing is uploaded.
+
+You can also apply `patch/tatsujin_ajax_rev.ips` with any IPS patcher. The result is a 1 MB ROM, CRC32 `53734F6D`.
+
 ## Supported ROM
 
 | Release | File | CRC32 | Header checksum |
 |---|---|---|---|
 | World (JP/US, `GM G-4020  -00`, region `JU`) | Truxton (World).md | `5BD0882D` | `$8B5D` (valid) |
 
-No ROM is included in this repo. The patch is distributed as IPS only.
+No ROM is included in this repo.
 
-## Layout
+<!-- CONTROLS: paste the controls table here -->
 
+<!-- CHANGES: paste the feature write-up here (folded <details> sections, see features_template.md) -->
+
+## Credits
+
+- Original game: Toaplan, 1988. Mega Drive version: Sega, 1989.
+<!-- CREDITS: add names and thanks here -->
+
+## Building from source
+
+`python3 build_patch.py "Truxton (World).md" out.bin patch/tatsujin_ajax_rev.ips` builds the ROM and the IPS.
+Every setting sits at the top of `build_patch.py`, and every hook lists the original bytes it expects. `NOTES.md` has
+the reverse-engineering notes.
+
+- `tools/make_patcher.py` + `tools/patcher_template.html`: build `docs/index.html`, the in-browser patcher (`python3 tools/make_patcher.py "Truxton (World).md"`). It checks the input CRC, applies the embedded IPS, grows the ROM to 1 MB and verifies the output CRC; .zip input works.
 - `tools/dis68k.py`: 68000 linear-sweep disassembler (`python3 tools/dis68k.py rom start end`)
 - `tools/gg.py`: Genesis Game Genie decoder
-- `tools/make_patcher.py` + `tools/patcher_template.html`: build `docs/index.html`, the in-browser patcher (`python3 tools/make_patcher.py "Truxton (World).md"`). It checks the input CRC, applies the embedded IPS, grows the ROM to 1 MB and verifies the output CRC; .zip input works.
-- `tools/render_frames.py`: sprite renderer (from Toki Redux)
-- `tools/redux_logo.py`: Eurostile-style pixel lettering for the REDUX title mark (not in the ROM yet)
-- `build_patch.py`: settings at the top, every hook with its expected original bytes
-- `tools/toki_build_patch_reference.py`: Toki Redux build script, kept as the skeleton for this game's `build_patch.py`
+- `tools/render_frames.py`: sprite renderer
+- `tools/mdsim`: the Mega Drive simulator used for testing
 
 Tools carried over from [Toki-Going-Ape-Spit-Redux](https://github.com/YoAaronD/Toki-Going-Ape-Spit-Redux).
