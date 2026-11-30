@@ -62,7 +62,9 @@ versions = [{'name': SUPPORTED[crc], 'crc': '%08X' % crc, 'out': '%08X' % zlib.c
              'ips': base64.b64encode(ips).decode()}]
 build = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip() or 'local'
 html = open(os.path.join(HERE, 'patcher_template.html')).read()
-html = (html.replace('__VERSIONS__', json.dumps(versions))
+NAME = 'Tatsujin Ajax Rev.'          # patcher title = project name
+OUTFILE = 'tatsujin ajax rev.bin'     # patched ROM's file name
+html = (html.replace('__NAME__', NAME).replace('__OUTFILE__', json.dumps(OUTFILE)).replace('__VERSIONS__', json.dumps(versions))
             .replace('__MARKER__', json.dumps(marker()))
             
             .replace('__BUILD__', build))

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tatsujin Redux Patcher</title>
+<title>Tatsujin Ajax Rev. Patcher</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -65,8 +65,8 @@ a{color:var(--accent)}
 </head>
 <body>
 <main>
-  <h1>Tatsujin Redux Patcher</h1>
-  <p class="sub">Drop in your Mega Drive <em>Tatsujin</em> / <em>Truxton</em> ROM. The page checks it is the supported release, applies the Redux patch and verifies the result. Everything happens in your browser; nothing is uploaded.</p>
+  <h1>Tatsujin Ajax Rev. Patcher</h1>
+  <p class="sub">Drop in your Mega Drive <em>Tatsujin</em> / <em>Truxton</em> ROM. The page checks it is the supported release, applies the patch and verifies the result. Everything happens in your browser; nothing is uploaded.</p>
 
   <div class="slot">
     <div class="hud"><span class="label">CHECK</span><div class="hearts" id="hearts" aria-hidden="true"></div></div>
@@ -88,7 +88,7 @@ a{color:var(--accent)}
   </section>
 
 
-  <p class="small">Patch build c87b316 · <a href="https://github.com/YoAaronD/MD-Tatsujin-Redux">source on GitHub</a></p>
+  <p class="small">Patch build adcaf04 · <a href="https://github.com/YoAaronD/MD-Tatsujin-Redux">source on GitHub</a></p>
 </main>
 <script>
 {
@@ -182,7 +182,7 @@ async function handle(file){
     if (data.length === 0x80000 + 512) throw new Error('this looks like an interleaved .smd dump; convert it to .bin/.md first');
     const crc = crc32(data);
     const already = VERSIONS.find(v => v.out === crc);
-    if (already){ setHearts(3); show(`<span class="ok">This ROM is already patched with Redux</span> (${esc(already.name)}).`); return; }
+    if (already){ setHearts(3); show(`<span class="ok">This ROM is already patched with Tatsujin Ajax Rev.</span> (${esc(already.name)}).`); return; }
     const v = VERSIONS.find(v => v.crc === crc);
     if (!v) throw new Error(`unrecognised ROM (CRC32 ${crc}). See the supported list below.`);
     setHearts(1);
@@ -191,7 +191,7 @@ async function handle(file){
     const got = crc32(out);
     if (got !== v.out) throw new Error(`patched ROM has CRC32 ${got}, expected ${v.out}; nothing was saved`);
     setHearts(3);
-    outName = name.replace(/\.(md|bin|gen|smd)$/i, '') + ' [Redux].' + (/\.bin$/i.test(name) ? 'bin' : 'md');
+    outName = "tatsujin ajax rev.bin";
     outBlob = new Blob([out], { type: 'application/octet-stream' });
     url = URL.createObjectURL(outBlob);
     const a = $('save'); a.href = url; a.download = outName; a.hidden = false;
