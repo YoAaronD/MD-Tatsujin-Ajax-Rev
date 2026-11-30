@@ -274,3 +274,25 @@
 
 ## Backlog idea: last-life power boost (playtester doodling, no action)
 - When starting your last life (game over if you die), start one power level up (e.g. power 2).
+
+## Pause menu (built 2026-11-29)
+- Hook $BB8 (the "wait for Start" loop) -> PMENU (Redux; Original rules keep the plain pause). Items: RESUME, MUSIC
+  TEMPO 50HZ/60HZ (Left/Right/Start), RESTART STAGE, TITLE. Layout from the playtester's pick: menu at screen rows
+  7-16, cols 4-23, over the dimmed game.
+- Dimming: CRAM colours 16-63 (lines 1-3) saved and halved ((v>>1) & $EEE); line 0 (ship, shots, HUD, menu text)
+  stays bright. The game only writes CRAM via $2DEA on palette loads, so nothing undoes it mid-pause.
+- Text goes into plane A (base $0000, 64x32; vscroll from VSRAM 0, hscroll from VRAM $3000 = -40 in play): the 200
+  cells under the box are saved ($FF1E00) and restored. Letters P A U S E R M I C T O H Z L G are copied from the
+  title font in ROM into the borrowed tiles $083+4k (saved at $FF2000, restored). Window forced to $918F (sidebar)
+  in case a bomb left it full-screen. Frames (cursor x tempo) are prebuilt 10x20 tables; 0 = keep the saved cell.
+- RESUME: 2x2 digits "2", "1" (40 frames each, built from the font digits at $E3C8/$E3A8), then everything restored
+  and the original resume path ($BC8, music back).
+- RESTART STAGE: from zero at the current stage's start (area $FF0035 -> TRPSTART point 0; no weapon override),
+  via TRAINGO (PRESTART flag; TRSP is now saved at every game start).
+- TITLE: soft reset (jmp $200) with magic 'RDXW' at $FF1CF0; BOOTCLR (hook $2BA) then keeps the option bytes of
+  $FF1C00-$FF1C1F (rules, hitbox, booster, training settings, tempo, music player) and clears the rest. A jump to the
+  state-0 path (as the continue screen does) left game sprites and stage tiles on the SEGA/title screens.
+- RAM: $FF1D80-$FF228F (checked untouched by 5 minutes of play).
+- mdsim: menu, tempo toggle, resume (palette, plane A, borrowed tiles restored byte-exact), restart (stage 2 start,
+  red P1, score 0), title (clean SEGA -> title -> menu, options kept; cold boot clears), Original plain pause,
+  training hold restart and the pause menu after it.

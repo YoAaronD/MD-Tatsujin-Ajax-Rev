@@ -81,6 +81,16 @@ RAM_INTRAIN = 0xFF1C18   # 1 while a game started from Training is running (clea
 RAM_RSCNT = 0xFF1C19     # frames A+B+C+Start has been held in the pause loop (training restart)
 RAM_TRSP = 0xFF1C1A      # long: stack pointer at the training game's start (restart returns to it)
 RAM_RSBUF = 0xFF1C40     # 40 bytes: sidebar rows saved under the restart countdown
+RAM_PMSEL = 0xFF1D80     # pause menu cursor
+RAM_PRESTART = 0xFF1D81  # 1 = the next game start is a pause-menu stage restart (from zero)
+RAM_PRSTG = 0xFF1D82     # stage index for that restart
+RAM_PMRB = 0xFF1D84      # word: plane A row of the menu's first screen row
+RAM_PMCB = 0xFF1D86      # word: plane A column of the menu's first screen column
+RAM_PMPAL = 0xFF1D88     # 48 words: palette lines 1-3 saved while dimmed
+RAM_PMSAVE = 0xFF1E00    # 200 words: plane A cells under the menu (10 rows x 20 columns)
+RAM_PMTILE = 0xFF2000    # 20 tiles: borrowed VRAM tiles (letters, countdown digits)
+RAM_WARM = 0xFF1CF0      # long: WARM_MAGIC = the next boot comes from the pause menu's TITLE
+WARM_MAGIC = 0x52445857  # 'RDXW'
 RAM_FOCACC = 0xFF1C1F    # focus damage accumulator (1 extra hit per 4)
 RAM_BLOCKB = 0xFF1C1E    # 1 = ignore B (bomb) until it is released (set by the training restart)
 RAM_RSTILE = 0xFF1C80    # 256 bytes: VRAM tiles borrowed for the countdown's letters
@@ -964,22 +974,214 @@ if FOCUS:
 a.L('fs_n'); a.w(0xD06E, 0x0034)        # add.w 52(a6),d0   (original)
 a.L('fs_w'); a.w(0x3D40, 0x0010, RTS)   # move.w d0,16(a6)
 
+# --- Pause menu (Redux). Replaces the "wait for Start" loop at $BB8. Dims palette lines 1-3 (line 0 = ship, HUD,
+# text stays bright), draws RESUME / MUSIC TEMPO / RESTART STAGE / TITLE into plane A (cells saved and put back),
+# with title-font letters copied into the borrowed VRAM tiles. RESUME counts 2, 1 with 2x2 digits.
+PM_ROWS, PM_COLS, PM_R0, PM_C0 = 10, 20, 7, 4            # screen rows 7-16, columns 4-23 of the play area
+PM_TILES = [0x083 + 4 * k for k in range(20)]           # same never-written tiles the restart countdown borrows
+PM_LETTERS = 'PAUSERMICTOHZLG'
+PM_FONT = {'A': 58920, 'C': 59912, 'E': 58888, 'G': 60040, 'H': 60072, 'I': 60104, 'L': 60200, 'M': 60232,
+           'O': 60296, 'P': 60328, 'R': 60392, 'S': 58952, 'T': 60456, 'U': 60488, 'Z': 60648}
+PM_DIGIT = {'1': 58280, '2': 58312}
+KEEP_ON_TITLE = {RAM_ORIGINAL, RAM_HIDEHB, RAM_NOBOOST, RAM_TRSTG, RAM_TRPNT, RAM_TRWPN, RAM_TRPWR, RAM_TEMPO,
+                 RAM_MUTRK, RAM_MUALL}
+def pm_char(ch):
+    if ch == ' ': return 0
+    if ch == '(': return 0x83CD
+    if ch == ')': return 0x83CE
+    if ch.isdigit(): return 0x83B4 + ord(ch) - 48
+    return 0x8000 | PM_TILES[PM_LETTERS.index(ch)]
+def pm_frame(sel, tempo):
+    g = [[0] * PM_COLS for _ in range(PM_ROWS)]
+    def put(r, c, t):
+        for i, ch in enumerate(t): g[r][c + i] = pm_char(ch)
+    put(0, 5, 'PAUSE')
+    items = ['RESUME', 'MUSIC TEMPO  ' + ('60HZ' if tempo else '50HZ'), 'RESTART STAGE', 'TITLE']
+    for i, it in enumerate(items):
+        put(3 + 2 * i, 0, ('(' + it + ')') if i == sel else ' ' + it + ' ')
+    return [w for row in g for w in row]
+def pm_count_frame():
+    g = [[0] * PM_COLS for _ in range(PM_ROWS)]
+    for k, (r, c) in enumerate(((6, 10), (6, 11), (7, 10), (7, 11))): g[r][c] = 0x8000 | PM_TILES[15 + k]
+    return [w for row in g for w in row]
+def big_digit(rom, addr):
+    """8x8 font digit -> 16x16, as 4 tiles (TL, TR, BL, BR)."""
+    px = [[(rom[addr + y * 4 + x // 2] >> (4 if x % 2 == 0 else 0)) & 15 for x in range(8)] for y in range(8)]
+    out = bytearray()
+    for ty, tx in ((0, 0), (0, 1), (1, 0), (1, 1)):
+        for y in range(8):
+            for x in range(0, 8, 2):
+                a = px[(ty * 8 + y) // 2][(tx * 8 + x) // 2]; b = px[(ty * 8 + y) // 2][(tx * 8 + x + 1) // 2]
+                out.append((a << 4) | b)
+    return bytes(out)
+_pmc_n = 0
+def pm_cell_addr():
+    """d3 = row, d4 = column of the menu box -> d0 = VRAM address of that plane A cell (plane A at $0000, 64x32)."""
+    a.w(0x3039); a.l(RAM_PMRB); a.w(0xD043, 0x0240, 0x001F, 0xED48)   # move.w RB,d0 / add.w d3,d0 / andi #31 / lsl.w #6
+    a.w(0x3239); a.l(RAM_PMCB); a.w(0xD244, 0x0241, 0x003F, 0xD041, 0xD040)   # col: +d4, &63; add; *2
+    a.w(0x0280, 0x0000, 0xFFFF, 0x4840)                       # andi.l #$FFFF,d0 / swap d0
+def pm_cells(kind):
+    """kind 'save': plane -> PMSAVE; 'restore': PMSAVE -> plane; 'frame': (a1) frame, 0 = saved cell."""
+    global _pmc_n
+    _pmc_n += 1; lab = 'pmc_%s%d' % (kind, _pmc_n)
+    a.w(0x45F9); a.l(RAM_PMSAVE)                              # lea PMSAVE,a2
+    a.w(0x7600)                                               # moveq #0,d3   row
+    a.L(lab + '_r'); a.w(0x7800)                              # moveq #0,d4   column
+    a.L(lab + '_c')
+    pm_cell_addr()
+    if kind == 'save':
+        a.w(0x23C0); a.l(0xC00004); a.w(0x34F9); a.l(0xC00000)   # move.l d0,ctrl / move.w data,(a2)+
+    else:
+        a.w(0x0080, 0x4000, 0x0000, 0x23C0); a.l(0xC00004)    # ori.l #$40000000,d0 / move.l d0,ctrl
+        if kind == 'restore':
+            a.w(0x33DA); a.l(0xC00000)                        # move.w (a2)+,data
+        else:
+            a.w(0x3019, 0x6602, 0x3012, 0x548A)               # move.w (a1)+,d0 / bne +2 / move.w (a2),d0 / addq.l #2,a2
+            a.w(0x33C0); a.l(0xC00000)
+    a.w(0x5244, 0x0C44, PM_COLS); a.bcc_s(BCS, lab + '_c')     # addq #1,d4 / cmpi #20,d4
+    a.w(0x5243, 0x0C43, PM_ROWS); a.bcc_w(BCS, lab + '_r')
+def pm_tiles(save):
+    a.w(0x45F9); a.l(RAM_PMTILE)
+    for k, t in enumerate(PM_TILES):
+        a.w(0x23FC); a.l(vdp_cmd(t * 32, not save)); a.l(0xC00004); a.w(0x720F)
+        a.L('pmt%d%d' % (save, k))
+        if save: a.w(0x34F9); a.l(0xC00000)
+        else: a.w(0x33DA); a.l(0xC00000)
+        a.dbf(1, 'pmt%d%d' % (save, k))
+def pm_upload(slot, label):                                    # 16 words from ROM label into a borrowed tile
+    a.w(0x23FC); a.l(vdp_cmd(PM_TILES[slot] * 32, True)); a.l(0xC00004)
+    a.w(0x43F9); a.fix.append(('l', len(a.b), label)); a.l(0); a.w(0x720F)
+    a.L('pmu_%s_%d' % (label, slot)); a.w(0x33D9); a.l(0xC00000); a.dbf(1, 'pmu_%s_%d' % (label, slot))
+a.L('PMENU')
+a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_w(BNE, 'pm_orig')
+a.w(0x48E7, 0x7CE0)                                           # movem.l d1-d5/a0-a2,-(sp)
+a.w(0x4239); a.l(RAM_PMSEL)
+ints_off()
+a.w(0x33FC, 0x918F); a.l(0xC00004)                            # window = sidebar only (a bomb may have left it full)
+a.w(0x23FC); a.l(0x00200020); a.l(0xC00004)                   # CRAM read from colour 16 (lines 1-3)
+a.w(0x43F9); a.l(RAM_PMPAL); a.w(0x722F)
+a.L('pm_pr'); a.w(0x3039); a.l(0xC00000); a.w(0x0240, 0x0EEE, 0x32C0); a.dbf(1, 'pm_pr')
+a.w(0x23FC); a.l(0xC0200000); a.l(0xC00004)                   # CRAM write from colour 16: halved
+a.w(0x43F9); a.l(RAM_PMPAL); a.w(0x722F)
+a.L('pm_pd'); a.w(0x3019, 0xE248, 0x0240, 0x0EEE, 0x33C0); a.l(0xC00000); a.dbf(1, 'pm_pd')
+a.w(0x23FC); a.l(0x00000010); a.l(0xC00004)                   # VSRAM read: plane A vertical scroll
+a.w(0x3039); a.l(0xC00000); a.w(0x0240, 0x03FF, 0xE648, 0x5E40)   # & $3FF / lsr #3 / + 7 (first menu row)
+a.w(0x33C0); a.l(RAM_PMRB)
+a.w(0x23FC); a.l(vdp_cmd(0x3000, False)); a.l(0xC00004)       # plane A horizontal scroll
+a.w(0x3039); a.l(0xC00000); a.w(0xE640, 0x4440, 0x5840)       # asr #3 / neg / + 4 (first menu column)
+a.w(0x33C0); a.l(RAM_PMCB)
+pm_cells('save'); pm_tiles(True)
+for k, ch in enumerate(PM_LETTERS):
+    a.w(0x23FC); a.l(vdp_cmd(PM_TILES[k] * 32, True)); a.l(0xC00004)
+    a.w(0x43F9); a.l(PM_FONT[ch]); a.w(0x720F)
+    a.L('pm_l%d' % k); a.w(0x33D9); a.l(0xC00000); a.dbf(1, 'pm_l%d' % k)
+ints_on()
+a.L('pm_draw')
+a.w(0x7000, 0x1039); a.l(RAM_PMSEL); a.w(0xD040)              # d0 = sel*2
+a.w(0x4A39); a.l(RAM_TEMPO); a.bcc_s(BEQ, 'pm_t0'); a.w(0x5240)
+a.L('pm_t0'); a.w(0xC0FC, PM_ROWS * PM_COLS * 2)              # mulu #400,d0
+a.w(0x43F9); a.fix.append(('l', len(a.b), 'PMFRAMES')); a.l(0); a.w(0xD3C0)   # lea frames,a1 / adda.l d0,a1
+ints_off(); pm_cells('frame'); ints_on()
+a.L('pm_loop')
+wait1(); edges()
+a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'pm_nu')
+a.w(0x5339); a.l(RAM_PMSEL); a.bcc_s(0x6A, 'pm_mv')
+a.w(0x13FC, 0x0003); a.l(RAM_PMSEL); a.bcc_s(BRA, 'pm_mv')
+a.L('pm_nu')
+a.w(0x0801, 0x0001); a.bcc_s(BEQ, 'pm_nd')
+a.w(0x5239); a.l(RAM_PMSEL)
+a.w(0x0C39, 0x0004); a.l(RAM_PMSEL); a.bcc_s(BCS, 'pm_mv')
+a.w(0x4239); a.l(RAM_PMSEL)
+a.L('pm_mv'); beep(); a.bcc_w(BRA, 'pm_draw')
+a.L('pm_nd')
+a.w(0x7000, 0x1039); a.l(RAM_PMSEL)
+a.w(0x0C00, 0x0001); a.bcc_s(BNE, 'pm_nt')
+a.w(0x0201, 0x008C); a.bcc_s(BEQ, 'pm_loop')                  # tempo row: Left / Right / Start toggle
+a.w(0x0A39, 0x0001); a.l(RAM_TEMPO); jsr_l('SETTEMPO'); a.bcc_s(BRA, 'pm_mv')
+a.L('pm_nt')
+a.w(0x0801, 0x0007); a.bcc_w(BEQ, 'pm_loop')                  # Start
+a.w(0x4A00); a.bcc_s(BEQ, 'pm_resume')
+a.w(0x0C00, 0x0002); a.bcc_w(BEQ, 'pm_restart')
+a.bcc_w(BRA, 'pm_title')
+a.L('pm_resume')                                              # countdown 2, 1 with big digits, then play
+for dig in '21':
+    ints_off()
+    for k in range(4):
+        a.w(0x23FC); a.l(vdp_cmd(PM_TILES[15 + k] * 32, True)); a.l(0xC00004)
+        a.w(0x43F9); a.fix.append(('l', len(a.b), 'pmbig%s' % dig)); a.l(0)
+        a.w(0x41E9, k * 32)                                   # lea k*32(a1),a0
+        a.w(0x720F); a.L('pmb%s%d' % (dig, k)); a.w(0x33D8); a.l(0xC00000); a.dbf(1, 'pmb%s%d' % (dig, k))
+    a.w(0x43F9); a.fix.append(('l', len(a.b), 'PMCOUNT')); a.l(0)
+    pm_cells('frame'); ints_on()
+    a.w(0x7A27)                                               # moveq #39,d5
+    a.L('pmw%s' % dig); wait1(); a.dbf(5, 'pmw%s' % dig)
+jsr_l('pm_clean')
+a.w(0x4CDF, 0x073E)                                           # movem.l (sp)+,d1-d5/a0-a2
+a.jmp(0xBC8)                                                  # original resume (PAUSEOFF: music back)
+a.L('pm_restart')                                             # RESTART STAGE: this stage's start, from zero
+jsr_l('pm_clean')
+a.w(0x4239); a.l(RAM_PAUSED)
+a.w(0x13F9); a.l(0xFF0035); a.l(RAM_PRSTG)                    # move.b (area).l,(PRSTG).l
+a.w(0x13FC, 0x0001); a.l(RAM_PRESTART); a.w(0x13FC, 0x0001); a.l(RAM_TRAIN)
+a.w(0x2E79); a.l(RAM_TRSP); a.jmp(0xA4E)
+a.L('pm_title')                                               # TITLE: soft reset that keeps the options
+a.w(0x70FE); jsr(0x3466)                                      # stop the music
+a.w(0x23FC); a.l(WARM_MAGIC); a.l(RAM_WARM)
+a.w(0x46FC, 0x2700); a.jmp(0x200)                             # move #$2700,sr / boot
+
+# Boot RAM clear ($2BA-$2C9, jumped to with RAM untouched): on a TITLE reset (magic set) keep the option bytes
+# of $FF1C00-$FF1C1F (rules, hitbox, booster, training settings, tempo, music player), clear all else.
+a.L('BOOTCLR')
+a.w(0x0CB9); a.l(WARM_MAGIC); a.l(RAM_WARM); a.bcc_s(BEQ, 'bc_warm')
+a.w(0x41F9); a.l(0xFF0000); a.w(0x303C, 0x3FFF)
+a.L('bc_c1'); a.w(0x4298); a.dbf(0, 'bc_c1')
+a.jmp(0x2CA)
+a.L('bc_warm')
+a.w(0x4CF9, 0x02FE); a.l(0xFF1C00)                            # movem.l ($FF1C00).l,d1-d7/a1  (32 bytes)
+a.w(0x41F9); a.l(0xFF0000); a.w(0x303C, 0x3FFF)
+a.L('bc_c2'); a.w(0x4298); a.dbf(0, 'bc_c2')
+a.w(0x48F9, 0x02FE); a.l(0xFF1C00)                            # movem.l d1-d7/a1,($FF1C00).l
+for k in range(8):                                            # keep only the option bytes
+    m = 0
+    for j in range(4):
+        if 0xFF1C00 + 4 * k + j in KEEP_ON_TITLE: m |= 0xFF << (24 - 8 * j)
+    a.w(0x02B9); a.l(m); a.l(0xFF1C00 + 4 * k)                # andi.l #mask,(addr).l
+a.jmp(0x2CA)
+a.L('pm_clean')                                               # put back cells, tiles, palette
+ints_off(); pm_cells('restore'); pm_tiles(False)
+a.w(0x23FC); a.l(0xC0200000); a.l(0xC00004)
+a.w(0x43F9); a.l(RAM_PMPAL); a.w(0x722F)
+a.L('pm_pw'); a.w(0x33D9); a.l(0xC00000); a.dbf(1, 'pm_pw')
+ints_on(); a.w(RTS)
+a.L('pm_orig')                                                # Original rules: the plain pause
+a.w(0x7000); jsr(0x2D94)
+a.w(0x0839, 0x0007); a.l(0xFF0059); a.bcc_s(BEQ, 'pm_orig')
+a.jmp(0xBC8)
+
 # --- game start, just before the first stage build ($B5A): place a training start
 a.L('TRAINGO')
-a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_s(BEQ, 'tg_x')
-a.w(0x0839, 0x0007); a.l(0xFF0001); a.bcc_s(BNE, 'tg_x')         # not in the demo
+a.w(0x23CF); a.l(RAM_TRSP)                                       # move.l sp,(TRSP): every game's restart level
+a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_w(BEQ, 'tg_x')
+a.w(0x0839, 0x0007); a.l(0xFF0001); a.bcc_w(BNE, 'tg_x')         # not in the demo
 a.w(0x4239); a.l(RAM_TRAIN)
-a.w(0x23CF); a.l(RAM_TRSP)                                       # move.l sp,(TRSP)   restart point
-a.w(0x13FC, 0x0001); a.l(RAM_INTRAIN)
 a.w(0x48E7, 0x4080)                                              # movem.l d1/a0,-(sp)
+a.w(0x4A39); a.l(RAM_PRESTART); a.bcc_s(BNE, 'tg_pr')
+a.w(0x13FC, 0x0001); a.l(RAM_INTRAIN)                            # training start
+a.w(0x13FC, 0x0001); a.l(RAM_TRSPAWN)
 a.w(0x7000, 0x1039); a.l(RAM_TRSTG)
 lea_a0('TRPSTART'); a.w(0x7200, 0x1230, 0x0000)                  # d1 = first index of the stage
-a.w(0x1039); a.l(RAM_TRPNT); a.w(0xD240, 0xD241, 0xD241)         # d1 = (first + point) * 4
+a.w(0x1039); a.l(RAM_TRPNT); a.w(0xD240)                         # + point
+a.bcc_s(BRA, 'tg_set')
+a.L('tg_pr')                                                     # pause-menu restart: stage start, from zero
+a.w(0x4239); a.l(RAM_PRESTART)
+a.w(0x7000, 0x1039); a.l(RAM_PRSTG)
+lea_a0('TRPSTART'); a.w(0x7200, 0x1230, 0x0000)                  # d1 = the stage's first point
+a.L('tg_set')
+a.w(0xD241, 0xD241)                                              # d1 * 4
 lea_a0('TRPTAB')
 a.w(0x33F0, 0x1000); a.l(0xFF0032)                               # progress (the build rewinds it to the target)
 a.w(0x33F0, 0x1002); a.l(0xFF0038)                               # music of that point
 a.w(0x08F9, 0x0000); a.l(0xFF002F)                               # first spawn plays $FF0038
-a.w(0x13FC, 0x0001); a.l(RAM_TRSPAWN)
 a.w(0x4CDF, 0x0102)                                              # movem.l (sp)+,d1/a0
 a.L('tg_x')
 a.w(0x7000); a.jmp(0x2D94)                                       # original: moveq #0,d0 / bra.w $2D94
@@ -1059,6 +1261,14 @@ a.L('rs_l1'); a.w(*hud_line(RS_ROWS[0], 'RESTARTING'))
 a.L('rs_l2'); a.w(*hud_line(RS_ROWS[1], '   IN 2'))
 a.L('rs_l3'); a.w(*hud_line(RS_ROWS[1], '   IN 1'))
 
+a.L('PMFRAMES')
+for sel in range(4):
+    for tempo in (0, 1): a.w(*pm_frame(sel, tempo))
+a.L('PMCOUNT'); a.w(*pm_count_frame())
+_rom = open(sys.argv[1], 'rb').read()
+a.L('pmbig2'); a.b += big_digit(_rom, PM_DIGIT['2'])
+a.L('pmbig1'); a.b += big_digit(_rom, PM_DIGIT['1'])
+
 code = a.done()
 L = a.labels
 assert FREE + len(code) <= FREE_END
@@ -1095,6 +1305,8 @@ patches = [
     (0x1D0E, '024200406702', jsr_b(L['FOCFIRE']), 'fire repeat: A (focus) fires at C\'s rate'),
     (0x1D8A, 'D06E00343D400010', jsr_b(L['FOCSPD']) + NOP, 'movement speed: fixed while focusing (A)'),
     (0x1D4A, '080000056712', jsr_b(L['BOMBIN']), 'bomb button: ignore B after a restart until released'),
+    (0x02BA, '41F900FF0000', bytes.fromhex('4EF9') + struct.pack('>I', L['BOOTCLR']), 'boot RAM clear: keep options on a TITLE reset'),
+    (0x0BB8, '7000610021D8', bytes.fromhex('4EF9') + struct.pack('>I', L['PMENU']), 'pause: menu instead of "wait for Start"'),
     (0x0BAE, '0839000700FF0059', jsr_b(L['HOLDCHK']) + NOP, 'pause: training restart hold (keeps bne.s $BA8)'),
     (0x0B5A, '700060002236', bytes.fromhex('4EF9') + struct.pack('>I', L['TRAINGO']), 'game start: training position'),
     (0x0914, '61002BA661002FF4', bytes.fromhex('4EF9') + struct.pack('>I', L['MENU']) + NOP, 'title: Start opens the menu'),
