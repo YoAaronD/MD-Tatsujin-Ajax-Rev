@@ -68,6 +68,11 @@ RAM_MUTRK = 0xFF1C13     # music: selected / playing track index
 RAM_MUALL = 0xFF1C14     # music: 0 = play one, 1 = play all in turn
 RAM_MUPLAY = 0xFF1C15    # music: 1 while a track started from the player is playing
 RAM_MUCNT = 0xFF1C16     # music: word, play-all progress (tempo-weighted)
+RAM_INTRAIN = 0xFF1C18   # 1 while a game started from Training is running (cleared on menu entry)
+RAM_RSCNT = 0xFF1C19     # frames A+B+C+Start has been held in the pause loop (training restart)
+RAM_TRSP = 0xFF1C1A      # long: stack pointer at the training game's start (restart returns to it)
+RAM_RSBUF = 0xFF1C40     # 40 bytes: sidebar rows saved under the restart countdown
+RAM_RSTILE = 0xFF1C80    # 256 bytes: VRAM tiles borrowed for the countdown's letters
 RAM_ORIGINAL = 0xFF1C02  # 0 = Redux (default after power-on), nonzero = Original rules
 # ------------------------------------------
 
@@ -534,6 +539,7 @@ def beep(): a.w(0x7020); jsr(0x3466)  # moveq #32,d0 / jsr $3466   (the game's c
 a.L('MENU')
 jsr(0x34BC); jsr(0x390E); jsr(0x31D4); jsr(0xDE2)     # the setup $914-$920 did
 jsr_l('SETTEMPO')                                    # tell the Z80 the tempo setting (every game passes here)
+a.w(0x4239); a.l(RAM_INTRAIN)                        # clr.b (INTRAIN): no training run from here on
 a.w(0x08B9, 0x0007); a.l(0xFF0001)                   # bclr #7,($FF0001): leave demo mode (the queue mutes music in it)
 a.w(0x33FC, 0x0080); a.l(0xFF0058)                   # Start counts as held: the press that left the demo/title can't pick
 a.L('mn_draw')
@@ -776,11 +782,77 @@ a.L('mu_exit')
 a.w(0x4239); a.l(RAM_MUPLAY); a.w(0x70FE); jsr(0x3466)
 a.bcc_w(BRA, 'tr_exit')
 
+# --- Training restart: hold A+B+C+Start for 2 s. Start pauses the game first, so this runs in the pause loop's
+# "wait for Start release" ($BA8-$BB6), once per frame. Countdown on the HUD sidebar (window plane, rows 10/12).
+RS_ROWS = (10, 12)
+# In play only digits and the ROUND/STAGE letters are in VRAM, so the countdown borrows 8 tiles that a full
+# 5-stage mdsim run never wrote (every 4th tile from $083) and copies title-font letters into them
+# (ROM $E608+, uncompressed, colours 1 white / 5 black = same in the in-game palette 0). Saved and restored.
+RS_LETTERS = 'AERSTING'
+RS_TILES = {c: 0x083 + 4 * i for i, c in enumerate(RS_LETTERS)}
+def font_rom(c): return {'A': 0xE628, 'E': 0xE608, 'R': 0xEBE8, 'S': 0xE648, 'T': 0xEC28, 'I': 0xEAC8, 'N': 0xEB68, 'G': 0xEA88}[c]
+def win_addr(row): return 0x1000 + (row * 64 + 30) * 2      # window nametable $1000, 64 wide, sidebar cols 30-39
+def vdp_cmd(addr, write): return (0x40000000 if write else 0) | ((addr & 0x3FFF) << 16) | (addr >> 14)
+def ints_off(): a.w(0x40E7, 0x007C, 0x0700)              # move sr,-(sp) / ori #$700,sr
+def ints_on(): a.w(0x46DF)                               # move (sp)+,sr
+a.L('HOLDCHK')
+a.w(0x48E7, 0x40C0)                                      # movem.l d1/a0/a1,-(sp)
+a.w(0x4A39); a.l(RAM_INTRAIN); a.bcc_w(BEQ, 'hc_out')
+a.w(0x1039); a.l(0xFF0059); a.w(0x0200, 0x00F0, 0x0C00, 0x00F0)   # move.b pad,d0 / andi.b #$F0 / cmpi.b #$F0
+a.bcc_w(BNE, 'hc_rel')
+a.w(0x5239); a.l(RAM_RSCNT); a.w(0x1039); a.l(RAM_RSCNT)
+a.w(0x0C00, 0x0001); a.bcc_w(BNE, 'hc_c2')
+ints_off()                                               # first frame: save rows and tiles, load letters, draw
+for i, c in enumerate(RS_LETTERS):
+    t = RS_TILES[c]
+    a.w(0x23FC); a.l(vdp_cmd(t * 32, False)); a.l(0xC00004)
+    a.w(0x43F9); a.l(RAM_RSTILE + i * 32); a.w(0x720F)    # lea buf,a1 / moveq #15,d1
+    a.L('hc_ts%d' % i); a.w(0x32F9); a.l(0xC00000); a.dbf(1, 'hc_ts%d' % i)
+    a.w(0x23FC); a.l(vdp_cmd(t * 32, True)); a.l(0xC00004)
+    a.w(0x43F9); a.l(font_rom(c)); a.w(0x720F)
+    a.L('hc_tl%d' % i); a.w(0x33D9); a.l(0xC00000); a.dbf(1, 'hc_tl%d' % i)
+for i, r in enumerate(RS_ROWS):
+    a.w(0x23FC); a.l(vdp_cmd(win_addr(r), False)); a.l(0xC00004)
+    a.w(0x43F9); a.l(RAM_RSBUF + i * 20); a.w(0x7209)     # lea buf,a1 / moveq #9,d1
+    a.L('hc_sv%d' % i); a.w(0x32F9); a.l(0xC00000); a.dbf(1, 'hc_sv%d' % i)   # move.w ($C00000),(a1)+
+lea_a0('rs_l1'); jsr(0x8062); lea_a0('rs_l2'); jsr(0x8062)
+ints_on(); a.bcc_w(BRA, 'hc_out')
+a.L('hc_c2')
+a.w(0x0C00, 61); a.bcc_s(BNE, 'hc_c3')
+ints_off(); lea_a0('rs_l3'); jsr(0x8062); ints_on(); a.bcc_w(BRA, 'hc_out')
+a.L('hc_c3')
+a.w(0x0C00, 121); a.bcc_w(BCS, 'hc_out')
+jsr_l('rs_restore')                                      # 2 s: restart from the training point
+a.w(0x4239); a.l(RAM_RSCNT); a.w(0x4239); a.l(RAM_PAUSED)
+a.w(0x13FC, 0x0001); a.l(RAM_TRAIN)
+a.w(0x2E79); a.l(RAM_TRSP)                               # movea.l (TRSP),sp
+a.jmp(0xA4E)                                             # the game-start path the difficulty screen takes
+a.L('hc_rel')
+a.w(0x4A39); a.l(RAM_RSCNT); a.bcc_s(BEQ, 'hc_out')
+a.w(0x4239); a.l(RAM_RSCNT); jsr_l('rs_restore')         # let go early: put the sidebar back, stay paused
+a.L('hc_out')
+a.w(0x4CDF, 0x0302)                                      # movem.l (sp)+,d1/a0/a1
+a.w(0x0839, 0x0007); a.l(0xFF0059)                       # original: btst #7,($FF0059)  (caller: bne.s $BA8)
+a.w(RTS)
+a.L('rs_restore')
+ints_off()
+for i, r in enumerate(RS_ROWS):
+    a.w(0x23FC); a.l(vdp_cmd(win_addr(r), True)); a.l(0xC00004)
+    a.w(0x43F9); a.l(RAM_RSBUF + i * 20); a.w(0x7209)
+    a.L('rs_rs%d' % i); a.w(0x33D9); a.l(0xC00000); a.dbf(1, 'rs_rs%d' % i)  # move.w (a1)+,($C00000)
+for i, c in enumerate(RS_LETTERS):
+    a.w(0x23FC); a.l(vdp_cmd(RS_TILES[c] * 32, True)); a.l(0xC00004)
+    a.w(0x43F9); a.l(RAM_RSTILE + i * 32); a.w(0x720F)
+    a.L('rs_tr%d' % i); a.w(0x33D9); a.l(0xC00000); a.dbf(1, 'rs_tr%d' % i)
+ints_on(); a.w(RTS)
+
 # --- game start, just before the first stage build ($B5A): place a training start
 a.L('TRAINGO')
 a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_s(BEQ, 'tg_x')
 a.w(0x0839, 0x0007); a.l(0xFF0001); a.bcc_s(BNE, 'tg_x')         # not in the demo
 a.w(0x4239); a.l(RAM_TRAIN)
+a.w(0x23CF); a.l(RAM_TRSP)                                       # move.l sp,(TRSP)   restart point
+a.w(0x13FC, 0x0001); a.l(RAM_INTRAIN)
 a.w(0x48E7, 0x4080)                                              # movem.l d1/a0,-(sp)
 a.w(0x7000, 0x1039); a.l(RAM_TRSTG)
 lea_a0('TRPSTART'); a.w(0x7200, 0x1230, 0x0000)                  # d1 = first index of the stage
@@ -862,6 +934,13 @@ for i in range(3):
     for v in range(len(MU_VALUES[i])):
         for sel in (0, 1): a.L('muv%d_%d%d' % (i, v, sel)); a.w(*mu_value(i, v, sel))
 
+def hud_line(row, t):                    # sidebar text: priority tiles, HUD blank $83E5
+    w = [0x83E5 if c == ' ' else 0x8000 | RS_TILES[c] if c.isalpha() else 0x83B4 + ord(c) - 48 for c in t.ljust(10)[:10]]
+    return [win_addr(row)] + w + [0xFFFF]
+a.L('rs_l1'); a.w(*hud_line(RS_ROWS[0], 'RESTARTING'))
+a.L('rs_l2'); a.w(*hud_line(RS_ROWS[1], '   IN 2'))
+a.L('rs_l3'); a.w(*hud_line(RS_ROWS[1], '   IN 1'))
+
 code = a.done()
 L = a.labels
 assert FREE + len(code) <= FREE_END
@@ -894,6 +973,7 @@ patches = [
     (0x0624, '610000B0640C', jsr_b(L['PCONT1']), 'ship vs enemy with HP: box test + pixel table'),
     (Z80_DRV + 0x38, 'CDE90A', bytes.fromhex('C36017'), 'Z80: tick handler -> $1760 (tempo)'),
     (Z80_DRV + 0x1760, '00' * len(Z80_TICK), Z80_TICK, 'Z80: tick handler with 1-in-6 sequencer skip'),
+    (0x0BAE, '0839000700FF0059', jsr_b(L['HOLDCHK']) + NOP, 'pause: training restart hold (keeps bne.s $BA8)'),
     (0x0B5A, '700060002236', bytes.fromhex('4EF9') + struct.pack('>I', L['TRAINGO']), 'game start: training position'),
     (0x0914, '61002BA661002FF4', bytes.fromhex('4EF9') + struct.pack('>I', L['MENU']) + NOP, 'title: Start opens the menu'),
     (0x0662, '610000726510', jsr_b(L['PCONT2']), 'ship vs one-hit enemy: box test + pixel table'),

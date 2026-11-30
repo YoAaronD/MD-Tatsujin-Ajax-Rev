@@ -115,7 +115,8 @@
 - The hitbox marker's glow uses slot 2, so the core glows in the current weapon's colour.
 
 ## Status (2026-11-29, afternoon)
-- In the test folder (CRCs checked on the PC): main 0A4B450C, trial 8A0DAB60 (menu, Training, Music, tempo).
+- Latest build: main 6D31B794, trial 63F736B1 (training restart). Not yet in the test folder: the PC bridge was
+  unavailable; files were sent in chat. Previous folder build: main 0A4B450C, trial 8A0DAB60.
 - Main: 14 px disc hitbox matching the marker, 2 chips/level with halved drops, 3 bombs, 54-frame bomb,
   base speed = one speed chip ($11), blue 1.25x, booster flame, Down + speed chip, pause fix, title menu.
 - Trial: main + CHIPS_PER_LEVEL=3.
@@ -200,3 +201,18 @@
   stops a Start pressed during the demo from falling through to GAME START.
 - Lesson: YM key-on writes happen every frame whatever plays; test music with pitch-register changes
   ($A4-$A6 values), and test the player through the game's queue, not a direct mailbox poke.
+
+## Training restart
+- In a game started from Training (RAM_INTRAIN $FF1C18, set by TRAINGO, cleared on menu entry): hold
+  A+B+C+Start for 2 s. Start pauses first, so the check runs in the pause loop's wait-for-release ($BA8-$BB6):
+  hook $BAE (btst #7,$FF0059 -> jsr HOLDCHK + nop; HOLDCHK ends with the same btst so bne.s $BA8 still works).
+- Countdown on the sidebar (window plane $1000, 64 wide, cols 30-39): rows 10 "RESTARTING", 12 "IN 2"/"IN 1".
+  In play VRAM has only digits ($3B4), ROUND/STAGE letters and E,A,S,Y, so the letters A E R S T I N G are copied
+  from the title font in ROM ($E608.., uncompressed, colours 1/5) into tiles $083,$087..$09F (never written in a
+  5-stage run). Rows and tiles are saved to RAM ($FF1C40, $FF1C80) and restored on release or restart.
+  VDP access is done with interrupts masked.
+- Restart: TRAINGO saves sp ($FF1C1A, = $FFFFFC: the game task's level); restart restores sp, clears pause and
+  RAM_PAUSED, sets RAM_TRAIN and jumps to $A4E (the difficulty screen's game start), so it is a normal game start.
+- Pressing B before Start fires a bomb (B is the bomb button); harmless when restarting, costs a bomb if you let go.
+- mdsim: countdown, release restores rows and tiles byte-exact, two restarts in a row, 20 s of play after, normal
+  games only pause.
