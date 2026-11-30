@@ -320,3 +320,9 @@
 - Options tempo row is "MUSIC TEMPO" (the music player's row stays "TEMPO": no room in its label column).
 - 3 chips per level is the default (trial over). Booster always on in Redux, no option; Original as before.
 - No last-life power boost. Stored-chip cap: leaning towards no cap (the original lets you store many); still thinking.
+
+## Blue focus penalty, chip stock cap (2026-11-29)
+- Items: every pickup scores 10 BCD (= 100 shown) via $3A26 -> $3098; no 5000-point chip bonus in this version.
+- Chip handler $3B2C: addq #1 to $FF003A, redraw; if maxed (ship+27 bit 4) the count just grows = stored stock
+  (respawn converts it back into levels). CHIPADD ($3B32) caps it at CHIP_STORE_CAP = 6 in Redux (two levels).
+- Blue + focus (A held, not C): 1 hit in 5 dropped (RAM $FF1D83), so blue's rapid beats its focus.

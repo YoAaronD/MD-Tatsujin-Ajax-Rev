@@ -42,6 +42,8 @@ FOCUS       = opt('FOCUS', True)        # A = focus shot: C's fire rate, fixed s
 FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (ship speeds: $0D original start, $11 Redux start,
                                          # $16, $1D, $26 with chips). Trial compares $0A.
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
+BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', True)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
+CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
 SPEED_DOWN  = opt('SPEED_DOWN', False)  # off: the focus shot replaces it (was: Down + speed chip = one step slower)   # hold Down while collecting a speed chip (kept after trial)
                                         # to drop one speed step instead (at base speed: no change)
 PAUSE_FIX   = opt('PAUSE_FIX', True)    # no collisions while paused (original: a bomb kept hitting during pause)
@@ -83,7 +85,8 @@ RAM_TRSP = 0xFF1C1A      # long: stack pointer at the training game's start (res
 RAM_RSBUF = 0xFF1C40     # 40 bytes: sidebar rows saved under the restart countdown
 RAM_PMSEL = 0xFF1D80     # pause menu cursor
 RAM_PRESTART = 0xFF1D81  # 1 = the next game start is a pause-menu stage restart (from zero)
-RAM_PRSTG = 0xFF1D82     # stage index for that restart
+RAM_PRSTG = 0xFF1D82
+RAM_BFACC = 0xFF1D83     # blue focus penalty counter     # stage index for that restart
 RAM_PMRB = 0xFF1D84      # word: plane A row of the menu's first screen row
 RAM_PMCB = 0xFF1D86      # word: plane A column of the menu's first screen column
 RAM_PMPAL = 0xFF1D88     # 48 words: palette lines 1-3 saved while dimmed
@@ -399,6 +402,16 @@ a.w(0x526E, 0x0012)                    # addq.w #1,18(a6)   hit count this frame
 a.w(0x0C45, 0x0004)                    # cmpi.w #4,d5       blue weapon?
 a.bcc_s(BNE, 'sh_nb')
 a.w(0x0043, 0x8000)                    # ori.w #$8000,d3    (original)
+if FOCUS and BLUE_FOCUS_PENALTY:
+    if_original('sh_bpx')
+    a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_bpx')    # A held
+    a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'sh_bpx')    # and not C
+    a.w(0x5239); a.l(RAM_BFACC)
+    a.w(0x0C39, 0x0005); a.l(RAM_BFACC); a.bcc_s(BCS, 'sh_bpx')
+    a.w(0x4239); a.l(RAM_BFACC)
+    a.L('sh_bpd'); a.w(0x536E, 0x0012)                          # subq.w #1,18(a6)   drop this hit
+    a.w(RTS)
+a.L('sh_bpx')
 if BLUE_BONUS:
     if_original('sh_r')
     a.w(0x5239); a.l(RAM_BLUEACC)          # addq.b #1,(BLUEACC).l
@@ -1174,6 +1187,15 @@ a.w(0x7000); jsr(0x2D94)
 a.w(0x0839, 0x0007); a.l(0xFF0059); a.bcc_s(BEQ, 'pm_orig')
 a.jmp(0xBC8)
 
+# --- P chip stock cap ($3B32: "addq.w #1,(a0) / bsr.w $2FB8"): once the weapon is maxed, chips are stored in
+# $FF003A (shown on the sidebar, converted back into levels on respawn). Redux keeps at most CHIP_STORE_CAP.
+a.L('CHIPADD')
+a.w(0x5250)                                   # addq.w #1,(a0)   (original)
+if_original('ca_r')
+a.w(0x0C50, CHIP_STORE_CAP); a.bcc_s(0x63, 'ca_r')            # cmpi.w #cap,(a0) / bls
+a.w(0x30BC, CHIP_STORE_CAP)                                   # move.w #cap,(a0)
+a.L('ca_r'); a.jmp(0x2FB8)                                    # bsr $2FB8 tail (it returns to $3B38)
+
 # --- game start, just before the first stage build ($B5A): place a training start
 a.L('TRAINGO')
 a.w(0x23CF); a.l(RAM_TRSP)                                       # move.l sp,(TRSP): every game's restart level
@@ -1301,6 +1323,7 @@ patches = [
     (0x1BCE, '52403D41001E', jsr_b(L['SPAWNBOX']), 'spawn: Redux hitbox after template copy'),
     (0x0AB2, '33FC000300FF0050', jsr_b(L['STARTBOMBS']) + NOP, 'starting bombs (new game and continue)'),
     (0x2100, '0C6E0030001C', jsr_b(L['BOMBCMP']), 'bomb blast duration'),
+    (0x3B32, '52506100F482', jsr_b(L['CHIPADD']), 'P chip stock cap'),
     (0x3B44, '0C5000056600F91C', jsr_b(L['CHIPCMP']) + NOP, 'chips needed per level'),
     (0x39FC, '0C79000400FF003A', jsr_b(L['CHIPSPR']) + NOP, 'chip sprite: "next chip levels up" check'),
     (0x1C3A, '5B4065001674', jsr_b(L['CHIPSUB1']), 'respawn: stored chips -> level 2'),
