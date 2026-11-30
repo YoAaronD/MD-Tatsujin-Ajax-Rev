@@ -339,4 +339,4 @@
 - Patcher (docs/index.html): plain NFO/warez-style page (black, monospace, ASCII box), playtester's pick B.
   Name and output file set at the top of tools/make_patcher.py: NAME 'Tatsujin Ajax Rev.', OUTFILE
   'tatsujin ajax rev.bin'. Same checks as before (CRC in, IPS, CRC out, zip, already-patched); tested in Chrome
-  at desktop and phone widths.
+  at desktop and phone widths. Status ticks "checking... patching... verifying..." (~0.4 s per step, for show).

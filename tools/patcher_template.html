@@ -38,7 +38,8 @@
 const VERSIONS = __VERSIONS__;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function prog(n){}
+const STEPS = ['checking...', 'patching...', 'verifying...'];
+const prog = n => { $('status').textContent = STEPS.slice(0, n).join(' '); return new Promise(r => setTimeout(r, n ? 380 : 0)); };
 $('versions').innerHTML = VERSIONS.map(v =>
   `   ${esc(v.name.toLowerCase())}  ${esc(v.crc)} -> ${esc(v.out)}\n`).join('');
 
@@ -100,22 +101,22 @@ function show(html){ $('status').innerHTML = html; }
 
 async function handle(file){
   $('save').hidden = true; $('get').hidden = true; if (url) { URL.revokeObjectURL(url); url = null; }
-  prog(0);
+  await prog(0);
   try{
     let name = file.name, data = new Uint8Array(await file.arrayBuffer());
     if (/\.zip$/i.test(name)) ({ name, data } = await unzipFirstRom(data));
     if (data.length === 0x80000 + 512) throw new Error('this looks like an interleaved .smd dump; convert it to .bin/.md first');
+    await prog(1);
     const crc = crc32(data);
     const already = VERSIONS.find(v => v.out === crc);
-    if (already){ prog(3); show(`<span class="ok">already patched.</span> nothing to do.`); return; }
+    if (already){ show(`<span class="ok">already patched.</span> nothing to do.`); return; }
     const v = VERSIONS.find(v => v.crc === crc);
     if (!v) throw new Error(`unknown rom (crc32 ${crc}). see supported, below.`);
-    prog(1);
     const out = applyIps(data, b64(v.ips));
-    prog(2);
+    await prog(2);
     const got = crc32(out);
     if (got !== v.out) throw new Error(`patched ROM has CRC32 ${got}, expected ${v.out}; nothing was saved`);
-    prog(3);
+    await prog(3);
     outName = __OUTFILE__;
     outBlob = new Blob([out], { type: 'application/octet-stream' });
     url = URL.createObjectURL(outBlob);
