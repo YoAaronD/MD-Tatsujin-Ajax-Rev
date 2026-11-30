@@ -315,3 +315,8 @@
   player: ENDING, was SECRET). Afterwards an enemy roll call with point values.
 - Redux menu: GAME START now waits for Start to be released before entering the difficulty screen, else a
   normal-length Start press is recorded as the first entry and the code can't match.
+
+## Decisions (2026-11-29, night)
+- Options tempo row is "MUSIC TEMPO" (the music player's row stays "TEMPO": no room in its label column).
+- 3 chips per level is the default (trial over). Booster always on in Redux, no option; Original as before.
+- No last-life power boost. Stored-chip cap: leaning towards no cap (the original lets you store many); still thinking.

@@ -33,7 +33,7 @@ START_BOMBS = opt('START_BOMBS', 3)     # original 3 (also used on continue); fi
 BASE_SPEED  = opt('BASE_SPEED', 0x11)   # ship speed at spawn; original $0D. One speed chip: x8/6 -> $11
                                         # (chips then go $16, $1D, $26 = same cap, one chip sooner)
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x36)  # bomb blast duration; original $30 (48); first Redux builds $3C (60)
-CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 2)   # original 5 (first Redux builds: 1)
+CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 3)   # original 5 (first Redux builds: 1, then 2; 3 chosen after trial)
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
 BLUE_BONUS  = opt('BLUE_BONUS', False)  # blue +25% (1 extra hit per 4). Off: blue already out-damages the others
                                          # in the original (mdsim: 119 hits/s on the stage 1 boss vs 55-60 for maxed red/green)
@@ -117,12 +117,13 @@ MENU_ROWS = [14, 16, 18, 20]
 def menu_line(i, sel):
     n = MENU_ITEMS[i]
     return text_line(MENU_ROWS[i], ' ' * 8 + ('(' + n + ')' if sel else ' ' + n + ' '))
-OPT_ROWS = [('RULES', ('REDUX', 'ORIGINAL')), ('HITBOX', ('SHOW', 'HIDE')), ('BOOSTER', ('ON', 'OFF')),
-            ('TEMPO', ('50HZ', '60HZ')), ('EXIT', None)]   # TEMPO label is a placeholder (user to decide)
-OPT_Y = [14, 16, 18, 20, 22]
+OPT_ROWS = [('RULES', ('REDUX', 'ORIGINAL')), ('HITBOX', ('SHOW', 'HIDE')),
+            ('MUSIC TEMPO', ('50HZ', '60HZ')), ('EXIT', None)]   # booster: always on in Redux (no option)
+OPT_Y = [14, 16, 18, 20]
+N_OPT = len(OPT_ROWS)
 def opt_line(i, val, sel):
     lab, vals = OPT_ROWS[i]
-    body = lab.ljust(9) + (vals[val] if vals else '')
+    body = lab.ljust(13) + (vals[val] if vals else '')
     body = body.rstrip()
     return text_line(OPT_Y[i], ' ' + ('(' + body + ')' if sel else ' ' + body + ' '))
 
@@ -425,7 +426,6 @@ a.L('BOOST')
 a.w(0x48E7, 0xFFFE)                    # movem.l d0-d7/a0-a6,-(sp)
 if BOOSTER:
     a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_w(BNE, 'bt_done')   # Original rules: no booster
-    a.w(0x4A39); a.l(RAM_NOBOOST); a.bcc_w(BNE, 'bt_done')    # Options: booster off
     a.w(0x3039); a.l(0xFF00C8)         # move.w ($FF00C8).l,d0   player status
     a.w(0x0240, 0xC000, 0x0C40, 0x8000)  # andi.w #$C000,d0 / cmpi.w #$8000,d0  alive, not hit
     a.bcc_w(BNE, 'bt_done')
@@ -694,23 +694,23 @@ a.L('op_nv')
 a.w(0x3003, 0xE540, 0xD042, 0xD042, 0xD041, 0xE540)      # d0 = ((row*4 + val*2) + sel) * 4
 lea_a0('OPTPTR'); a.w(0x2070, 0x0000)
 jsr(0x8062)
-a.w(0x5203, 0x0C03, 0x0005); a.bcc_s(BCS, 'op_dl')
+a.w(0x5203, 0x0C03, N_OPT); a.bcc_s(BCS, 'op_dl')
 a.L('op_loop')
 wait1(); edges()
 a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'op_nu')
 a.w(0x5339); a.l(RAM_OPTSEL); a.bcc_s(0x6A, 'op_mv')
-a.w(0x13FC, 0x0004); a.l(RAM_OPTSEL); a.bcc_s(BRA, 'op_mv')
+a.w(0x13FC, N_OPT - 1); a.l(RAM_OPTSEL); a.bcc_s(BRA, 'op_mv')
 a.L('op_nu')
 a.w(0x0801, 0x0001); a.bcc_s(BEQ, 'op_nd')
 a.w(0x5239); a.l(RAM_OPTSEL)
-a.w(0x0C39, 0x0005); a.l(RAM_OPTSEL); a.bcc_s(BCS, 'op_mv')
+a.w(0x0C39, N_OPT); a.l(RAM_OPTSEL); a.bcc_s(BCS, 'op_mv')
 a.w(0x4239); a.l(RAM_OPTSEL)
 a.L('op_mv'); beep(); a.bcc_w(BRA, 'op_draw')
 a.L('op_nd')
 a.w(0x0201, 0x008C)                    # andi.b #$8C,d1   Left / Right / Start
 a.bcc_s(BEQ, 'op_loop')
 a.w(0x7000, 0x1039); a.l(RAM_OPTSEL)
-a.w(0x0C00, 0x0004); a.bcc_s(BNE, 'op_tg')
+a.w(0x0C00, N_OPT - 1); a.bcc_s(BNE, 'op_tg')
 a.bcc_w(BRA, 'tr_exit')                # EXIT -> copyright lines back, then the menu
 a.L('op_tg')
 lea_a0('OPTFLAGS'); a.w(0xE540, 0x2270, 0x0000)   # asl.w #2,d0 / movea.l 0(a0,d0.w),a1
@@ -1206,9 +1206,9 @@ a.L('MENUPTR')
 for i in range(4):
     for sel in (0, 1): a.fix.append(('l', len(a.b), 'mt%d%d' % (i, sel))); a.l(0)
 a.L('OPTFLAGS')
-for f in (RAM_ORIGINAL, RAM_HIDEHB, RAM_NOBOOST, RAM_TEMPO, 0): a.l(f)
+for f in (RAM_ORIGINAL, RAM_HIDEHB, RAM_TEMPO, 0): a.l(f)
 a.L('OPTPTR')
-for i in range(5):
+for i in range(N_OPT):
     for val in (0, 1):
         for sel in (0, 1): a.fix.append(('l', len(a.b), 'ot%d%d%d' % (i, val, sel))); a.l(0)
 for i in range(4):
@@ -1216,7 +1216,7 @@ for i in range(4):
         a.L('mt%d%d' % (i, sel)); a.w(*menu_line(i, sel))
 for r in range(4):
     a.L('mclr%d' % r); a.w(*text_line(MENU_ROWS[r], ''))
-for i in range(5):
+for i in range(N_OPT):
     for val in (0, 1):
         for sel in (0, 1):
             a.L('ot%d%d%d' % (i, val, sel)); a.w(*opt_line(i, val if OPT_ROWS[i][1] else 0, sel))
