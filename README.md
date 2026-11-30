@@ -6,7 +6,7 @@ A reimagining of Toaplan's *Tatsujin* / *Truxton* for the Sega Mega Drive / Gene
 
 ## How to play
 
-1. Open the **[patcher](https://yoaarond.github.io/MD-Tatsujin-ajax-rev/)**.
+1. Open the **[patcher](https://yoaarond.github.io/MD-Tatsujin-Ajax-Rev/)**.
 2. Choose your ROM (see below). A `.zip` works too.
 3. Save `tatsujin ajax rev.bin` and play it on hardware, a flash cart, MiSTer or an emulator.
 
