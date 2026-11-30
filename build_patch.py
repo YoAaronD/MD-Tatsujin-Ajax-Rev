@@ -18,6 +18,9 @@ def opt(name, default):
 # Player bullet hitbox, half-extents in pixels (up, down, left, right) from the ship's
 # position (the centre of its 32x32 sprite). Original: 10, 13, 11, 11 (~22x23 px).
 HIT_R       = 7                          # hitbox = disc of radius 7 px (14 px across), exactly the drawn marker
+# Banking: the dome (marker rings + hitbox) narrows to an oval of these horizontal radii at slight / full bank;
+# the core and glow never change. Main 6.5/6.0 = 14 -> 12 -> 12 px wide ("gentle"); trial 6.0/5.0 = 14 -> 12 -> 10.
+BANK_OVAL   = tuple(float(x) for x in os.environ.get('BANK_OVAL', '6.5,6.0').split(','))
 HIT_MASK    = opt('HIT_MASK', True)      # pixel-table hitbox; the game's rectangle test is only a pre-filter
 HITBOX      = (HIT_R + 1,) * 4 if HIT_MASK else (5, 5, 5, 5)   # pre-filter rectangle, 1 px larger than the disc
 # history: 4x4, 6x6, 10x10 square (checkpoint/10x10-core-marker), now a 14 px disc; original ~22x23
@@ -207,15 +210,44 @@ def z80_tick():
 Z80_DRV = 0xAAE8
 Z80_TICK, Z80_MUSTAB = z80_tick()
 
-def hit_mask():
-    """14 words, one per pixel row -7..6 (screen order, top = ahead); bit c = column c-7. Same disc as the marker."""
+def in_dome(col, row, rx):
+    return ((col + 0.5) / rx) ** 2 + ((row + 0.5) / HIT_R) ** 2 < 1
+def hit_mask(rx=HIT_R):
+    """14 words, one per pixel row -7..6 (screen order, top = ahead); bit c = column c-7. Same shape as the marker."""
     words = []
     for row in range(-HIT_R, HIT_R):
         w = 0
         for col in range(-HIT_R, HIT_R):
-            if ((col + 0.5) ** 2 + (row + 0.5) ** 2) ** 0.5 < HIT_R: w |= 1 << (col + HIT_R)
+            if in_dome(col, row, rx): w |= 1 << (col + HIT_R)
         words.append(w)
     return words
+def dome_marker(rx):
+    """{(col,row): colour}: core 1 and glow 2 by distance (never change); rings 5/12/15 follow the dome's edge.
+    Level (rx = HIT_R) is the original disc marker; ovals use 1-pixel erosion layers of the oval."""
+    out = {}
+    for row in range(-HIT_R, HIT_R):
+        for col in range(-HIT_R, HIT_R):
+            r = ((col + 0.5) ** 2 + (row + 0.5) ** 2) ** 0.5
+            if r <= 2.0: out[(col, row)] = 1
+            elif r <= 3.4: out[(col, row)] = 2
+    if rx == HIT_R:
+        for row in range(-HIT_R, HIT_R):
+            for col in range(-HIT_R, HIT_R):
+                r = ((col + 0.5) ** 2 + (row + 0.5) ** 2) ** 0.5
+                if (col, row) in out: continue
+                if HIT_R - 3 <= r < HIT_R - 2: out[(col, row)] = 5
+                elif HIT_R - 2 <= r < HIT_R - 1: out[(col, row)] = 12
+                elif HIT_R - 1 <= r < HIT_R: out[(col, row)] = 15
+        return out
+    S = {(c, r) for r in range(-HIT_R, HIT_R) for c in range(-HIT_R, HIT_R) if in_dome(c, r, rx)}
+    erode = lambda T: {p for p in T if all((p[0] + dx, p[1] + dy) in T for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))}
+    e1 = erode(S); e2 = erode(e1); e3 = erode(e2)
+    for p in S:
+        if p in out: continue
+        if p not in e1: out[p] = 15
+        elif p not in e2: out[p] = 12
+        elif p not in e3: out[p] = 5
+    return out
 
 class Asm:
     def __init__(self, org):
@@ -502,6 +534,8 @@ a.bcc_s(BHI, 'mk_miss')                # outside (unsigned: also catches negativ
 a.w(0x5E41, 0x0C41, 2 * HIT_R - 1)     # addq.w #7,d1 / cmpi.w #13,d1
 a.bcc_s(BHI, 'mk_miss')
 a.w(0x41F9); a.fix.append(('l', len(a.b), 'MASKTAB')); a.l(0)   # lea MASKTAB,a0
+a.w(0x3439); a.l(0xFF00B0 + 46)        # move.w (ship+46).l,d2   tilt counter
+a.w(0x0242, 0x0018, 0xE64A, 0xC4FC, 28, 0xD0C2)   # andi.w #$18 / lsr.w #3 / mulu #28 / adda.w d2,a0  (stage 0-3)
 a.w(0xD241, 0x3230, 0x1000)            # add.w d1,d1 / move.w 0(a0,d1.w),d1
 a.w(0x0300)                            # btst d1,d0? no: btst d0,d1 below
 a.b[-2:] = bytes.fromhex('0101')       # btst d0,d1
@@ -560,8 +594,9 @@ if HIT_MASK:
 a.L('pb_hit'); a.w(RTS)                # -> $6C2
 a.L('pb_miss'); drop_ret_jmp(0x6CC)
 
-a.L('MASKTAB')
-for wd in hit_mask(): a.w(wd)
+a.L('MASKTAB')                          # level, slight bank, full bank, (unused 4th tilt step = full)
+for rx in (HIT_R, BANK_OVAL[0], BANK_OVAL[1], BANK_OVAL[1]):
+    for wd in hit_mask(rx): a.w(wd)
 
 # ---------------- title menu ----------------
 # Entered in place of the first two instructions of the difficulty screen ($914: bsr $34BC / bsr $390E).
@@ -1040,15 +1075,9 @@ def marked_ship(rom):
     # Hitbox marker (playtester's design): white core, glow in the weapon colour (index 2), then rings of
     # black (5), dark grey $242 (12) and light grey $8A8 (15); the light ring's outer edge IS the hitbox edge. Pixel (col,row) offsets from the ship position,
     # sprite pixel (16+col, 16+row); r measured from the pixel centre.
-    for fr in SHIP_FRAMES:
-        for row in range(-HIT_R, HIT_R):
-            for col in range(-HIT_R, HIT_R):
-                r = ((col + 0.5) ** 2 + (row + 0.5) ** 2) ** 0.5
-                if r <= 2.0: put(fr, 16 + col, 16 + row, 1)                  # white core
-                elif r <= 3.4: put(fr, 16 + col, 16 + row, 2)                # glow, weapon colour
-                elif HIT_R - 3 <= r < HIT_R - 2: put(fr, 16 + col, 16 + row, 5)   # black ring
-                elif HIT_R - 2 <= r < HIT_R - 1: put(fr, 16 + col, 16 + row, 12)  # dark grey ring ($242)
-                elif HIT_R - 1 <= r < HIT_R: put(fr, 16 + col, 16 + row, 15)      # light grey ring = hitbox edge
+    # Banked frames get the oval dome (same core and glow); the mirrored frames for the other direction follow.
+    for fr, rx in zip(SHIP_FRAMES, (HIT_R, BANK_OVAL[0], BANK_OVAL[1])):
+        for (col, row), c in dome_marker(rx).items(): put(fr, 16 + col, 16 + row, c)
     return bytes(g)
 
 def build(src, dst):

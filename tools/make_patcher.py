@@ -12,7 +12,7 @@ ROOT = os.path.dirname(HERE)
 SUPPORTED = {0x5BD0882D: 'World (JP/US), GM G-4020 -00'}
 HIT_R = 7
 FEATURES = [
-    'Smaller, round hitbox, 14 px across, shown on the ship by a marker '
+    'Smaller hitbox: a 14 px disc that narrows to an oval when you bank, shown on the ship by a marker '
     'whose outer ring is the hitbox edge. The marker glows in the colour of your weapon and can be hidden.',
     'Two power-up chips per weapon level instead of five, and carriers drop chips half as often.',
     'You start at the speed of one speed chip. Hold Down while collecting a speed chip to slow down one step.',

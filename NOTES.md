@@ -233,3 +233,14 @@
 - Bomb after restart: holding B repeats a bomb every 40 frames ($1D48-$1D62: counter at player+42, request bit 3
   of +27). After a training restart B is still held, so RAM_BLOCKB ($FF1C1E) ignores B until it is released
   (hook $1D4A, "not pressed" returns to $1D62). mdsim: 400 frames held after restart, no bombs; then normal.
+
+## Banking dome (oval hitbox)
+- The tilt counter (ship+46, $FF00DE) gives the bank stage: (value & $18) >> 3 = 0 level, 1 slight ($7120 art),
+  2 full ($7320 art), 3 never reached. The other direction uses the same art H-flipped (status bit 3 when
+  ship+27 bit 1 = right), so a symmetric shape needs no direction handling.
+- Dome = oval with horizontal radius BANK_OVAL per stage (vertical 7): main 6.5/6.0 (14 -> 12 -> 12 px wide),
+  trial 6.0/5.0 (14 -> 12 -> 10). Core (r <= 2) and glow (r <= 3.4) never change; the three rings are 1-pixel
+  erosion layers of the oval (level keeps the original disc rings). MASKTAB holds 4 masks of 14 words; MASKCHK
+  picks one by stage (mulu #28). Painted into the three ship frames of the $90000 copy.
+- mdsim bullet sweep (bullet list $FF0128 = status words, y/x at -20/-18): hit pixels main 156/140/136, trial
+  156/136/112, exactly the masks.
