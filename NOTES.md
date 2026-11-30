@@ -336,3 +336,7 @@
   blank). Drawn by hooks at $7E8 (title PUSH START blink, per frame in state 2) and $CAC (title setup); MENU clears it.
 - '.' is title-font tile $402.
 - Build: main CA414F10, trial 53734F6D (FOCUS_SPEED=10).
+- Patcher (docs/index.html): plain NFO/warez-style page (black, monospace, ASCII box), playtester's pick B.
+  Name and output file set at the top of tools/make_patcher.py: NAME 'Tatsujin Ajax Rev.', OUTFILE
+  'tatsujin ajax rev.bin'. Same checks as before (CRC in, IPS, CRC out, zip, already-patched); tested in Chrome
+  at desktop and phone widths.

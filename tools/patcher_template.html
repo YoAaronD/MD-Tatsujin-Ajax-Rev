@@ -3,119 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>__NAME__ Patcher</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Michroma&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<title>__TITLE__</title>
 <style>
-/* VOICE: a shmup service panel - one job, done right in front of you.
-   IDEA: the Tatsujin title: chrome lettering over deep space, and Redux's own hitbox marker.
-   PICTURE: the drop slot framed like the game's HUD sidebar, with three hitbox markers lighting as it works.
-   COLOUR and TYPE: star-field navy, HUD black, logo chrome (sky blue / horizon red / cream), marker orange;
-   Michroma (an extended, Eurostile-like face) + Inter.
-   LAYOUT: one centred column: title, the slot, the result; notes below. */
-:root{color-scheme:light dark;
-  --bg:light-dark(#101a3c,#050816);--panel:#030305;--ink:light-dark(#f2f4fb,#e9ecf6);
-  --muted:light-dark(#b6bfd8,#8f99b8);--yellow:#fcd8b4;--accent:#6cb4fc;--red:#fc6c00;--line:#24305e}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;
-  background-image:radial-gradient(1px 1px at 12% 18%,#fff8 50%,transparent 51%),radial-gradient(1px 1px at 72% 9%,#fff6 50%,transparent 51%),
-    radial-gradient(1px 1px at 38% 41%,#fff5 50%,transparent 51%),radial-gradient(1px 1px at 88% 33%,#fff7 50%,transparent 51%),
-    radial-gradient(1px 1px at 22% 72%,#fff5 50%,transparent 51%),radial-gradient(1px 1px at 61% 86%,#fff6 50%,transparent 51%),
-    radial-gradient(ellipse at 50% -20%,rgba(108,180,252,.16),transparent 60%);background-attachment:fixed}
-main{max-width:760px;margin:0 auto;padding:clamp(28px,5vw,64px) max(5vw,16px) 48px}
-h1{font:400 clamp(28px,5.4vw,46px)/1.15 Michroma,'Eurostile',sans-serif;margin:0 0 10px;text-wrap:balance;letter-spacing:.01em;
-  color:var(--accent);background:linear-gradient(#2448d8 0%,#6cb4fc 30%,#b4fcfc 49%,#6c0000 50%,#b45048 62%,#fcb490 82%,#fcfcd8 100%);
-  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
-.sub{margin:0 0 28px;color:var(--muted);max-width:60ch}
-.slot{position:relative;background:var(--panel);border:3px solid #000;border-radius:14px;padding:26px 22px 22px;
-  box-shadow:0 0 0 3px var(--line),0 18px 40px rgba(0,0,0,.45)}
-.hud{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
-.hud .label{font:400 13px Michroma,sans-serif;color:#9cf09c;letter-spacing:.06em}
-.hearts{display:flex;gap:8px}
-.hearts svg{width:42px;height:42px;image-rendering:pixelated;transition:transform .25s}
-.hearts svg.on{transform:scale(1.08)}
-.drop{display:grid;place-items:center;text-align:center;gap:6px;min-height:170px;border:2px dashed #3d3d3d;border-radius:10px;
-  padding:22px;cursor:pointer;transition:border-color .15s,background .15s}
-.drop:hover,.drop.over,.drop:focus-visible{border-color:var(--accent);background:#111;outline:none}
-.drop strong{font:400 17px Michroma,sans-serif;color:#fff}
-.drop span{color:#a9a9a9;font-size:15px}
-input[type=file]{display:none}
-.status{margin-top:18px;min-height:28px;color:#fff}
-.status .ok{color:#9cf09c}.status .err{color:#ff7b52}
-.status dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:10px 0 0;font-size:15px}
-.status dt{color:#9a9a9a}.status dd{margin:0;overflow-wrap:anywhere}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;margin-top:16px;border:0;border-radius:10px;
-  background:var(--accent);color:#050816;font:400 14px Michroma,sans-serif;cursor:pointer;text-decoration:none}
-.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.btn[hidden]{display:none}
-section{margin-top:40px}
-h2{font:400 18px/1.3 Michroma,sans-serif;margin:0 0 12px;color:var(--ink)}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600}
-td code{font-size:14px;white-space:nowrap}
-ul{padding-left:1.2em;margin:0}li{margin:4px 0}
-a{color:var(--accent)}
-.small{color:var(--muted);font-size:14px;margin-top:28px}
-@media(prefers-reduced-motion:reduce){.hearts svg{transition:none}}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}}
+  body{background:#000;color:#c0c0c0;font:13px/1.35 "Courier New",Courier,monospace;margin:16px}
+  @media (max-width:520px){body{font-size:2.55vw;margin:8px}}
+  pre{margin:0;font:inherit;white-space:pre}
+  .hd{color:#fff}
+  a{color:#ff0} a:visited{color:#cc0}
+  .dim,.dim a{color:#777}
+  .ok{color:#0f0} .err{color:#f44}
+  input[type=file]{font:inherit;color:#c0c0c0;background:#000;max-width:60vw}
+  body.over{background:#001400}
 </style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<main>
-  <h1>__NAME__ Patcher</h1>
-  <p class="sub">Drop in your Mega Drive <em>Tatsujin</em> / <em>Truxton</em> ROM. The page checks it is the supported release, applies the patch and verifies the result. Everything happens in your browser; nothing is uploaded.</p>
+<pre class="hd">__BANNER__</pre>
+<pre>
 
-  <div class="slot">
-    <div class="hud"><span class="label">CHECK</span><div class="hearts" id="hearts" aria-hidden="true"></div></div>
-    <label class="drop" id="drop" tabindex="0" for="file">
-      <strong>Drop ROM here</strong>
-      <span>or click to choose a .md, .bin, .gen or .zip file</span>
-    </label>
-    <input type="file" id="file" accept=".md,.bin,.gen,.zip">
-    <div class="status" id="status" aria-live="polite"></div>
-    <a class="btn" id="save" hidden>Download patched ROM</a>
-  </div>
+ for: mega drive / genesis tatsujin (truxton)
+ rom: world (jp/us) - crc32 __CRC_IN__
 
-  <section>
-    <h2>Supported ROMs</h2>
-    <table class="stack">
-      <thead><tr><th>Release</th><th>CRC32 in</th><th>CRC32 out</th></tr></thead>
-      <tbody id="versions"></tbody>
-    </table>
-  </section>
+ select rom ......... <input type="file" id="file" accept=".md,.bin,.gen,.zip"><span id="drop"></span>
+ status ............. <span id="status">waiting. (or drop the file anywhere)</span>
+ <span id="prog"></span><span id="get" hidden>get ................ <a id="save" hidden>__OUTFILE_TXT__</a></span>
 
-
-  <p class="small">Patch build __BUILD__ · <a href="https://github.com/YoAaronD/MD-Tatsujin-Redux">source on GitHub</a></p>
-</main>
+ supported:
+<span id="versions"></span>
+ nothing leaves your machine.
+ ______________________________________________
+ <span class="dim">build __BUILD__ / <a href="https://github.com/YoAaronD/MD-Tatsujin-Redux">src</a></span>
+</pre>
 <script>
 {
 const VERSIONS = __VERSIONS__;
-const MARK = __MARKER__;   // Redux's hitbox marker, as drawn on the ship
-const PAL = {1:'#fcfcfc',2:'#fc6c00',5:'#000000',12:'#489048',15:'#90b490'};
-const DIM = {1:'#5a5f70',2:'#3c4258',5:'#000000',12:'#262c40',15:'#3a4158'};
-
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
-function heartSvg(grey){
-  let r = '';
-  MARK.forEach((row, y) => row.forEach((v, x) => {
-    if (!v) return;
-    r += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${(grey ? DIM : PAL)[v]}"/>`;
-  }));
-  return `<svg viewBox="0 0 14 14" aria-hidden="true">${r}</svg>`;
-}
-function setHearts(n){
-  $('hearts').innerHTML = [0,1,2].map(i => heartSvg(i >= n)).join('');
-  [...$('hearts').children].forEach((s, i) => s.classList.toggle('on', i < n));
-}
-setHearts(0);
-
+function prog(n){}
 $('versions').innerHTML = VERSIONS.map(v =>
-  `<tr><td>${esc(v.name)}</td><td><code>${esc(v.crc)}</code></td><td><code>${esc(v.out)}</code></td></tr>`).join('');
+  `   ${esc(v.name.toLowerCase())}  ${esc(v.crc)} -> ${esc(v.out)}\n`).join('');
 
 const TABLE = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 function crc32(b){ let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = TABLE[(c ^ b[i]) & 255] ^ (c >>> 8); return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).toUpperCase().padStart(8, '0'); }
@@ -174,33 +99,31 @@ if (window.claude && typeof window.claude.use === 'function') window.claude.use(
 function show(html){ $('status').innerHTML = html; }
 
 async function handle(file){
-  $('save').hidden = true; if (url) { URL.revokeObjectURL(url); url = null; }
-  setHearts(0);
+  $('save').hidden = true; $('get').hidden = true; if (url) { URL.revokeObjectURL(url); url = null; }
+  prog(0);
   try{
     let name = file.name, data = new Uint8Array(await file.arrayBuffer());
     if (/\.zip$/i.test(name)) ({ name, data } = await unzipFirstRom(data));
     if (data.length === 0x80000 + 512) throw new Error('this looks like an interleaved .smd dump; convert it to .bin/.md first');
     const crc = crc32(data);
     const already = VERSIONS.find(v => v.out === crc);
-    if (already){ setHearts(3); show(`<span class="ok">This ROM is already patched with __NAME__</span> (${esc(already.name)}).`); return; }
+    if (already){ prog(3); show(`<span class="ok">already patched.</span> nothing to do.`); return; }
     const v = VERSIONS.find(v => v.crc === crc);
-    if (!v) throw new Error(`unrecognised ROM (CRC32 ${crc}). See the supported list below.`);
-    setHearts(1);
+    if (!v) throw new Error(`unknown rom (crc32 ${crc}). see supported, below.`);
+    prog(1);
     const out = applyIps(data, b64(v.ips));
-    setHearts(2);
+    prog(2);
     const got = crc32(out);
     if (got !== v.out) throw new Error(`patched ROM has CRC32 ${got}, expected ${v.out}; nothing was saved`);
-    setHearts(3);
+    prog(3);
     outName = __OUTFILE__;
     outBlob = new Blob([out], { type: 'application/octet-stream' });
     url = URL.createObjectURL(outBlob);
     const a = $('save'); a.href = url; a.download = outName; a.hidden = false;
-    show(`<span class="ok">Patched and verified.</span><dl>
-      <dt>Release</dt><dd>${esc(v.name)}</dd>
-      <dt>CRC32</dt><dd><code>${esc(crc)}</code> → <code>${esc(got)}</code></dd>
-      <dt>File</dt><dd>${esc(outName)}</dd></dl>`);
+    show(`<span class="ok">ok. patched. verified.</span>\n crc32 .............. ${esc(crc)} -> ${esc(got)}`);
+    $('get').hidden = false;
   } catch (err){
-    show(`<span class="err">Couldn't patch: ${esc(err.message)}</span>`);
+    show(`<span class="err">error. ${esc(err.message.toLowerCase())}</span>`);
   }
 }
 
@@ -208,12 +131,11 @@ $('save').addEventListener('click', async e => {
   if (!dl || !outBlob) return;            // normal browser download via the link
   e.preventDefault();
   try { await dl.save({ filename: outName.replace(/\.bin$/i, '.md'), data: outBlob }); }
-  catch (err) { if (err && err.code !== 'declined') show(`<span class="err">Couldn't save here (${esc(err.code || 'error')}). Use the GitHub page to download.</span>`); }
+  catch (err) { if (err && err.code !== 'declined') show(`<span class="err">can't save here (${esc(err.code || 'error')}). use the github page.</span>`); }
 });
 
-const drop = $('drop');
+const drop = document.body;
 $('file').addEventListener('change', e => e.target.files[0] && handle(e.target.files[0]));
-drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
 ['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => e.dataTransfer.files[0] && handle(e.dataTransfer.files[0]));

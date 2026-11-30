@@ -5,7 +5,7 @@
 
 The ROM is only used to work out the patched CRC32; it is not embedded.
 """
-import base64, json, os, subprocess, sys, zlib
+import re, base64, json, os, subprocess, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
@@ -64,11 +64,16 @@ build = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--short', 'HEAD'], capt
 html = open(os.path.join(HERE, 'patcher_template.html')).read()
 NAME = 'Tatsujin Ajax Rev.'          # patcher title = project name
 OUTFILE = 'tatsujin ajax rev.bin'     # patched ROM's file name
-html = (html.replace('__NAME__', NAME).replace('__OUTFILE__', json.dumps(OUTFILE)).replace('__VERSIONS__', json.dumps(versions))
+def banner(name):
+    w = name.split(); t = ' '.join(w[0].upper()) + '   ' + ' '.join(w[1:]).lower()
+    W = 46
+    return ' ' + '_' * W + '\n|' + ' ' * W + '|\n|' + t.center(W) + '|\n|' + '_' * W + '|'
+html = (html.replace('__TITLE__', NAME.lower().rstrip('.')).replace('__BANNER__', banner(NAME))
+            .replace('__OUTFILE_TXT__', OUTFILE).replace('__CRC_IN__', '5BD0882D').replace('__NAME__', NAME).replace('__OUTFILE__', json.dumps(OUTFILE)).replace('__VERSIONS__', json.dumps(versions))
             .replace('__MARKER__', json.dumps(marker()))
             
             .replace('__BUILD__', build))
-assert '__' not in html.replace('__proto__', ''), 'unfilled placeholder'
+assert not re.search(r'__[A-Z][A-Z_]*[A-Z]__', html), 'unfilled placeholder'
 os.makedirs(os.path.join(ROOT, 'docs'), exist_ok=True)
 open(os.path.join(ROOT, 'docs', 'index.html'), 'w').write(html)
 for v in versions: print('%-34s %s -> %s  (%d bytes of patch)' % (v['name'], v['crc'], v['out'], len(ips)))
