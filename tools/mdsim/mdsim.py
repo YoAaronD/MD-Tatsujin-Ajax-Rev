@@ -83,6 +83,10 @@ class MD:
     def poke16(self, addr, v): self.L.md_write16(addr, v)
     def vram(self): return bytes(self.L.md_vram()[0:0x10000])
     def cram(self): return [self.L.md_cram()[i] for i in range(64)]
+    def cov_on(self, on=True): self.L.md_cov_set(1 if on else 0)
+    def cov(self):
+        self.L.md_cov_ptr.restype = ctypes.POINTER(ctypes.c_uint8)
+        return bytes(self.L.md_cov_ptr()[0:0x100000])
     def regs(self): return bytes(self.L.md_regs()[0:24])
 
     def frame_bytes(self):

@@ -38,7 +38,7 @@ static uint8_t zrd(uint16_t a) {
     z80_rd_hist[a >> 12]++;
     if (a < 0x4000) return md_z80ram()[a & 0x1FFF];
     if (a < 0x6000) return ym_read();
-    if (a >= 0x8000) return bus_read8((z.bank << 15) | (a & 0x7FFF));
+    if (a >= 0x8000) { extern int md_cov_kind; int ck = md_cov_kind; if (ck) md_cov_kind = 4; uint32_t v = bus_read8((z.bank << 15) | (a & 0x7FFF)); md_cov_kind = ck; return v; }
     return 0xFF;
 }
 static void zwr(uint16_t a, uint8_t v) {

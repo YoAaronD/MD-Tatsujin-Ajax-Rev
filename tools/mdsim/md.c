@@ -47,16 +47,19 @@ static void vdp_write_target(uint32_t v) {
     }
     md.addr = (md.addr + R(15)) & 0xFFFF;
 }
+uint8_t md_cov[0x400000]; int md_cov_kind = 0;   /* ROM read coverage (debug): 1 CPU, 2 DMA, 4 Z80; 0 = off */
 static void vdp_dma(void) {
     uint32_t len = R(19) | (R(20) << 8); if (!len) len = 0x10000;
     int mode = R(23) >> 6;
     if (mode < 2) { /* 68k -> VDP */
         uint32_t src = ((R(21) | (R(22) << 8) | ((R(23) & 0x7F) << 16)) << 1);
+        int ck = md_cov_kind; if (ck) md_cov_kind = 2;
         for (uint32_t i = 0; i < len; i++) {
             uint32_t v = bus_read16(src & 0xFFFFFE);
             vdp_write_target(v);
             src = (src & 0xFE0000) | ((src + 2) & 0x1FFFF);
         }
+        md_cov_kind = ck;
         uint32_t s = src >> 1; R(21) = s; R(22) = s >> 8;
         R(19) = R(20) = 0;
         cpu.cyc += len / 2;
@@ -170,8 +173,10 @@ uint8_t *md_z80ram(void) { return md.z80ram; }
 int md_z80_busreq(void) { return md.z80_busreq; }
 int md_z80_reset(void) { return md.z80_reset; }
 
+uint8_t *md_cov_ptr(void) { return md_cov; }
+void md_cov_set(int k) { md_cov_kind = k; }
 uint32_t bus_read8(uint32_t a) {
-    if (a < 0x400000) return a < rom_len ? rom[a] : 0xFF;
+    if (a < 0x400000) { if (md_cov_kind && a < rom_len) md_cov[a] |= md_cov_kind; return a < rom_len ? rom[a] : 0xFF; }
     if (a >= 0xE00000) return md.ram[a & 0xFFFF];
     if (a >= 0xA00000 && a < 0xA10000) return z80_hook_read(a);
     if ((a & 0xFFFFE0) == 0xA10000) return io_read8(a);
@@ -184,7 +189,7 @@ uint32_t bus_read8(uint32_t a) {
     return 0xFF;
 }
 uint32_t bus_read16(uint32_t a) {
-    if (a < 0x400000) return a + 1 < rom_len ? (rom[a] << 8) | rom[a + 1] : 0xFFFF;
+    if (a < 0x400000) { if (md_cov_kind && a + 1 < rom_len) { md_cov[a] |= md_cov_kind; md_cov[a + 1] |= md_cov_kind; } return a + 1 < rom_len ? (rom[a] << 8) | rom[a + 1] : 0xFFFF; }
     if (a >= 0xE00000) { a &= 0xFFFF; return (md.ram[a] << 8) | md.ram[a + 1]; }
     if ((a & 0xFFFFE0) == 0xC00000) {
         switch (a & 0x1E) {
