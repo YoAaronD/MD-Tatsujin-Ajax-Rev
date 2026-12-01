@@ -42,6 +42,7 @@ BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages ene
 FOCUS       = opt('FOCUS', True)        # A = focus shot: C's fire rate, fixed slow movement, red/green +25% damage
 FOCUS_SPEED = opt('FOCUS_SPEED', 0x0A)  # focus movement speed (10, playtester's pick 2026-11-30; 13 also tried) (ship speeds: $0D original start, $11 Redux start,
                                          # $16, $1D, $26 with chips).
+GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
@@ -429,11 +430,17 @@ if BLUE_BONUS:
     a.w(0x4239); a.l(RAM_BLUEACC)          # clr.b (BLUEACC).l
     a.w(0x526E, 0x0012)                    # addq.w #1,18(a6) one extra hit
 a.w(RTS)
-a.L('sh_nb')                           # red / green: focus bonus (A held, C not)
+a.L('sh_nb')                           # red: focus bonus (A held, C not); green: rapid or focus per GREEN_BONUS
 if FOCUS and FOCUS_BONUS:
     if_original('sh_r')
+    if GREEN_BONUS == 'rapid':
+        a.w(0x0C45, 0x0002); a.bcc_s(BNE, 'sh_fb')               # cmpi.w #2,d5: green?
+        a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')  # green: C held (rapid) gets the bonus
+        a.bcc_s(BRA, 'sh_ga')
+    a.L('sh_fb')
     a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')     # A held?
     a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'sh_r')     # C held: normal shot
+    a.L('sh_ga')
     a.w(0x5239); a.l(RAM_FOCACC)
     a.w(0x0C39, 0x0004); a.l(RAM_FOCACC); a.bcc_s(BCS, 'sh_r')
     a.w(0x4239); a.l(RAM_FOCACC)

@@ -385,3 +385,7 @@
   bosses get 60% HP against blue (BLUE_BOSS_HP, hook ENEMYHP at $4678, boss types $4F/$52/$53/$56/$57).
   Boss totals after: blue P3 rapid locked 45 s, focus 54.5 s, rapid without lock 57 s; P2 rapid 54 s
   (red focus 52 at range / 26.5 point-blank, green focus 38, green rapid 48). Build 7B8B13E5.
+- Green's +25% moved to rapid fire (GREEN_BONUS='rapid'; 'focus' gives the previous build 7B8B13E5). Reasoning
+  (playtester, DoDonPachi: narrow shot + fast ship, spread + slow ship): red focus (get close), green rapid
+  (dart into lanes at speed), blue rapid (lock on, then roam). Boss totals: green rapid 38.3 s, green focus
+  47.7 s, red focus 51.6 s (unchanged). Build AD4FE081.
