@@ -53,6 +53,9 @@ CHIP_PATTERN = opt('CHIP_PATTERN', '10')  # with CHIP_DROP_HALF: which P-chip ca
 CHIP_GAP_ITEM = opt('CHIP_GAP_ITEM', 0)    # with CHIP_DROP_HALF: what the skipped P-chip carriers drop instead (0 = nothing, 12 = speed chip)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
+SPEED_OPTION = opt('SPEED_OPTION', False)  # Redux: Options SHIP SPEED 1-5 sets a fixed ship speed; S chips are point items (5000)
+SPEED_LEVELS = (0x0D, 0x11, 0x16, 0x1D, 0x26)   # 13 17 22 29 38: the original's five speed levels
+SPEED_DEFAULT = opt('SPEED_DEFAULT', 3)    # level shown as the default (1-5)
 SPEED_TOP   = opt('SPEED_TOP', 0x1D)     # Redux top speed: $1D = 29 (playtester's pick over 33 and the original 38); 0 = original
 SPEED_DOWN  = opt('SPEED_DOWN', False)  # off: the focus shot replaces it (was: Down + speed chip = one step slower)   # hold Down while collecting a speed chip (kept after trial)
                                         # to drop one speed step instead (at base speed: no change)
@@ -103,6 +106,7 @@ RAM_PMPAL = 0xFF1D88     # 48 words: palette lines 1-3 saved while dimmed
 RAM_PMSAVE = 0xFF1E00    # 200 words: plane A cells under the menu (10 rows x 20 columns)
 RAM_PMTILE = 0xFF2000    # 20 tiles: borrowed VRAM tiles (letters, countdown digits)
 RAM_RANKSHOW = 0xFF1C70  # rank value currently drawn on the HUD ($FF = redraw)
+RAM_SPEEDSEL = 0xFF1C71  # Options SHIP SPEED: (level - default) mod 5, so 0 after power-on = default
 RAM_WARM = 0xFF1CF0      # long: WARM_MAGIC = the next boot comes from the pause menu's TITLE
 WARM_MAGIC = 0x52445857  # 'RDXW'
 RAM_FOCACC = 0xFF1C1F    # focus damage accumulator (1 extra hit per 4)
@@ -137,6 +141,12 @@ RULES_NAME = opt('RULES_NAME', SUBTITLE or 'REDUX')   # the new ruleset is named
 OPT_ROWS = [('RULES', (RULES_NAME, 'ORIGINAL')), ('HITBOX', ('SHOW', 'HIDE')),
             ('MUSIC TEMPO', ('50HZ', '60HZ')), ('EXIT', None)]   # booster: always on in Redux (no option)
 OPT_Y = [14, 16, 18, 20]
+SPEED_ROW = None
+if SPEED_OPTION:                     # SHIP SPEED goes before EXIT; the copyright lines make room (cleared while open)
+    SPEED_ROW = 3
+    OPT_ROWS.insert(3, ('SHIP SPEED', tuple(str((v + SPEED_DEFAULT - 1) % 5 + 1) for v in range(5))))
+    OPT_Y = [14, 16, 18, 20, 22]
+OPT_NV = 5 if SPEED_OPTION else 2
 N_OPT = len(OPT_ROWS)
 def opt_line(i, val, sel):
     lab, vals = OPT_ROWS[i]
@@ -337,6 +347,12 @@ if_original('sb_r')
 up, dn, lf, rt = (p * 0x80 for p in HITBOX)
 a.w(0x2D7C); a.l(up << 16 | dn); a.w(0x0008)   # move.l #up:down,8(a6)
 a.w(0x2D7C); a.l(lf << 16 | rt); a.w(0x000C)   # move.l #left:right,12(a6)
+if SPEED_OPTION:                       # the chosen fixed speed
+    for v in range(5):
+        lvl = (v + SPEED_DEFAULT - 1) % 5
+        a.w(0x0C39, v); a.l(RAM_SPEEDSEL); a.bcc_s(BNE, 'sb_s%d' % v)
+        a.w(0x3D7C, SPEED_LEVELS[lvl], 0x0034); a.bcc_s(BRA, 'sb_r')
+        a.L('sb_s%d' % v)
 a.w(0x3D7C, BASE_SPEED, 0x0034)        # move.w #BASE_SPEED,52(a6)   speed
 a.L('sb_r'); a.w(RTS)
 
@@ -596,6 +612,10 @@ steps = [BASE_SPEED]
 while steps[-1] < 0x21: steps.append(steps[-1] * 8 // 6)      # the game's x8/6 per chip, up to the cap
 a.L('SPDCHIP')
 a.w(0x7000, 0x302D, 0x0034)            # moveq #0,d0 / move.w 52(a5),d0   (original)
+if SPEED_OPTION:                       # fixed speed: every S chip is the 5000 point item
+    if_original('sp_o')
+    a.w(0x7021, RTS)                   # moveq #$21,d0 -> the original's "can't use it" 5000 bonus
+    a.L('sp_o')
 if SPEED_TOP:
     if_original('sp_x')
     a.w(0x0C40, SPEED_TOP); a.bcc_s(BCS, 'sp_t')                 # cmpi.w #top,d0 / bcs: below the top
@@ -792,6 +812,8 @@ a.bcc_w(BRA, 'MUSIC')                                # MUSIC
 
 a.L('OPTIONS')
 beep(); a.w(0x4239); a.l(RAM_OPTSEL)
+if SPEED_OPTION:
+    for r in (22, 24, 26): lea_a0('opclr%d' % r); jsr(0x8062)
 a.L('op_draw')
 a.w(0x7600)
 a.L('op_dl')
@@ -801,9 +823,16 @@ a.w(0x7200, 0xB003, 0x6602, 0x7201)    # d1 = selected?
 a.w(0x7400)                            # moveq #0,d2
 lea_a0('OPTFLAGS'); a.w(0x3003, 0xE540, 0x2270, 0x0000)   # move.w d3,d0 / asl.w #2,d0 / movea.l 0(a0,d0.w),a1
 a.w(0x2009); a.bcc_s(BEQ, 'op_nv')     # move.l a1,d0 / beq  (no flag)
+if SPEED_OPTION:
+    a.w(0x0C43, SPEED_ROW); a.bcc_s(BNE, 'op_2v')
+    a.w(0x1411); a.bcc_s(BRA, 'op_nv')                   # move.b (a1),d2   0-4
+    a.L('op_2v')
 a.w(0x4A11); a.bcc_s(BEQ, 'op_nv'); a.w(0x7401)          # tst.b (a1) / beq / moveq #1,d2
 a.L('op_nv')
-a.w(0x3003, 0xE540, 0xD042, 0xD042, 0xD041, 0xE540)      # d0 = ((row*4 + val*2) + sel) * 4
+if OPT_NV == 2:
+    a.w(0x3003, 0xE540, 0xD042, 0xD042, 0xD041, 0xE540)  # d0 = ((row*4 + val*2) + sel) * 4
+else:
+    a.w(0x3003, 0xC0FC, OPT_NV * 2, 0xD042, 0xD042, 0xD041, 0xE540)   # d0 = ((row*2NV + val*2) + sel) * 4
 lea_a0('OPTPTR'); a.w(0x2070, 0x0000)
 jsr(0x8062)
 a.w(0x5203, 0x0C03, N_OPT); a.bcc_s(BCS, 'op_dl')
@@ -826,6 +855,14 @@ a.w(0x0C00, N_OPT - 1); a.bcc_s(BNE, 'op_tg')
 a.bcc_w(BRA, 'tr_exit')                # EXIT -> copyright lines back, then the menu
 a.L('op_tg')
 lea_a0('OPTFLAGS'); a.w(0xE540, 0x2270, 0x0000)   # asl.w #2,d0 / movea.l 0(a0,d0.w),a1
+if SPEED_OPTION:
+    a.w(0x0C39, SPEED_ROW); a.l(RAM_OPTSEL); a.bcc_s(BNE, 'op_t2')
+    a.w(0x0801, 0x0002); a.bcc_s(BEQ, 'op_sr')                    # Left?
+    a.w(0x5311); a.bcc_s(0x6A, 'op_sd'); a.w(0x12BC, 0x0004); a.bcc_s(BRA, 'op_sd')   # subq.b #1,(a1) / bpl / move.b #4,(a1)
+    a.L('op_sr')
+    a.w(0x5211, 0x0C11, 0x0005); a.bcc_s(BCS, 'op_sd'); a.w(0x4211)  # addq.b #1,(a1) / cmpi.b #5,(a1) / bcs / clr.b (a1)
+    a.L('op_sd'); a.bcc_s(BRA, 'op_mv')
+    a.L('op_t2')
 a.w(0x0A11, 0x0001)                    # eori.b #1,(a1)   toggle
 jsr_l('SETTEMPO')
 a.bcc_s(BRA, 'op_mv')
@@ -1114,7 +1151,7 @@ def see_through(tile):
             row.append(v)
         for x in range(0, 8, 2): out.append((row[x] << 4) | row[x + 1])
     return bytes(out)
-KEEP_ON_TITLE = {RAM_ORIGINAL, RAM_HIDEHB, RAM_NOBOOST, RAM_TRSTG, RAM_TRPNT, RAM_TRWPN, RAM_TRPWR, RAM_TEMPO,
+KEEP_ON_TITLE = {RAM_SPEEDSEL, RAM_ORIGINAL, RAM_HIDEHB, RAM_NOBOOST, RAM_TRSTG, RAM_TRPNT, RAM_TRWPN, RAM_TRPWR, RAM_TEMPO,
                  RAM_MUTRK, RAM_MUALL}
 def pm_char(ch):
     if ch == ' ': return 0
@@ -1403,10 +1440,10 @@ a.L('MENUPTR')
 for i in range(4):
     for sel in (0, 1): a.fix.append(('l', len(a.b), 'mt%d%d' % (i, sel))); a.l(0)
 a.L('OPTFLAGS')
-for f in (RAM_ORIGINAL, RAM_HIDEHB, RAM_TEMPO, 0): a.l(f)
+for f in ((RAM_ORIGINAL, RAM_HIDEHB, RAM_TEMPO) + ((RAM_SPEEDSEL,) if SPEED_OPTION else ()) + (0,)): a.l(f)
 a.L('OPTPTR')
 for i in range(N_OPT):
-    for val in (0, 1):
+    for val in range(OPT_NV):
         for sel in (0, 1): a.fix.append(('l', len(a.b), 'ot%d%d%d' % (i, val, sel))); a.l(0)
 for i in range(4):
     for sel in (0, 1):
@@ -1414,9 +1451,12 @@ for i in range(4):
 for r in range(4):
     a.L('mclr%d' % r); a.w(*text_line(MENU_ROWS[r], ''))
 for i in range(N_OPT):
-    for val in (0, 1):
+    for val in range(OPT_NV):
         for sel in (0, 1):
-            a.L('ot%d%d%d' % (i, val, sel)); a.w(*opt_line(i, val if OPT_ROWS[i][1] else 0, sel))
+            nv = len(OPT_ROWS[i][1]) if OPT_ROWS[i][1] else 1
+            a.L('ot%d%d%d' % (i, val, sel)); a.w(*opt_line(i, val if val < nv else 0, sel))
+if SPEED_OPTION:
+    for r in (22, 24, 26): a.L('opclr%d' % r); a.w(*text_line(r, ''))
 
 TRP = training_points(open(sys.argv[1], 'rb').read())   # tables $1A46/$1A82 of the source ROM
 a.L('TRPTAB')
