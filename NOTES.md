@@ -369,3 +369,15 @@
   + 4 on a JP console) >> value-shift (HARD 1, NORMAL 2, EASY 3), +4 on HARD with a JP console, max 24. Progress
   resets each loop ($19D2); each loop also gives +1 life and +10 continues. Continues: NORMAL 6, HARD 3, EASY free
   play. EASY turns a same-colour weapon item into a P chip.
+
+## Weapon strength study (2026-11-30, mdsim, scripts in session: sim2.py boss fights, survey.py HP, stage.py bot)
+- Blue lock-on is real: $47BE stores the enemy position into $FF0062 + 4*stream for every stream that hit it
+  (enemy+48 = stream bitmask); streams steer to their target. Sweeping across the stage 1 boss at P3 takes the
+  outer streams from 0 to ~110 hits/s and the kill from 17.1 s to 10.9 s.
+- Enemy HP per weapon (P3, red/blue): 72/384, 96/960-1344, 144/1920, 240/1536, 396/2880, 672/3072, 1056/7680;
+  bosses 576/6144, 1248/9216, 1440/9216, 1152/10752, 1344/9216. Green bosses 336/624/576/576/576.
+  0-HP popcorn and the 28-HP enemies are the same for all. Boss HP scales with the player's level 2:3:4.
+- Sum of the 5 boss fights (s of firing, Original rules, holding C, ship tracking the boss):
+  red P1 94, P2 49, P3 64 at range / 32 point-blank; green 121 / 60 / 48; blue 204 / 106 / 118 no lock, 87 locked.
+  Redux now: red focus P3 52 (range) / 26.5 (point-blank); green focus 38; blue rapid 87, blue focus 108.
+- Whole-stage bot (ship tracks the nearest enemy, P3, kills over 5 stages): red 1214, blue 962, green 884.
