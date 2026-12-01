@@ -134,3 +134,35 @@ bits = 512 KB). Reset: SP $084000, PC $0001A4.
   Frames 0-23 launch, 24+ blast (animation cycles on counter bits, no table overrun). Ajax Rev.: $48.
 - MAME check (rapid held, invulnerable): spawn speed $11; S items 17 -> 22 -> 29 -> 38; power up on
   the 3rd chip (frame 15036) and maxed on the 6th; bomb counter reached $48.
+
+## Enemy HP and damage
+- Spawn ($85E2): HP +$1C = word from a per-type table indexed by weapon (`ror #2` of $81842: red,
+  green, blue words), so every enemy has three HP values, one per weapon (as on the MD).
+- Big enemies ($8286, once per object via bit 0 of +$1A): HP += HP * power / 2 -> 2 : 3 : 4 for
+  power levels 1 / 2 / 3 ($829E), then +$2C/+$40/+$44/+$48 cleared.
+- Damage: collisions put this frame's damage in +$2A; $82CE adds it to +$2C; death when
+  +$2C >= +$1C ($82D8, sets +$18 bit 6). +$18 bit 6 is also set in other states, so it is not a
+  death test on its own. At 1/4 HP left (and +$20 > $43) +$1A bit 1 is set (damaged look).
+- tools/mame/boss.lua tracks every enemy initialised at $82A8 with HP >= TJ_MINHP: forces weapon
+  and max power, keeps the ship TJ_DIST px under it, logs frames from first damage to death.
+
+## Boss kill times, baseline (2026-12-01)
+Trial build 3 (no damage changes yet, so focus and rapid are identical here; shot every 5 frames),
+power 3, invulnerable, ship kept under the boss (scripts/boss.sh). Frames from first damage to
+death; seconds at 57.61 Hz. Stage bosses on the Japanese board are the $82A8 objects at progress
+17, 39, 57, 77, 99 (loop 1).
+
+| Boss (HP red/green/blue) | Red at 80 px | Red at 24 px | Green | Blue (locked: 2 s sweep) |
+|---|---|---|---|---|
+| 1 (768 / 448 / 8192) | 427 | 255 | 452 | 844 |
+| 2 (1664 / 832 / 12288) | 973 | 550 | 825 | 1253 |
+| 3 (1920 / 768 / 12288) | 1210 | 634 | 771 | 1247 |
+| 4 (1536 / 768 / 14336) | 859 | 502 | 768 | 1457 |
+| 5 (1792 / 768 / 12288) | 2059 | 1187 | 1454 | 4377 |
+| **Total** | **96.0 s** | **54.3 s** | **74.1 s** | **159.3 s** |
+
+- Red HP is exactly the MD's / 0.75 (MD 576/1248/1440/1152/1344), as the MD's x3/4 note says.
+- Same order as the MD original (MD: green 48 s, red 64 s at range / 32 s point-blank, blue 87 s):
+  green first, red second (best point-blank), blue last. Blue is relatively worse here (2.1x green;
+  MD 1.8x). Blue's boss 5 (4377 frames) is an outlier to check: probably streams losing lock-on.
+- Mid-size $82A8 enemies also logged in /home/claude/boss_w*/boss.txt runs (not kept).
