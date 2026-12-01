@@ -37,6 +37,8 @@ SHOT_RATE   = opt('SHOT_RATE', 5)      # frames between auto shots, focus and ra
 CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 3)   # P chips per power level; original 5
 BASE_SPEED  = opt('BASE_SPEED', 0x11)  # ship speed at spawn (17 = one S step); original $0D (13)
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x48) # bomb object lifetime; original $40 (64). +12.5% like the MD (48 -> 54)
+HITBOX      = opt('HITBOX', 1)         # 14 px disc instead of the 22x23 px box (bullets and bodies)
+HIT_RADIUS  = opt('HIT_RADIUS', 0x0380) # disc radius in position units (8.8; 1.0 = 2 screen px): 7 px
 # New code lives above the original 256 KB: the forked MiSTer core maps Truxton's program
 # window as 512 KB ($000000-$07FFFF). Not covered by any of the game's checksums.
 CODE_ORG    = opt('CODE_ORG', 0x40000)
@@ -62,14 +64,20 @@ class Asm:
     def l(self, x): self.b += struct.pack('>I', x & 0xFFFFFFFF)
     def bcc_s(self, cond, lab):          # cond: 0x60 bra, 0x66 bne, 0x67 beq, 0x6E bgt ...
         self.fix.append(('s', len(self.b), lab)); self.w(cond << 8)
+    def bcc_w(self, cond, lab):          # 16-bit displacement (bra.w/bsr.w/beq.w ...)
+        self.fix.append(('w', len(self.b), lab)); self.w(cond << 8, 0)
     def done(self):
         for kind, at, lab in self.fix:
             disp = self.labels[lab] - (self.org + at + 2)
-            assert kind == 's' and -128 <= disp <= 127 and disp != 0, (lab, disp)
-            self.b[at + 1] = disp & 0xFF
+            if kind == 's':
+                assert -128 <= disp <= 127 and disp != 0, (lab, disp)
+                self.b[at + 1] = disp & 0xFF
+            else:
+                assert -32768 <= disp <= 32767, (lab, disp)
+                self.b[at + 2:at + 4] = struct.pack('>h', disp)
         return bytes(self.b)
 
-BRA, BEQ, BNE, BGT = 0x60, 0x67, 0x66, 0x6E
+BRA, BSR, BEQ, BNE, BGT, BCC, BCS = 0x60, 0x61, 0x67, 0x66, 0x6E, 0x64, 0x65
 def abs_l(a): return [(a >> 16) & 0xFFFF, a & 0xFFFF]
 
 # ---------------------------------------------------------------- load
@@ -139,6 +147,91 @@ def build(rom):
         a.L('fs_set')
         a.w(0x3D40, 0x0010)                          # move.w d0,16(a6)    (replaced)
         a.w(0x4E75)
+    if HITBOX:
+        # The game's collision tests ($1AF0 box-box, $1B36 point-in-box; C set = hit) are copied
+        # unchanged into the expansion. Their entries jump to wrappers: when the player's hit
+        # descriptor (PDESC, player +$18) is involved, the original test is a prefilter (the
+        # 22x23 box contains the disc) and a disc test decides. Item pickups (player in a6 on
+        # $1B36) keep the original box. Descriptor fields: -20 Y, -18 X, -16 up, -14 down,
+        # -12 right, -10 left extents.
+        PDESC = 0x81838
+        RR = HIT_RADIUS * HIT_RADIUS
+        a.L('hb_boxbox')
+        a.w(0xBBFC, *abs_l(PDESC)); a.bcc_s(BEQ, 'hb_bb_p5')      # cmpa.l #PDESC,a5
+        a.w(0xBDFC, *abs_l(PDESC)); a.bcc_s(BEQ, 'hb_bb_p6')      # cmpa.l #PDESC,a6
+        a.bcc_w(BRA, 'orig_1af0')
+        a.L('hb_bb_p5')
+        a.bcc_w(BSR, 'orig_1af0'); a.bcc_s(BCC, 'hb_ret')
+        a.w(0x48E7, 0x3880)                                          # movem.l d2-d4/a0,-(sp)
+        a.w(0x204E)                                                  # movea.l a6,a0  (other object)
+        a.bcc_s(BRA, 'hb_box_go')
+        a.L('hb_bb_p6')
+        a.bcc_w(BSR, 'orig_1af0'); a.bcc_s(BCC, 'hb_ret')
+        a.w(0x48E7, 0x3880)
+        a.w(0x204D)                                                  # movea.l a5,a0
+        a.L('hb_box_go')
+        a.bcc_w(BSR, 'hb_disc_box')
+        a.w(0x4CDF, 0x011C)                                          # movem.l (sp)+,d2-d4/a0 (keeps CCR)
+        a.L('hb_ret')
+        a.w(0x4E75)
+        a.L('hb_point')
+        a.w(0xBBFC, *abs_l(PDESC)); a.bcc_w(BNE, 'orig_1b36')       # only the bullet path (a5 = player)
+        a.bcc_w(BSR, 'orig_1b36'); a.bcc_s(BCC, 'hb_ret2')
+        a.w(0x48E7, 0x3880)
+        a.w(0x204E)                                                  # movea.l a6,a0  (the bullet)
+        a.bcc_w(BSR, 'hb_disc_pt')
+        a.w(0x4CDF, 0x011C)
+        a.L('hb_ret2')
+        a.w(0x4E75)
+        # disc vs box: distance from the ship centre to the nearest point of the other box
+        a.L('hb_disc_box')
+        a.w(0x3439, *abs_l(PDESC - 0x12))                            # move.w (player X).l,d2
+        a.w(0x3639, *abs_l(PDESC - 0x14))                            # move.w (player Y).l,d3
+        a.w(0x3028, 0xFFEE)                                          # move.w -18(a0),d0  other X
+        a.w(0x3228, 0xFFEC)                                          # move.w -20(a0),d1  other Y
+        a.w(0x3800); a.w(0x9868, 0xFFF6)                             # d4 = X - left
+        a.w(0xB444); a.bcc_s(BCC, 'hb_nl')                           # px >= left edge?
+        a.w(0x9842); a.w(0x3004); a.bcc_s(BRA, 'hb_xd')              # dx = left - px
+        a.L('hb_nl')
+        a.w(0xD068, 0xFFF4)                                          # d0 = X + right
+        a.w(0xB042); a.bcc_s(BCC, 'hb_inx')                          # right >= px: inside
+        a.w(0x3802); a.w(0x9840); a.w(0x3004); a.bcc_s(BRA, 'hb_xd') # dx = px - right
+        a.L('hb_inx')
+        a.w(0x7000)
+        a.L('hb_xd')
+        a.w(0x3801); a.w(0x9868, 0xFFF2)                             # d4 = Y - down
+        a.w(0xB644); a.bcc_s(BCC, 'hb_nb')
+        a.w(0x9843); a.w(0x3204); a.bcc_s(BRA, 'hb_join')            # dy = bottom - py
+        a.L('hb_nb')
+        a.w(0xD268, 0xFFF0)                                          # d1 = Y + up
+        a.w(0xB243); a.bcc_s(BCC, 'hb_iny')
+        a.w(0x3803); a.w(0x9841); a.w(0x3204); a.bcc_s(BRA, 'hb_join')
+        a.L('hb_iny')
+        a.w(0x7200)
+        a.bcc_s(BRA, 'hb_join')
+        # disc vs point
+        a.L('hb_disc_pt')
+        a.w(0x3439, *abs_l(PDESC - 0x12)); a.w(0x3639, *abs_l(PDESC - 0x14))
+        a.w(0x3028, 0xFFEE); a.w(0x3228, 0xFFEC)
+        a.w(0x3802); a.w(0x9840); a.bcc_s(BCC, 'hb_p1'); a.w(0x4444)  # |px - X|
+        a.L('hb_p1')
+        a.w(0x3004)
+        a.w(0x3803); a.w(0x9841); a.bcc_s(BCC, 'hb_p2'); a.w(0x4444)  # |py - Y|
+        a.L('hb_p2')
+        a.w(0x3204)
+        # d0 = |dx|, d1 = |dy|: C set = hit when dx^2 + dy^2 < R^2
+        a.L('hb_join')
+        a.w(0x0C40, HIT_RADIUS); a.bcc_s(BCC, 'hb_miss')
+        a.w(0x0C41, HIT_RADIUS); a.bcc_s(BCC, 'hb_miss')
+        a.w(0xC0C0); a.w(0xC2C1); a.w(0xD081)                        # d0 = dx*dx + dy*dy
+        a.w(0x0C80, *abs_l(RR))                                      # cmpi.l #R*R,d0
+        a.w(0x4E75)
+        a.L('hb_miss')
+        a.w(0x7000)                                                  # moveq #0,d0: C clear
+        a.w(0x4E75)
+        # unchanged copies of the game's tests (short relative branches only, end in rts)
+        a.L('orig_1af0'); a.b += bytes(rom[0x1AF0:0x1B36])
+        a.L('orig_1b36'); a.b += bytes(rom[0x1B36:0x1B64])
     code = a.done()
     assert CODE_ORG + len(code) <= CODE_END, 'new code overflows its free block'
     if code:
@@ -147,6 +240,9 @@ def build(rom):
     if FOCUS:
         patch(rom, 0x5B34, '3010 7218 0800 0004', jsr_nop(a.labels['focus_in'], 8), 'focus: input')
         patch(rom, 0x5BB2, 'D06E 0034 3D40 0010', jsr_nop(a.labels['focus_speed'], 8), 'focus: speed')
+    if HITBOX:
+        patch(rom, 0x1AF0, '302D FFEE 906E FFEE', struct.pack('>HI', 0x4EF9, a.labels['hb_boxbox']) + b'\x4e\x71', 'hitbox: box-box test entry')
+        patch(rom, 0x1B36, '302D FFEE 906E FFEE', struct.pack('>HI', 0x4EF9, a.labels['hb_point']) + b'\x4e\x71', 'hitbox: point-in-box test entry')
     if CHIPS_PER_LEVEL != 5:
         assert 1 <= CHIPS_PER_LEVEL <= 7
         patch(rom, 0x6AFE, '7205', struct.pack('>H', 0x7200 | CHIPS_PER_LEVEL), 'P chips per level (chip handler)')

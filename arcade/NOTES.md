@@ -166,3 +166,22 @@ death; seconds at 57.61 Hz. Stage bosses on the Japanese board are the $82A8 obj
   green first, red second (best point-blank), blue last. Blue is relatively worse here (2.1x green;
   MD 1.8x). Blue's boss 5 (4377 frames) is an outlier to check: probably streams losing lock-on.
 - Mid-size $82A8 enemies also logged in /home/claude/boss_w*/boss.txt runs (not kept).
+
+## Hitbox (trial build 4)
+- Screen scale: one position unit (8.8 integer part) = 2 screen pixels (screen x = 2*X,
+  screen y = 320 - 2*Y). The player position is the visual centre of the ship sprite.
+- Collision ($1980-$1AE8, a4-relative object lists): every object has a hit descriptor word
+  (player: $81838 = +$18) with fields at -20 Y, -18 X, -16 up, -14 down, -12 right, -10 left
+  extents. $1AF0 = box vs box, $1B36 = point (a6) in box (a5); both return C set on a hit.
+  Player paths: $1A1C and $1A48 enemy bodies (box-box, player in a6), $1A98 enemy bullets
+  (point in the player's box, a5 = player), $1AD2 more bodies (a5 = player). $1A76 is item
+  pickup (player in a6 on $1B36): kept as the original box.
+- Original player box (template +8..+E): up 5, down 6.5, right/left 5.5 units = 22 x 23 px
+  (11 left/right, 10 up, 13 down): the same as the MD.
+- Ajax Rev.: both tests are copied to the expansion; their entries jump to wrappers. With the
+  player involved the original box is the prefilter and a disc test decides: radius $380 units
+  (7 px), against the bullet point or the nearest point of the other object's box.
+- MAME check (40k frames, invulnerable, rapid): bullet hits all within 3.5 units of the ship
+  centre (was up to 5.5 x 6.5); body hits all within 3.4 units of the other box. Hits per run
+  1363 -> 362 bullets.
+- Still to do: the banking oval (14 -> 12 -> 10 px wide) and the marker art.
