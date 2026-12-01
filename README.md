@@ -33,7 +33,7 @@ No ROM is included in this repo.
 
 ## Building from source
 
-The Mega Drive version lives in `md/`; the arcade version in `arcade/`. The browser patcher is `docs/`.
+The Mega Drive version lives in `md/`, the arcade version in `arcade/`, the PC Engine version in `pce/`. The shared design is `RULESET.md`; the browser patcher is `docs/`.
 
 `python3 md/build_patch.py "Truxton (World).md" out.bin md/patch/tatsujin_ajax_rev.ips` builds the ROM and the IPS.
 Every setting sits at the top of `md/build_patch.py`, and every hook lists the original bytes it expects.
