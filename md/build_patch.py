@@ -143,8 +143,8 @@ OPT_ROWS = [('RULES', (RULES_NAME, 'ORIGINAL')), ('HITBOX', ('SHOW', 'HIDE')),
 OPT_Y = [14, 16, 18, 20]
 SPEED_ROW = None
 if SPEED_OPTION:                     # SHIP SPEED goes before EXIT; the copyright lines make room (cleared while open)
-    SPEED_ROW = 3
-    OPT_ROWS.insert(3, ('SHIP SPEED', tuple(str((v + SPEED_DEFAULT - 1) % 5 + 1) for v in range(5))))
+    SPEED_ROW = 2                    # under HITBOX (playtester)
+    OPT_ROWS.insert(2, ('SHIP SPEED', tuple(str((v + SPEED_DEFAULT - 1) % 5 + 1) for v in range(5))))
     OPT_Y = [14, 16, 18, 20, 22]
 OPT_NV = 5 if SPEED_OPTION else 2
 N_OPT = len(OPT_ROWS)
@@ -1440,7 +1440,9 @@ a.L('MENUPTR')
 for i in range(4):
     for sel in (0, 1): a.fix.append(('l', len(a.b), 'mt%d%d' % (i, sel))); a.l(0)
 a.L('OPTFLAGS')
-for f in ((RAM_ORIGINAL, RAM_HIDEHB, RAM_TEMPO) + ((RAM_SPEEDSEL,) if SPEED_OPTION else ()) + (0,)): a.l(f)
+_flags = [RAM_ORIGINAL, RAM_HIDEHB, RAM_TEMPO, 0]
+if SPEED_OPTION: _flags.insert(SPEED_ROW, RAM_SPEEDSEL)
+for f in _flags: a.l(f)
 a.L('OPTPTR')
 for i in range(N_OPT):
     for val in range(OPT_NV):

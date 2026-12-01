@@ -439,7 +439,7 @@
 - CHIP_PATTERN: which P-chip carriers drop ('10' every other = release; '10110' = 3 of 5, about 5 carriers per
   level, the original's pace). Item drops trial 3 (`(item drops 3).bin`, 25705721) = '10110' + gap carriers
   drop speed + gentle swap. Playtester on trial 2: P chips need to come "very, very slightly" more often.
-- SPEED_OPTION (trial `tatsujin ajax rev (ship speed).bin`, 5EF6954B): Options row SHIP SPEED 1-5 (= the
+- SPEED_OPTION (trial `tatsujin ajax rev (ship speed).bin`, 7A3279C9; row under HITBOX): Options row SHIP SPEED 1-5 (= the
   original's five levels 13/17/22/29/38, default 3 = 22), stored as (level - default) mod 5 in RAM_SPEEDSEL
   $FF1C71 so power-on 0 is the default; kept on soft reset. The ship spawns and respawns at that speed; every S
   chip gives the 5000 bonus. The copyright lines are blanked while Options is open (EXIT restores them).
