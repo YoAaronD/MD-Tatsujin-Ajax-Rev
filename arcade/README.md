@@ -21,6 +21,8 @@ recomputes all of them (`tools/checksums.py`).
 - `scripts/mame.sh` + `tools/mame/run.lua`: scripted inputs, RAM pokes/peeks/dumps, screenshots,
   invulnerability, ROM read coverage. `tests/` holds input scripts.
 - `NOTES.md`: everything known about the arcade program (addresses, checksums, RAM map, decisions).
+- `HANDOFF_FROM_MD.md`: the Mega Drive team's handoff that started this port (MD addresses).
+- The shared design is in `../RULESET.md`.
 
 Credits: the MiSTer Toaplan V1 core is by Erin Olafson with atrac17 (`va7deo/zerowing`, GPLv2);
 the `.mra` template is based on its Truxton `.mra`.
