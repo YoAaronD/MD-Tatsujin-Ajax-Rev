@@ -425,3 +425,5 @@
   is kept (5000 as before). Checked in mdsim on stage 1 carriers: normal state = the rotation with every P chip
   dropping and own-colour red -> P; maxed red at top speed with full stock = every useless item -> bomb.
 - Fixed: CHIP_DROP_HALF=0 used to fall through into "no item" (every carrier empty).
+- Top speed 29 (SPEED_TOP=$1D) approved after playing 29 vs 33. Release 49A99A5D. Item-drop trial: "gets a
+  little out of control" (playtester), not approved as built.

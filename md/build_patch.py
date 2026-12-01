@@ -50,7 +50,7 @@ BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 droppe
 SMART_DROPS = opt('SMART_DROPS', False)  # Redux: a carrier's item you can't use becomes one you can (speed at top / P at full stock -> bomb, own-colour weapon -> P chip)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
-SPEED_TOP   = opt('SPEED_TOP', 0)        # Redux top speed; 0 = original ($26 = 38). $1D = cap one level lower, $21 = softer last step
+SPEED_TOP   = opt('SPEED_TOP', 0x1D)     # Redux top speed: $1D = 29 (playtester's pick over 33 and the original 38); 0 = original
 SPEED_DOWN  = opt('SPEED_DOWN', False)  # off: the focus shot replaces it (was: Down + speed chip = one step slower)   # hold Down while collecting a speed chip (kept after trial)
                                         # to drop one speed step instead (at base speed: no change)
 PAUSE_FIX   = opt('PAUSE_FIX', True)    # no collisions while paused (original: a bomb kept hitting during pause)
