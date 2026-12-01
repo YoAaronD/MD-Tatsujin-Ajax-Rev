@@ -389,3 +389,6 @@
   (playtester, DoDonPachi: narrow shot + fast ship, spread + slow ship): red focus (get close), green rapid
   (dart into lanes at speed), blue rapid (lock on, then roam). Boss totals: green rapid 38.3 s, green focus
   47.7 s, red focus 51.6 s (unchanged). Build AD4FE081.
+- Blue's +25% moved to focus (BLUE_BONUS_MODE='focus'; 'rapid' gives AD4FE081). Playtester: lock-on makes speed
+  close to irrelevant for blue, and leans to focus. Boss totals: blue focus 45.0 s, blue rapid 54.5 s.
+  Bonus modes now: red focus, green rapid, blue focus. Build A0C3F5A1.

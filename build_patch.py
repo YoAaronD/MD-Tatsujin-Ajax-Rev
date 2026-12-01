@@ -35,7 +35,8 @@ BASE_SPEED  = opt('BASE_SPEED', 0x11)   # ship speed at spawn; original $0D. One
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x36)  # bomb blast duration; original $30 (48); first Redux builds $3C (60)
 CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 3)   # original 5 (first Redux builds: 1, then 2; 3 chosen after trial)
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
-BLUE_BONUS  = opt('BLUE_BONUS', 4)      # blue rapid fire (C, not focus): +1 hit per N hits (4 = +25%, 2 = +50%, 0 = off)
+BLUE_BONUS  = opt('BLUE_BONUS', 4)      # blue: +1 hit per N hits in BLUE_BONUS_MODE (4 = +25%, 2 = +50%, 0 = off)
+BLUE_BONUS_MODE = opt('BLUE_BONUS_MODE', 'focus')  # when blue's +1-per-N applies: 'focus' (A) or 'rapid' (C)
 BLUE_BOSS_HP = opt('BLUE_BOSS_HP', 60)  # bosses' HP against blue, % of the original (blue gets 6-11x red's boss HP)
                                          # in the original (mdsim: 119 hits/s on the stage 1 boss vs 55-60 for maxed red/green)
 BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages enemies behind the ship (approved after trial)
@@ -420,9 +421,12 @@ if FOCUS and BLUE_FOCUS_PENALTY:
 a.L('sh_bpx')
 if BLUE_BONUS:
     if_original('sh_r')
-    if FOCUS:                              # rapid fire only: no bonus while focusing (A held, C not)
+    if FOCUS and BLUE_BONUS_MODE == 'rapid':   # rapid fire only: no bonus while focusing (A held, C not)
         a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_bb')
         a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')
+    elif FOCUS:                                # focus only: A held and C not
+        a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')
+        a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'sh_r')
     a.L('sh_bb')
     a.w(0x5239); a.l(RAM_BLUEACC)          # addq.b #1,(BLUEACC).l
     a.w(0x0C39, BLUE_BONUS); a.l(RAM_BLUEACC)  # cmpi.b #N,(BLUEACC).l
