@@ -1,0 +1,50 @@
+700 :SYSTEM Coin 1 1
+706 :SYSTEM Coin 1 0
+800 :SYSTEM 1 Player Start 1
+806 :SYSTEM 1 Player Start 0
+840 :SYSTEM 1 Player Start 1
+846 :SYSTEM 1 Player Start 0
+880 :SYSTEM 1 Player Start 1
+886 :SYSTEM 1 Player Start 0
+920 :SYSTEM 1 Player Start 1
+926 :SYSTEM 1 Player Start 0
+960 :SYSTEM 1 Player Start 1
+966 :SYSTEM 1 Player Start 0
+1000 :SYSTEM 1 Player Start 1
+1006 :SYSTEM 1 Player Start 0
+1040 :SYSTEM 1 Player Start 1
+1046 :SYSTEM 1 Player Start 0
+1080 :SYSTEM 1 Player Start 1
+1086 :SYSTEM 1 Player Start 0
+1120 :SYSTEM 1 Player Start 1
+1126 :SYSTEM 1 Player Start 0
+1160 :SYSTEM 1 Player Start 1
+1166 :SYSTEM 1 Player Start 0
+1200 :SYSTEM 1 Player Start 1
+1206 :SYSTEM 1 Player Start 0
+1240 :SYSTEM 1 Player Start 1
+1246 :SYSTEM 1 Player Start 0
+1280 :SYSTEM 1 Player Start 1
+1286 :SYSTEM 1 Player Start 0
+1320 :SYSTEM 1 Player Start 1
+1326 :SYSTEM 1 Player Start 0
+1360 :SYSTEM 1 Player Start 1
+1366 :SYSTEM 1 Player Start 0
+1400 :SYSTEM 1 Player Start 1
+1406 :SYSTEM 1 Player Start 0
+1440 :SYSTEM 1 Player Start 1
+1446 :SYSTEM 1 Player Start 0
+1480 :SYSTEM 1 Player Start 1
+1486 :SYSTEM 1 Player Start 0
+1520 :SYSTEM 1 Player Start 1
+1526 :SYSTEM 1 Player Start 0
+1560 :SYSTEM 1 Player Start 1
+1566 :SYSTEM 1 Player Start 0
+1000 :P1 P1 Button 1 1
+1100 :DSWA Service Mode 4
+2000 :P1 P1 Right 1
+2060 :P1 P1 Right 0
+2100 :P1 P1 Up 1
+2140 :P1 P1 Up 0
+2200 :P1 P1 Left 1
+2260 :P1 P1 Left 0

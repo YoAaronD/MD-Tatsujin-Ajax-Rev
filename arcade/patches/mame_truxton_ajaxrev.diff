@@ -1,0 +1,111 @@
+diff --git a/src/mame/mame.lst b/src/mame/mame.lst
+index ed8ac925..b6830fec 100644
+--- a/src/mame/mame.lst
++++ b/src/mame/mame.lst
+@@ -47925,6 +47925,7 @@ outzonec
+ outzoneh
+ outzonecv
+ truxton
++tatsujinar                      // AJAX REV. test build
+ vimana
+ vimanaj
+ vimanan
+diff --git a/src/mame/toaplan/toaplan1.cpp b/src/mame/toaplan/toaplan1.cpp
+index 3e9082c1..3ff3c0a5 100644
+--- a/src/mame/toaplan/toaplan1.cpp
++++ b/src/mame/toaplan/toaplan1.cpp
+@@ -727,6 +727,7 @@ public:
+ 	{ }
+ 
+ 	void truxton(machine_config &config) ATTR_COLD;
++	void tatsujinar(machine_config &config) ATTR_COLD; // AJAX REV. test build
+ 	void outzone(machine_config &config) ATTR_COLD;
+ 	void vimana(machine_config &config) ATTR_COLD;
+ 	void outzonecv(machine_config &config) ATTR_COLD;
+@@ -780,6 +781,7 @@ protected:
+ 	void outzonecv_main_map(address_map &map) ATTR_COLD;
+ 	void sound_map(address_map &map) ATTR_COLD;
+ 	void truxton_main_map(address_map &map) ATTR_COLD;
++	void tatsujinar_main_map(address_map &map) ATTR_COLD; // AJAX REV. test build: 512 KB program
+ 	void truxton_sound_io_map(address_map &map) ATTR_COLD;
+ 	void vimana_hd647180_io_map(address_map &map) ATTR_COLD;
+ 	void vimana_hd647180_mem_map(address_map &map) ATTR_COLD;
+@@ -995,6 +997,14 @@ void toaplan1_state::truxton_main_map(address_map &map)
+ 	map(0x1d0001, 0x1d0001).w(FUNC(toaplan1_state::reset_sound_w));
+ }
+ 
++// AJAX REV. test build: Truxton with the program ROM window widened to 512 KB
++// (matches the forked MiSTer Toaplan V1 core: prog_rom_cs width 19 for Truxton)
++void toaplan1_state::tatsujinar_main_map(address_map &map)
++{
++	truxton_main_map(map);
++	map(0x000000, 0x07ffff).rom();
++}
++
+ void toaplan1_state::hellfire_main_map(address_map &map)
+ {
+ 	map(0x000000, 0x03ffff).rom();
+@@ -1229,7 +1239,7 @@ INPUT_PORTS_END
+ 
+ /* verified from M68000 and Z80 code */
+ static INPUT_PORTS_START( truxton )
+-	PORT_INCLUDE( toaplan1_2b )
++	PORT_INCLUDE( toaplan1_3b ) // AJAX REV. test build: expose button 3 (bit 6)
+ 
+ 	/* in 0x40 (CPU1) -> 0x8003 (CPU1 shared RAM) = 0x180006.w (CPU0 shared RAM) -> 0x081b78.w */
+ 	PORT_START("DSWA")
+@@ -1891,6 +1901,12 @@ void toaplan1_state::common_video_config(machine_config &config)
+ 	m_vctrl->vblank_callback().set_ioport("VBLANK");
+ }
+ 
++void toaplan1_state::tatsujinar(machine_config &config)
++{
++	truxton(config);
++	m_maincpu->set_addrmap(AS_PROGRAM, &toaplan1_state::tatsujinar_main_map);
++}
++
+ void toaplan1_state::truxton(machine_config &config)
+ {
+ 	/* basic machine hardware */
+@@ -2182,6 +2198,33 @@ ROM_START( truxton )
+ 	ROM_LOAD( "b65_13.6d",  0x20, 0x20, CRC(a1e17492) SHA1(9ddec4c97f2d541f69f3c32c47aaa21fd9699ae2) ) // N82S123AN BPROM - ???
+ ROM_END
+ 
++ROM_START( tatsujinar ) // AJAX REV. test build (patched program + expansion)
++	ROM_REGION( 0x080000, "maincpu", 0 ) // Main 68K code
++	ROM_LOAD16_BYTE( "b65_11.7k", 0x000000, 0x20000, NO_DUMP )
++	ROM_LOAD16_BYTE( "b65_10.7l", 0x000001, 0x20000, NO_DUMP )
++	ROM_LOAD16_BYTE( "ajax_ev.bin", 0x040000, 0x20000, NO_DUMP )
++	ROM_LOAD16_BYTE( "ajax_od.bin", 0x040001, 0x20000, NO_DUMP )
++
++	ROM_REGION( 0x8000, "audiocpu", 0 ) // Sound Z80 code
++	ROM_LOAD( "b65_09.2f",  0x0000, 0x4000, CRC(1bdd4ddc) SHA1(6bf7e3a7ca42f79082503ef471f30f271e2f0f99) )
++
++	ROM_REGION( 0x80000, "tiles", 0 )
++	ROM_LOAD16_BYTE( "b65_08.13e", 0x00000, 0x20000, CRC(d2315b37) SHA1(eb42a884df319728c830c067c2423043ed4536ee) )
++	ROM_LOAD16_BYTE( "b65_07.11e", 0x00001, 0x20000, CRC(fb83252a) SHA1(48a38584d223f56286137f7acdfaec86ee6588e7) )
++	ROM_LOAD16_BYTE( "b65_06.10e", 0x40000, 0x20000, CRC(36cedcbe) SHA1(f79d4b1e98b3c9091ae907fb671ad201d3698b42) )
++	ROM_LOAD16_BYTE( "b65_05.8e",  0x40001, 0x20000, CRC(81cd95f1) SHA1(526a437fbe033ac21054ee5c3bf1ba2fed354c7a) )
++
++	ROM_REGION( 0x80000, "sprites", 0 )
++	ROM_LOAD16_BYTE( "b65_04.20c",  0x00000, 0x20000, CRC(8c6ff461) SHA1(5199e31f4eb23bad01f7d1079f3618fe39d8a32e) )
++	ROM_LOAD16_BYTE( "b65_03.20b",  0x00001, 0x20000, CRC(58b1350b) SHA1(7eb2fe329579a6f651d3c1aed9155ac6ffefbc4b) )
++	ROM_LOAD16_BYTE( "b65_02.20ab", 0x40000, 0x20000, CRC(1dd55161) SHA1(c537456ac56801dea0ac48fb1389228530d00a61) )
++	ROM_LOAD16_BYTE( "b65_01.20a",  0x40001, 0x20000, CRC(e974937f) SHA1(ab282472c04ce6d9ed368956c427403275bc9080) )
++
++	ROM_REGION( 0x40, "proms", 0 )// 82s123 nibble BPROMs, lo/hi order to be determined
++	ROM_LOAD( "b65_12.7c",  0x00, 0x20, CRC(bc88cced) SHA1(5055362710c0f58823c05fb4c0e0eec638b91e3d) ) // N82S123AN BPROM - sprite attribute (flip/position) ??
++	ROM_LOAD( "b65_13.6d",  0x20, 0x20, CRC(a1e17492) SHA1(9ddec4c97f2d541f69f3c32c47aaa21fd9699ae2) ) // N82S123AN BPROM - ???
++ROM_END
++
+ ROM_START( hellfire )
+ 	ROM_REGION( 0x040000, "maincpu", 0 ) // Main 68K code
+ 	ROM_LOAD16_BYTE( "b90_14.10m", 0x000000, 0x20000, CRC(101df9f5) SHA1(27e1430d4c96fe2c830143999a760470c8381ada) )
+@@ -2850,6 +2893,7 @@ ROM_END
+ 
+ //    YEAR  NAME        PARENT    MACHINE    INPUT       CLASS                    INIT        ROT     COMPANY                              FULLNAME                                                FLAGS
+ GAME( 1988, truxton,    0,        truxton,   truxton,    toaplan1_state,          empty_init, ROT270, "Toaplan / Taito",                   "Truxton (Europe, US) / Tatsujin (Japan)",              0 )
++GAME( 1988, tatsujinar, truxton,  tatsujinar, truxton,    toaplan1_state,          empty_init, ROT270, "hack",                   "Tatsujin Ajax Rev. (test build)", 0 )
+ 
+ GAME( 1989, hellfire,   0,        hellfire,  hellfire,   toaplan1_state,          empty_init, ROT0,   "Toaplan (Taito license)",           "Hellfire (2P set)",                                    0 )
+ GAME( 1989, hellfire1,  hellfire, hellfire,  hellfire1,  toaplan1_state,          empty_init, ROT0,   "Toaplan (Taito license)",           "Hellfire (1P set)",                                    0 )

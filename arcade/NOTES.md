@@ -1,0 +1,122 @@
+# Tatsujin Ajax Rev. (arcade) - reverse-engineering notes
+
+MAME set `truxton` (Toaplan TP-O13B, 1988). All addresses are 68000 addresses in the
+interleaved program image unless marked Z80. MD facts from MD-Tatsujin-Redux are only a guide.
+
+## ROM set
+| File | Role |
+|---|---|
+| b65_11.7k | 68000 program, even bytes (high byte of each word) |
+| b65_10.7l | 68000 program, odd bytes |
+| b65_09.2f | Z80 sound program (16 KB) |
+| b65_05-08 | FCU sprites (gfx1 in the MiSTer .mra) |
+| b65_01-04 | BCU tiles (gfx2) |
+| b65_12/13 | PROMs |
+
+Program image = interleave(b65_11, b65_10), 256 KB, $000000-$03FFFF, fully mapped in MAME and in
+the MiSTer Toaplan V1 core (Truxton: `prog_rom_cs = m68k_cs('h000000, 18)`; Zero Wing uses 19
+bits = 512 KB). Reset: SP $084000, PC $0001A4.
+
+## Checksums (all reproduced by tools/checksums.py)
+- Boot ROM check `$503A` (label text "ROM_CHECK" left in the code at $506A): per chip, two
+  segments ($0-$ABE7, $AC00-$3FFF7), movep.l sums; table $ABE8 holds the negated sums.
+- Four hidden in-game checks, a few words per frame from a RAM pointer (cleared to 0 when done):
+  - `$1320` (ptr $81CB0): acc += w0, one word per call to $3FFF8, expected $3FFF8. Fail: bne $22BA
+    (jumps into the sprite-list writer with garbage registers). First completes in loop 2, which
+    is why a one-loop test never sees it.
+  - `$3088` (ptr $81CB6): acc -= w0 & w1, 4-byte steps to $3FFF8, expected $3FFFA. Fail: jmp $0.
+  - `$43D6` (ptr $81CBC): acc ^= (w0|w1)+w2, 6-byte steps to $3FFF6, expected $3FFFC. Fail: bne
+    $2E3A (adds d0 to RAM words: quiet corruption).
+  - `$4C96` (ptr $81CC2): acc += (w0-w1)*w2+w3, 8-byte steps to $3FFF8, expected $3FFFE. Fail: reset.
+  - First completions seen in an invulnerable game from boot: frames ~32k ($4C96), ~42k ($43D6),
+    ~62k ($3088).
+- Build order: boot table first (the hidden checks sum over it), then the four hidden values at
+  $3FFF8-$3FFFF (no check sums over them; the boot check stops at $3FFF7).
+
+## Inputs
+- Z80 `$006B`: INI loop over port table at Z80 `$0085` = 40 50 70 20 00 10 -> shared RAM Z80
+  $8003-$8008 = 68000 $180006/8/A/C/E/$180010 (DSWA, DSWB, TJUMP, SYSTEM, P1, P2). Whole bytes,
+  no masking.
+- 68000 vblank (`$132-$16E`) copies them to $81B7E (SYSTEM), $81B78 (DSWA), $81B7A (DSWB),
+  $81B7C (TJUMP), $81B82 (P1), $81B84 (P2). `$2846` builds the player input words at $81880
+  (P1/P2 swap on bit 6 of $81D01; upright cabinet ORs both sticks).
+- P1 bits: 0 up, 1 down, 2 left, 3 right, 4 shot, 5 bomb, **6 = button 3** (unused by the game,
+  wired as BUTTON3 on other Toaplan V1 boards).
+- MiSTer core (va7deo/zerowing, zerowing.sv): `p1 <= {1'b0, p1_buttons[2:0], R, L, D, U}` for every
+  game, so the third mapped button already sets bit 6. Stock .mra names it "-".
+- MAME's truxton driver uses `toaplan1_2b` (no button 3). The test MAME here includes
+  `toaplan1_3b` instead (one-line local change).
+
+## DIP and region
+- Region = territory jumper (TJUMP bits 0-2), 0 = Japan: TATSUJIN title, notice screen, 6-letter
+  initials. MAME default is 2 (Europe); tools force 0.
+- Service Mode (DSWA bit 2, copy $81B79 bit 2): in the title loop ($9F4) enters test mode; in the
+  player-hit routine ($517E) makes the player invulnerable.
+- Dip Switch Display (DSWB bit 6) pauses the game while playing.
+
+## RAM (verified with per-frame peeks through a game)
+- Work RAM $080000-$083FFF. No absolute references above $81D69; $81D6C-$81F91 stayed zero through
+  two loops. New variables live at $81F00+.
+- Player object $81820 (a6 in the player routine $5AA0):
+  +$04 Y, +$06 X (8.8; Y grows upwards on the rotated screen, X to the right)
+  +$10 movement speed this frame (+$34 plus a 0-3 diagonal adjustment, $5BB2)
+  +$1B flags: bit 2 shot request, bit 3 bomb request, bit 4 power maxed
+  +$20 next weapon, +$22 weapon: 0 red, 8 green, $10 blue
+  +$24 power 0-1 (+ flag bit 4 of +$1B = level 3), +$26 bombs (max 10)
+  +$28 shot repeat counter, +$2A bomb repeat counter
+  +$34 speed level: 13, 17, 22, 29, 38 (S item: speed*8/6; at >= 33 the item gives the bonus)
+- $818C2 movement mask word (a5 in the player routine).
+- $81D16 lives in reserve (2 at start = 3 lives). 1UP items add 1/2 ($6A08).
+- $81D1C progress (one count per scroll unit, loop 1 ends near $60), $81D1E rank-freeze flag?,
+  $81D20 rank base, **$81D22 rank** = min(24, progress/2 + base) ($1BF2; also $1DDA).
+  Base at game start ($FDC): table $130C by DSWB bits 0-1: B 4, A 0, C 8, D 12; outside Japan
+  (TJUMP != 0) base >> 2. Rank feeds enemy fire ($6BC2, $6C1A, $6D42, $6DEC).
+- $81D2C P-chip counter (5 per power level, $6AF8).
+
+## Shot and items
+- Player input word built by $2846 into $81880 (P1), read at $5AE8/$5B34.
+- Shot (bit 4, $5B38): a press fires; held, it repeats every 25 frames (counter +$28 runs 0..24).
+  Blue fires every frame while held. Rapid fire = mashing (or MiSTer autofire).
+- Bomb (bit 5): repeats every 49 frames while held.
+- Item handlers (jump table $6A3C): $6A54 bomb +1, $6A70 red, $6A9A green, $6AC8 blue, $6ADC speed,
+  $6AF8 P chip, $6B3A the "can't use it" score bonus (same weapon / max speed).
+
+## Tools
+- `scripts/build_mame.sh`: headless MAME with only toaplan1.cpp (~35 min on 2 cores).
+- `scripts/mame.sh`: run it with `tools/mame/run.lua` and a fresh cfg each time (MAME otherwise
+  saves DIP changes made by the script).
+- `tools/mame/run.lua`: inputs, pokes, peeks, RAM dumps, snapshots, invulnerability, ROM coverage.
+- `tools/checksums.py`: verify or recompute all four checksums.
+
+## Coverage (two loops, invulnerable, firing; checksum reads excluded)
+- 241,734 of 262,144 bytes read. Unread runs >= 256 bytes: 13, 11.9 KB, almost all code for
+  screens the run never visits ($3230-$5170: test mode, notices, name entry, continue, ending...)
+  and $9D32-$AC01. The big zero-heavy blocks unread in loop 1 ($2DE30-$3427F, $38A6A-$3B685) ARE
+  read in loop 2: stage data, not free.
+- Candidates still unproven: $A930-$ABAF (640 zero bytes, but $1F0E's table of $500-byte blocks
+  points at $AA20) and $3B51A-$3B67F (99% zero; $5570 points at $3B680, $5C06 at $3B444).
+- Conclusion: the stock 256 KB has no proven free block. Space must come from reclaiming
+  something, or from a 512 KB program space (MiSTer core fork).
+
+## Decisions (playtester, 2026-12-01)
+- MiSTer only, program expanded to 512 KB (forked Toaplan V1 core: mister/core_truxton_512k.diff,
+  one line in rtl/chip_select.v). New code at $40000+; the four hidden checks and the boot check
+  only cover $0-$3FFFF and still get fixed for the hooks there.
+- Controls under AJAX REV.: A (button 1) focus, B (button 2) bomb, C (button 3) rapid. Rapid fire
+  built in (auto shot every 5 frames, full speed).
+- Region: Japan.
+
+## Trial build 1: focus shot (superseded by the A/B/C layout below)
+- Hook A $5B34 (8 bytes -> jsr+nop): button 3 held = shot held, shot counter forced to "new press"
+  every FOCUS_RATE (5) frames; sets RAM_FOCUS. Bit 6 is cleared before the direction maths.
+- Hook B $5BB2 (8 bytes): speed = FOCUS_SPEED (13) + diagonal adjustment while RAM_FOCUS.
+- Code at $32200 (zero block $321B0-$32BFF): WRONG, read in loop 2 (stage data). Must move.
+- MAME checks (trial build CRC program 7E24BD32): focus fires every 5 frames; ship moves $D0/frame
+  with speed level 38 poked; invulnerable 140k-frame run: all four hidden checks completed and passed
+  (frames 33877-132178), loop 2 started normally.
+
+## Trial build 2: A focus / C rapid, code in the expansion
+- Hook A now: button 1 = focus (RAM_FOCUS=1, auto shot), button 3 = rapid (auto shot), shot every
+  SHOT_RATE=5 frames; code at $40000 (100 bytes).
+- MAME (local `tatsujinar` driver, 512 KB): A held with speed level 38 poked moves $D0/frame and
+  fires every 5 frames; C held moves $260/frame and fires every 5 frames.
