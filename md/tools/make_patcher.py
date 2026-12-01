@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Build docs/index.html: the in-browser patcher with patch/tatsujin_ajax_rev.ips embedded.
+"""Build docs/index.html (at the repo root): the in-browser patcher with patch/tatsujin_ajax_rev.ips embedded.
 
-    python3 tools/make_patcher.py "Truxton (World).md"
+    python3 md/tools/make_patcher.py "Truxton (World).md"
 
 The ROM is only used to work out the patched CRC32; it is not embedded.
 """
 import re, base64, json, os, subprocess, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.dirname(HERE)            # md/
+REPO = os.path.dirname(ROOT)            # repo root (docs/ lives here)
 
 # Features are left for players to discover (playtester's call); FEATURES is kept for later, not shown.
 SUPPORTED = {0x5BD0882D: 'World (JP/US), GM G-4020 -00'}
@@ -60,7 +61,7 @@ ips = open(os.path.join(ROOT, 'patch', 'tatsujin_ajax_rev.ips'), 'rb').read()
 out = apply_ips(rom, ips)
 versions = [{'name': SUPPORTED[crc], 'crc': '%08X' % crc, 'out': '%08X' % zlib.crc32(out),
              'ips': base64.b64encode(ips).decode()}]
-build = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip() or 'local'
+build = subprocess.run(['git', '-C', REPO, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip() or 'local'
 html = open(os.path.join(HERE, 'patcher_template.html')).read()
 NAME = 'Tatsujin Ajax Rev.'          # patcher title = project name
 OUTFILE = 'tatsujin ajax rev.bin'     # patched ROM's file name
@@ -74,6 +75,6 @@ html = (html.replace('__TITLE__', NAME.lower().rstrip('.')).replace('__BANNER__'
             
             .replace('__BUILD__', build))
 assert not re.search(r'__[A-Z][A-Z_]*[A-Z]__', html), 'unfilled placeholder'
-os.makedirs(os.path.join(ROOT, 'docs'), exist_ok=True)
-open(os.path.join(ROOT, 'docs', 'index.html'), 'w').write(html)
+os.makedirs(os.path.join(REPO, 'docs'), exist_ok=True)
+open(os.path.join(REPO, 'docs', 'index.html'), 'w').write(html)
 for v in versions: print('%-34s %s -> %s  (%d bytes of patch)' % (v['name'], v['crc'], v['out'], len(ips)))

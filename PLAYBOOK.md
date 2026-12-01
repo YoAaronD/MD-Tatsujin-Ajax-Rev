@@ -2,7 +2,8 @@
 
 Lessons from Toki Redux and Tatsujin Redux (Mega Drive), written for whichever Claude starts the next one
 (first candidate: Tatsujin on PC Engine, where the weapon sound effects drown out the music).
-Tatsujin's `build_patch.py`, `NOTES.md` and `tools/` are the working reference.
+Tatsujin's `md/build_patch.py`, `md/NOTES.md` and `md/tools/` are the working reference (repo Tatsujin-Ajax-Rev;
+the arcade version is in `arcade/`).
 
 ## How the playtester works
 - Every build goes to his test folder on the PC under fixed names (here `Tatsujin Redux.bin` and

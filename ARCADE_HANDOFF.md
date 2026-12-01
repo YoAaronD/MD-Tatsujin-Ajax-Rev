@@ -2,8 +2,8 @@
 
 For the Claude instance that ports this hack to the arcade *Tatsujin* / *Truxton* (Toaplan, 1988). Everything
 below was designed, built and play-tested on the Mega Drive version in this repo
-(YoAaronD/MD-Tatsujin-Redux). Read `PLAYBOOK.md` first (how the playtester works, project layout, testing
-traps), then this file. `NOTES.md` has every MD address and decision in detail, and `ASM_TOUR.md` shows the
+(YoAaronD/Tatsujin-Ajax-Rev, MD files in `md/`). Read `PLAYBOOK.md` first (how the playtester works, project
+layout, testing traps), then this file. `md/NOTES.md` has every MD address and decision in detail, and `md/ASM_TOUR.md` shows the
 original MD code for the systems discussed here.
 
 **Important:** every address in this file is a *Mega Drive* address. The arcade program is a different binary
@@ -35,7 +35,7 @@ relying on it.
 ## 2. Final state of the MD release (what "everything" means)
 
 Current MD build: `tatsujin ajax rev.bin`, CRC32 `8CA2E8F8` (from the World ROM `5BD0882D`). Settings are at
-the top of `build_patch.py`.
+the top of `md/build_patch.py`.
 
 ### 2.1 Front end
 
@@ -45,7 +45,7 @@ the top of `build_patch.py`.
 | Title menu | Start on the title opens GAME START / TRAINING / MUSIC / OPTIONS. GAME START leads to the original difficulty screen | The difficulty-screen secret code (ending viewer) still works; GAME START waits for Start to be released |
 | Options | RULES (AJAX REV. / ORIGINAL), HITBOX (SHOW / HIDE), MUSIC TEMPO (50HZ / 60HZ) | Kept until power-off, including through the pause menu's TITLE. A BOOSTER row existed and was removed (booster always on) |
 | Music player | TRACK (every music track, named), MODE (ONE / ALL), TEMPO, PLAY / STOP / EXIT | Must go through the game's own sound queue (see PLAYBOOK traps) |
-| Patcher page | In-browser IPS patcher styled as a plain 90s NFO/warez page (black, monospace, ASCII box), lowercase terse text, fake "checking... patching... verifying..." steps | `tools/make_patcher.py` + `tools/patcher_template.html`; name and output filename set at the top |
+| Patcher page | In-browser IPS patcher (`docs/`) styled as a plain 90s NFO/warez page (black, monospace, ASCII box), lowercase terse text, fake "checking... patching... verifying..." steps | `tools/make_patcher.py` + `tools/patcher_template.html`; name and output filename set at the top |
 
 ### 2.2 Training mode
 
@@ -197,13 +197,13 @@ strong), red second (best when risking point-blank), blue last on bosses (it win
   1UP/10UP item (that's Zero Wing).
 - The MD ROM contains no developer comments (assembly strips them). A full read-coverage sweep found only:
   the TRUXTON title logo (overseas consoles only), two never-seen middle frames of an armoured-pod sprite
-  animation, and about 2 KB of sound data never played. See NOTES.md, "ROM coverage sweep".
+  animation, and about 2 KB of sound data never played. See md/NOTES.md, "ROM coverage sweep".
 
 ---
 
 ## 4. How we measured (replicate on the arcade)
 
-- **Simulator:** MD work used `tools/mdsim` (C core + Python): run frames, press buttons, peek/poke RAM, save
+- **Simulator:** MD work used `md/tools/mdsim` (C core + Python): run frames, press buttons, peek/poke RAM, save
   states, screenshots, sound logs, and ROM read coverage. For the arcade, MAME's debugger plus Lua scripting
   is the obvious equivalent: script the inputs, read RAM each frame, and log.
 - **Boss kill times:** start at each boss (training mode makes this easy, so build training early), hold the
