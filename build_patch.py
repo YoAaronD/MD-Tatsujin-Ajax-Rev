@@ -37,7 +37,7 @@ CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 3)   # original 5 (first Redux builds: 
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
 BLUE_BONUS  = opt('BLUE_BONUS', 4)      # blue: +1 hit per N hits in BLUE_BONUS_MODE (4 = +25%, 2 = +50%, 0 = off)
 BLUE_BONUS_MODE = opt('BLUE_BONUS_MODE', 'focus')  # when blue's +1-per-N applies: 'focus' (A) or 'rapid' (C)
-BLUE_BOSS_HP = opt('BLUE_BOSS_HP', 60)  # bosses' HP against blue, % of the original (blue gets 6-11x red's boss HP)
+BLUE_BOSS_HP = opt('BLUE_BOSS_HP', 75)  # bosses' HP against blue, % of the original (blue gets 6-11x red's boss HP)
                                          # in the original (mdsim: 119 hits/s on the stage 1 boss vs 55-60 for maxed red/green)
 BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages enemies behind the ship (approved after trial)
 FOCUS       = opt('FOCUS', True)        # A = focus shot: C's fire rate, fixed slow movement, red/green +25% damage

@@ -397,3 +397,6 @@
   live in tiles $F3/$F7/$FB/$FF = window rows 28-31 cols 48-63 (never displayed, never written; $3680+ after the
   sprite table is NOT free, the sprite DMA fills it). RANKHUD runs every frame from the booster pass and redraws
   the digits when $FF0052 changes. Checked through a stage change and the pause menu. Build 9D742B88.
+- Blue boss HP raised to 75% (playtester: blue should be weaker than red on bosses). Five-boss totals at P3:
+  blue focus locked 54.5 s (red focus at range 51.6), blue rapid locked 66.7 s (red rapid at range 64).
+  70% gave 51.0 / 63.0 (a tie). Build B45DB458.
