@@ -35,14 +35,15 @@ BASE_SPEED  = opt('BASE_SPEED', 0x11)   # ship speed at spawn; original $0D. One
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x36)  # bomb blast duration; original $30 (48); first Redux builds $3C (60)
 CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 3)   # original 5 (first Redux builds: 1, then 2; 3 chosen after trial)
 CHIP_DROP_HALF  = opt('CHIP_DROP_HALF', True) # chip carriers drop a chip every other time
-BLUE_BONUS  = opt('BLUE_BONUS', False)  # blue +25% (1 extra hit per 4). Off: blue already out-damages the others
+BLUE_BONUS  = opt('BLUE_BONUS', 4)      # blue rapid fire (C, not focus): +1 hit per N hits (4 = +25%, 2 = +50%, 0 = off)
+BLUE_BOSS_HP = opt('BLUE_BOSS_HP', 60)  # bosses' HP against blue, % of the original (blue gets 6-11x red's boss HP)
                                          # in the original (mdsim: 119 hits/s on the stage 1 boss vs 55-60 for maxed red/green)
 BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages enemies behind the ship (approved after trial)
 FOCUS       = opt('FOCUS', True)        # A = focus shot: C's fire rate, fixed slow movement, red/green +25% damage
 FOCUS_SPEED = opt('FOCUS_SPEED', 0x0A)  # focus movement speed (10, playtester's pick 2026-11-30; 13 also tried) (ship speeds: $0D original start, $11 Redux start,
                                          # $16, $1D, $26 with chips).
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
-BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', True)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
+BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
 SPEED_DOWN  = opt('SPEED_DOWN', False)  # off: the focus shot replaces it (was: Down + speed chip = one step slower)   # hold Down while collecting a speed chip (kept after trial)
@@ -418,8 +419,12 @@ if FOCUS and BLUE_FOCUS_PENALTY:
 a.L('sh_bpx')
 if BLUE_BONUS:
     if_original('sh_r')
+    if FOCUS:                              # rapid fire only: no bonus while focusing (A held, C not)
+        a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_bb')
+        a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')
+    a.L('sh_bb')
     a.w(0x5239); a.l(RAM_BLUEACC)          # addq.b #1,(BLUEACC).l
-    a.w(0x0C39, 0x0004); a.l(RAM_BLUEACC)  # cmpi.b #4,(BLUEACC).l
+    a.w(0x0C39, BLUE_BONUS); a.l(RAM_BLUEACC)  # cmpi.b #N,(BLUEACC).l
     a.bcc_s(BCS, 'sh_r')
     a.w(0x4239); a.l(RAM_BLUEACC)          # clr.b (BLUEACC).l
     a.w(0x526E, 0x0012)                    # addq.w #1,18(a6) one extra hit
@@ -434,6 +439,26 @@ if FOCUS and FOCUS_BONUS:
     a.w(0x4239); a.l(RAM_FOCACC)
     a.w(0x526E, 0x0012)                # one extra hit
 a.L('sh_r'); a.w(RTS)
+
+# --- enemy HP at spawn: replaces $4678-$468D (HP = table[weapon] * 3/4). Redux: bosses get
+#     BLUE_BOSS_HP % of their HP against blue. Boss types (32(a6)): $4F S2, $52 S1, $53 S4, $56 S3, $57 S5.
+a.L('ENEMYHP')
+a.w(0x3039); a.l(0xFF00D2)             # move.w ($FF00D2).l,d0   weapon
+a.w(0xE458, 0x3232, 0x0000)            # ror.w #2,d0 / move.w 0(a2,d0.w),d1
+a.w(0x3001, 0xE449, 0x9041)            # move.w d1,d0 / lsr.w #2,d1 / sub.w d1,d0
+if BLUE_BOSS_HP != 100:
+    if_original('eh_w')
+    a.w(0x0C79, 0x0010); a.l(0xFF00D2); a.bcc_s(BNE, 'eh_w')    # blue?
+    a.w(0x322E, 0x0020)                # move.w 32(a6),d1   enemy type
+    for t in (0x4F, 0x52, 0x53, 0x56, 0x57):
+        a.w(0x0C41, t); a.bcc_s(BEQ, 'eh_b')
+    a.bcc_s(BRA, 'eh_w')
+    a.L('eh_b')
+    a.w(0xC0FC, BLUE_BOSS_HP)          # mulu.w #pct,d0
+    a.w(0x80FC, 100)                   # divu.w #100,d0
+a.L('eh_w')
+a.w(0x3D40, 0x001C)                    # move.w d0,28(a6)
+a.w(RTS)
 
 # --- booster flame: runs once per frame in place of "lea ($FF0B48).l,a6" at $4C6 (after the
 #     shot-vs-air-enemy pass). An enemy is hit when its body overlaps the flame's box (the game's
@@ -1366,6 +1391,7 @@ patches = [
     (0x0BAE, '0839000700FF0059', jsr_b(L['HOLDCHK']) + NOP, 'pause: training restart hold (keeps bne.s $BA8)'),
     (0x0B5A, '700060002236', bytes.fromhex('4EF9') + struct.pack('>I', L['TRAINGO']), 'game start: training position'),
     (0x07E8, '41F90000808260007872', bytes.fromhex('4EF9') + struct.pack('>I', L['SUBT']) + NOP * 2, 'title blink: PUSH START BUTTON + subtitle'),
+    (0x4678, '303900FF00D2E45832320000300' + '1E44990413D40001C', jsr_b(L['ENEMYHP']) + NOP * 8, 'enemy HP at spawn (blue vs bosses)'),
     (0x0CAC, '41F900008082610073AE', jsr_b(L['SUBT']) + NOP * 2, 'title: PUSH START BUTTON + subtitle'),
     (0x0914, '61002BA661002FF4', bytes.fromhex('4EF9') + struct.pack('>I', L['MENU']) + NOP, 'title: Start opens the menu'),
     (0x0662, '610000726510', jsr_b(L['PCONT2']), 'ship vs one-hit enemy: box test + pixel table'),

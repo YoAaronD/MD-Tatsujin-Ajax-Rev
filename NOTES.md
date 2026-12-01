@@ -381,3 +381,7 @@
   red P1 94, P2 49, P3 64 at range / 32 point-blank; green 121 / 60 / 48; blue 204 / 106 / 118 no lock, 87 locked.
   Redux now: red focus P3 52 (range) / 26.5 (point-blank); green focus 38; blue rapid 87, blue focus 108.
 - Whole-stage bot (ship tracks the nearest enemy, P3, kills over 5 stages): red 1214, blue 962, green 884.
+- Blue rebalance (Redux rules): focus penalty off; rapid fire (C) +25% (BLUE_BONUS=4, not while focusing);
+  bosses get 60% HP against blue (BLUE_BOSS_HP, hook ENEMYHP at $4678, boss types $4F/$52/$53/$56/$57).
+  Boss totals after: blue P3 rapid locked 45 s, focus 54.5 s, rapid without lock 57 s; P2 rapid 54 s
+  (red focus 52 at range / 26.5 point-blank, green focus 38, green rapid 48). Build 7B8B13E5.
