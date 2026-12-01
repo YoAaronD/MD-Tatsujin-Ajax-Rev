@@ -47,13 +47,13 @@ RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
-SMART_DROPS = opt('SMART_DROPS', False)  # Redux: a carrier's item you can't use becomes one you can (speed at top / P at full stock -> bomb, own-colour weapon -> P chip)
-SMART_GENTLE = opt('SMART_GENTLE', False)  # with SMART_DROPS: only own-colour weapon -> P chip (when a P chip is still usable); no bombs
-CHIP_PATTERN = opt('CHIP_PATTERN', '10')  # with CHIP_DROP_HALF: which P-chip carriers drop, repeating (1 = drop, 0 = skip). '10' = every other; '10110' = 3 of 5
-CHIP_GAP_ITEM = opt('CHIP_GAP_ITEM', 0)    # with CHIP_DROP_HALF: what the skipped P-chip carriers drop instead (0 = nothing, 12 = speed chip)
+SMART_DROPS = opt('SMART_DROPS', True)  # Redux: a carrier's item you can't use becomes one you can (speed at top / P at full stock -> bomb, own-colour weapon -> P chip)
+SMART_GENTLE = opt('SMART_GENTLE', True)  # with SMART_DROPS: only own-colour weapon -> P chip (when a P chip is still usable); no bombs
+CHIP_PATTERN = opt('CHIP_PATTERN', '10110')  # with CHIP_DROP_HALF: which P-chip carriers drop, repeating (1 = drop, 0 = skip). '10' = every other; '10110' = 3 of 5
+CHIP_GAP_ITEM = opt('CHIP_GAP_ITEM', 12)    # with CHIP_DROP_HALF: what the skipped P-chip carriers drop instead (0 = nothing, 12 = speed chip)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
-SPEED_OPTION = opt('SPEED_OPTION', False)  # Redux: Options SHIP SPEED 1-5 sets a fixed ship speed; S chips are point items (5000)
+SPEED_OPTION = opt('SPEED_OPTION', True)  # Redux: Options SHIP SPEED 1-5 sets a fixed ship speed; S chips are point items (5000)
 SPEED_LEVELS = (0x0D, 0x11, 0x16, 0x1D, 0x26)   # 13 17 22 29 38: the original's five speed levels
 SPEED_DEFAULT = opt('SPEED_DEFAULT', 3)    # level shown as the default (1-5)
 SPEED_TOP   = opt('SPEED_TOP', 0x1D)     # Redux top speed: $1D = 29 (playtester's pick over 33 and the original 38); 0 = original

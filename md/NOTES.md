@@ -444,3 +444,6 @@
   $FF1C71 so power-on 0 is the default; kept on soft reset. The ship spawns and respawns at that speed; every S
   chip gives the 5000 bonus. The copyright lines are blanked while Options is open (EXIT restores them).
   Checked in mdsim: settings 3/2/4 -> 22/17/29 at start, unchanged by an S chip (+5000), and after a death.
+- APPROVED (playtester): item drops trial 3 (CHIP_PATTERN '10110', CHIP_GAP_ITEM 12, SMART_DROPS + SMART_GENTLE)
+  and the SHIP SPEED option (SPEED_OPTION). Both now default. Release 0FA19337. SPEED_TOP stays at $1D but only
+  matters if SPEED_OPTION is turned off.

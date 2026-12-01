@@ -25,11 +25,11 @@ collecting S; focus replaced it), a last-life power boost.
 | Rule | Design | Original | MD | Arcade | PCE |
 |---|---|---|---|---|---|
 | P chips per power level | 3 | 5 | done | trial | todo |
-| Chip carriers | **in trial**. MD release: every other P-chip carrier drops nothing (with 3 chips per level that is about 6 carriers per level, slightly slower than the original's 5); MD trial: every carrier drops, with the useless-item rule below. Only P-chip carriers were ever halved | every time | release: halved; trial: every carrier | todo | todo |
+| Chip carriers | 3 of every 5 P-chip carriers drop a P chip (about 5 carriers per level, the original's pace); the other 2 drop a speed chip, so no carrier is empty. Other carriers unchanged | every time | done | todo | todo |
 | Chip stock once maxed | capped at 6; a chip at full stock gives the game's own 5000 bonus | uncapped | done | ? (the arcade keeps no stock: every chip after max already gives 5000) | todo |
-| Starting speed | one level up (17) | 13 | done | trial | todo |
-| Top speed | 29 (one level lower): 17 -> 22 -> 29, later S chips give the 5000 bonus. Original 38 felt like a joke; the softer 29 -> 33 step was tried and lost | 38 | done | todo | todo |
-| Useless carrier items | become useful: S at top speed / P at full stock -> bomb, own-colour weapon -> P chip | 5000 bonus | trial (`SMART_DROPS`) | todo | todo |
+| Ship speed | chosen in Options (SHIP SPEED 1-5 = the original's five levels 13/17/22/29/38, default 3 = 22); the ship stays at that speed all game, and every S chip is a 5000 point item | 13, rising with S chips | done | todo | todo |
+| Top speed | replaced by the SHIP SPEED option (a fixed 29 cap was tried first and approved, then superseded) | 38 | done (via SHIP SPEED) | todo | todo |
+| Useless carrier items | a weapon item of your own colour becomes a P chip while a P chip is still usable; otherwise the game's 5000 bonus. (Turning useless S and P chips into bombs was tried: far too many bombs) | 5000 bonus | done | todo | todo |
 | Bombs at start | 3 | 3 | done | n/a (already 3) | todo |
 | Bomb blast | 54 frames | 48 | done | trial (arcade original 64 frames -> 72, the same +12.5%) | todo |
 | Booster | the exhaust flame destroys weak enemies behind the ship and damages tougher ones | none | done | todo | todo |
@@ -57,7 +57,7 @@ hit-count measurement once made blue look strongest when it was the weakest.
 |---|---|---|---|---|
 | Title subtitle | "AJAX REV." under the logo, title screen only (on every screen it clashed) | done | todo (no console title menu: mock up first) | todo |
 | Title menu | GAME START / TRAINING / MUSIC / OPTIONS | done | ? (button code on the title, or test menu) | todo |
-| Options | RULES (AJAX REV. / ORIGINAL), HITBOX (SHOW / HIDE), MUSIC TEMPO | done | todo | todo |
+| Options | RULES (AJAX REV. / ORIGINAL), HITBOX (SHOW / HIDE), SHIP SPEED (1-5), MUSIC TEMPO; the copyright lines hide while Options is open | done | todo | todo |
 | Training | choose stage, respawn point (or boss), weapon, power, rules; hold A+B+C+Start 2 s to restart (countdown shown); B ignored after a restart until released | done | todo | todo |
 | Pause menu | dimmed game, see-through text: RESUME (2, 1 countdown), MUSIC TEMPO, RESTART STAGE, TITLE (keeps options); nothing collides while paused | done | todo (the game has a DIP pause to build on) | todo |
 | Rank on the HUD | ROUND / STAGE / RANK(nn), 01-24, under AJAX REV. rules | done | todo (mock up on the vertical HUD) | todo |
