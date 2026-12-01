@@ -403,3 +403,14 @@
 - Blue boss HP 80% (trial at playtester's request): blue focus locked 57.5 s, rapid locked 70.4 s. Build 676031E2
   (75% = B45DB458).
 - Blue boss HP 85%: blue focus locked 61.5 s, rapid locked 74.6 s. Build F5FF550C (80% = 676031E2).
+
+## ROM coverage sweep (2026-11-30, mdsim cov_on)
+- ~4 h of emulated play: attract/demos, the ending (difficulty-screen code), EASY/NORMAL/HARD games with
+  continues and game over, every training point of every stage x weapon x power, stage 5 boss, every music track
+  twice, overseas and PAL consoles. 484,103 of 524,288 bytes read.
+- $12388-$14D88 (10.7 KB) is only read on an overseas console: the TRUXTON title logo.
+- Unread and possibly unused or rare: sprite frames $6C340-$6C740 (2 middle frames of a 4x4 armoured-pod
+  animation whose first/last frames are used) and $6DFC0-$6E0C0 (2x4); sound data $CE5F-$DB09 (~1.9 KB in 11
+  pieces) and $EE08-$EF88, never read even with every music track played in full.
+- Not assets: 340 of every 640-byte stage unit at $44B08 is restart data read only when respawning there; the
+  5th-loop game-over code ($192A); small bits of code/tables. Data beyond unit $63 ($5C000-$61540): unknown.
