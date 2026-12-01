@@ -400,3 +400,5 @@
 - Blue boss HP raised to 75% (playtester: blue should be weaker than red on bosses). Five-boss totals at P3:
   blue focus locked 54.5 s (red focus at range 51.6), blue rapid locked 66.7 s (red rapid at range 64).
   70% gave 51.0 / 63.0 (a tie). Build B45DB458.
+- Blue boss HP 80% (trial at playtester's request): blue focus locked 57.5 s, rapid locked 70.4 s. Build 676031E2
+  (75% = B45DB458).
