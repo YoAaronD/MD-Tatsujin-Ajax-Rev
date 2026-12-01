@@ -415,3 +415,5 @@
 - Not assets: 340 of every 640-byte stage unit at $44B08 is restart data read only when respawning there; the
   5th-loop game-over code ($192A); small bits of code/tables. Data beyond unit $63 ($5C000-$61540): unknown.
 - Focus speed 13 ($0D) chosen after playing 10 and 13 (focus moves ~47 px per 30 frames vs ~65 rapid). Build 8CA2E8F8.
+- SPEED_TOP (trial): Redux top speed. 0 = original (17-22-29-38). $1D: maxed at 29, further S chips = 5000
+  (49A99A5D). $21: last step 29->33 (C201F6C3). Checked in mdsim by collecting a stage 1 S chip at each speed.

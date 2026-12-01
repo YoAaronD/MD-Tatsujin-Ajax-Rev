@@ -49,6 +49,7 @@ FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while foc
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
+SPEED_TOP   = opt('SPEED_TOP', 0)        # Redux top speed; 0 = original ($26 = 38). $1D = cap one level lower, $21 = softer last step
 SPEED_DOWN  = opt('SPEED_DOWN', False)  # off: the focus shot replaces it (was: Down + speed chip = one step slower)   # hold Down while collecting a speed chip (kept after trial)
                                         # to drop one speed step instead (at base speed: no change)
 PAUSE_FIX   = opt('PAUSE_FIX', True)    # no collisions while paused (original: a bomb kept hitting during pause)
@@ -553,6 +554,16 @@ steps = [BASE_SPEED]
 while steps[-1] < 0x21: steps.append(steps[-1] * 8 // 6)      # the game's x8/6 per chip, up to the cap
 a.L('SPDCHIP')
 a.w(0x7000, 0x302D, 0x0034)            # moveq #0,d0 / move.w 52(a5),d0   (original)
+if SPEED_TOP:
+    if_original('sp_x')
+    a.w(0x0C40, SPEED_TOP); a.bcc_s(BCS, 'sp_t')                 # cmpi.w #top,d0 / bcs: below the top
+    a.w(0x7021, RTS)                   # at the top: moveq #$21,d0 -> the original's "can't use it" 5000 bonus
+    a.L('sp_t')
+    a.w(0x3200, 0xE749, 0x82FC, 0x0006)  # move.w d0,d1 / lsl.w #3,d1 / divu #6,d1   next step
+    a.w(0xB27C, SPEED_TOP); a.bcc_s(0x63, 'sp_x')                # cmp.w #top,d1 / bls: next step fits
+    a.w(0x3B7C, SPEED_TOP, 0x0034)     # move.w #top,52(a5)   last step lands exactly on the top
+    a.w(0x700A); drop_ret_jmp(0x3466)  # moveq #10,d0 / leave via the pickup sound, like the original
+    a.L('sp_x')
 if SPEED_DOWN:
     if_original('sp_r')
     a.w(0x0839, 0x0001); a.l(0xFF0059) # btst #1,($FF0059).l   Down held?
