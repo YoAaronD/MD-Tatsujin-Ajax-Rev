@@ -447,3 +447,6 @@
 - APPROVED (playtester): item drops trial 3 (CHIP_PATTERN '10110', CHIP_GAP_ITEM 12, SMART_DROPS + SMART_GENTLE)
   and the SHIP SPEED option (SPEED_OPTION). Both now default. Release 0FA19337. SPEED_TOP stays at $1D but only
   matters if SPEED_OPTION is turned off.
+- P-chip stock cap removed (CHIP_STORE_CAP=0, playtester: "no reason to cap"). Stock grows as in the original;
+  the HUD column shows at most 10. With no cap, an own-colour weapon item always becomes a P chip. Checked in
+  mdsim: maxed red with 12 stocked -> P chip -> 13. Release F8C15FA5.

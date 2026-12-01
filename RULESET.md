@@ -26,7 +26,7 @@ collecting S; focus replaced it), a last-life power boost.
 |---|---|---|---|---|---|
 | P chips per power level | 3 | 5 | done | trial | todo |
 | Chip carriers | 3 of every 5 P-chip carriers drop a P chip (about 5 carriers per level, the original's pace); the other 2 drop a speed chip, so no carrier is empty. Other carriers unchanged | every time | done | todo | todo |
-| Chip stock once maxed | capped at 6; a chip at full stock gives the game's own 5000 bonus | uncapped | done | ? (the arcade keeps no stock: every chip after max already gives 5000) | todo |
+| Chip stock once maxed | uncapped, as in the original (a cap of 6 with a 5000 bonus at full was tried; the playtester saw no reason to cap). The HUD shows up to 10 | uncapped | done | todo | todo |
 | Ship speed | chosen in Options (SHIP SPEED 1-5 = the original's five levels 13/17/22/29/38, default 3 = 22); the ship stays at that speed all game, and every S chip is a 5000 point item | 13, rising with S chips | done | todo | todo |
 | Top speed | replaced by the SHIP SPEED option (a fixed 29 cap was tried first and approved, then superseded) | 38 | done (via SHIP SPEED) | todo | todo |
 | Useless carrier items | a weapon item of your own colour becomes a P chip while a P chip is still usable; otherwise the game's 5000 bonus. (Turning useless S and P chips into bombs was tried: far too many bombs) | 5000 bonus | done | todo | todo |

@@ -52,7 +52,7 @@ SMART_GENTLE = opt('SMART_GENTLE', True)  # with SMART_DROPS: only own-colour we
 CHIP_PATTERN = opt('CHIP_PATTERN', '10110')  # with CHIP_DROP_HALF: which P-chip carriers drop, repeating (1 = drop, 0 = skip). '10' = every other; '10110' = 3 of 5
 CHIP_GAP_ITEM = opt('CHIP_GAP_ITEM', 12)    # with CHIP_DROP_HALF: what the skipped P-chip carriers drop instead (0 = nothing, 12 = speed chip)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
-CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
+CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 0)  # most P chips kept in stock once maxed; 0 = no cap (playtester: no reason to cap; was 6)
 SPEED_OPTION = opt('SPEED_OPTION', True)  # Redux: Options SHIP SPEED 1-5 sets a fixed ship speed; S chips are point items (5000)
 SPEED_LEVELS = (0x0D, 0x11, 0x16, 0x1D, 0x26)   # 13 17 22 29 38: the original's five speed levels
 SPEED_DEFAULT = opt('SPEED_DEFAULT', 3)    # level shown as the default (1-5)
@@ -448,14 +448,17 @@ if SMART_DROPS:                        # d2 = item type; $4162 overwrites d3, so
     a.L('cd_p')
     a.w(0x0C42, 0x000D); a.bcc_s(BNE, 'cd_w')                      # P chip?
     a.w(0x0839, 0x0004); a.l(0xFF00CB); a.bcc_s(BEQ, 'cd_r')       # weapon not maxed -> keep
-    a.w(0x0C79, CHIP_STORE_CAP); a.l(0xFF003A); a.bcc_s(BCS, 'cd_r')   # stock not full -> keep
+    if CHIP_STORE_CAP: a.w(0x0C79, CHIP_STORE_CAP); a.l(0xFF003A); a.bcc_s(BCS, 'cd_r')   # stock not full -> keep
+    else: a.bcc_s(BRA, 'cd_r')         # no cap: a P chip is always usable
     a.bcc_s(BRA, 'cd_bomb')
     a.L('cd_w')
     a.w(0x3602, 0x0443, 0x0009); a.bcc_s(BCS, 'cd_r')              # move.w d2,d3 / subi.w #9,d3: not a weapon
     a.w(0x0C43, 0x0002); a.bcc_s(0x62, 'cd_r')                     # cmpi.w #2,d3 / bhi
     a.w(0xE74B); a.w(0xB679); a.l(0xFF00D2); a.bcc_s(BNE, 'cd_r')  # lsl.w #3,d3 / cmp.w (weapon),d3: other colour -> keep
-    a.w(0x0839, 0x0004); a.l(0xFF00CB); a.bcc_s(BEQ, 'cd_chip')    # own colour: P chip if it can still be used
-    a.w(0x0C79, CHIP_STORE_CAP); a.l(0xFF003A); a.bcc_s(BCS, 'cd_chip')
+    if CHIP_STORE_CAP:
+        a.w(0x0839, 0x0004); a.l(0xFF00CB); a.bcc_s(BEQ, 'cd_chip')    # own colour: P chip if it can still be used
+        a.w(0x0C79, CHIP_STORE_CAP); a.l(0xFF003A); a.bcc_s(BCS, 'cd_chip')
+    else: a.bcc_s(BRA, 'cd_chip')      # no cap: own colour always becomes a P chip
     if SMART_GENTLE: a.bcc_s(BRA, 'cd_r')                          # gentle: P useless too -> keep (5000)
     a.L('cd_bomb')
     a.w(0x0C79, 0x000A); a.l(0xFF0050); a.bcc_s(0x64, 'cd_r')      # bombs already at 10: keep (5000 as before)
@@ -1327,11 +1330,12 @@ a.jmp(0xBC8)
 # $FF003A (shown on the sidebar, converted back into levels on respawn). Redux keeps at most CHIP_STORE_CAP.
 a.L('CHIPADD')
 a.w(0x5250)                                   # addq.w #1,(a0)   (original)
-if_original('ca_r')
-a.w(0x0C50, CHIP_STORE_CAP); a.bcc_s(0x63, 'ca_r')            # cmpi.w #cap,(a0) / bls
-a.w(0x30BC, CHIP_STORE_CAP)                                   # move.w #cap,(a0)
-if CHIP_FULL_BONUS:                                           # stock already full: the 5000 bonus, like S / same-
-    a.w(0x588F); a.jmp(0x3B74)                                # colour weapon / bombs at 10 (popup + score)
+if CHIP_STORE_CAP:
+    if_original('ca_r')
+    a.w(0x0C50, CHIP_STORE_CAP); a.bcc_s(0x63, 'ca_r')        # cmpi.w #cap,(a0) / bls
+    a.w(0x30BC, CHIP_STORE_CAP)                               # move.w #cap,(a0)
+    if CHIP_FULL_BONUS:                                       # stock already full: the 5000 bonus, like S / same-
+        a.w(0x588F); a.jmp(0x3B74)                            # colour weapon / bombs at 10 (popup + score)
 a.L('ca_r'); a.jmp(0x2FB8)                                    # bsr $2FB8 tail (it returns to $3B38)
 
 # --- game start, just before the first stage build ($B5A): place a training start
