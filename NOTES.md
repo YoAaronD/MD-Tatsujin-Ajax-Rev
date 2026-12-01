@@ -417,3 +417,11 @@
 - Focus speed 13 ($0D) chosen after playing 10 and 13 (focus moves ~47 px per 30 frames vs ~65 rapid). Build 8CA2E8F8.
 - SPEED_TOP (trial): Redux top speed. 0 = original (17-22-29-38). $1D: maxed at 29, further S chips = 5000
   (49A99A5D). $21: last step 29->33 (C201F6C3). Checked in mdsim by collecting a stage 1 S chip at each speed.
+- Item drops: carriers take items from one 60-entry rotation at $4008 (pointer $FF00AC, set at game start,
+  never reset): speed 17, P 15, red 8, green 7, blue 6, bomb 6, life 1.
+- SMART_DROPS (trial `tatsujin ajax rev (item drops).bin`, 7F78D911, with CHIP_DROP_HALF=0, 3 chips/level):
+  in CHIPDROP, an item you can't use becomes one you can: speed at top -> bomb; P chip with weapon maxed and
+  stock full -> bomb; own-colour weapon -> P chip (bomb if P is useless too); if bombs are already 10, the item
+  is kept (5000 as before). Checked in mdsim on stage 1 carriers: normal state = the rotation with every P chip
+  dropping and own-colour red -> P; maxed red at top speed with full stock = every useless item -> bomb.
+- Fixed: CHIP_DROP_HALF=0 used to fall through into "no item" (every carrier empty).

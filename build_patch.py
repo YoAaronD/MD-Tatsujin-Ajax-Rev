@@ -47,6 +47,7 @@ RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
+SMART_DROPS = opt('SMART_DROPS', False)  # Redux: a carrier's item you can't use becomes one you can (speed at top / P at full stock -> bomb, own-colour weapon -> P chip)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
 SPEED_TOP   = opt('SPEED_TOP', 0)        # Redux top speed; 0 = original ($26 = 38). $1D = cap one level lower, $21 = softer last step
@@ -397,6 +398,8 @@ a.L('s2r'); a.w(RTS)
 a.L('CHIPDROP')
 a.w(0x3400)                            # move.w d0,d2
 a.bcc_s(BEQ, 'cd_none')                # no item
+if not CHIP_DROP_HALF:
+    a.bcc_s(BRA, 'cd_ok')
 if CHIP_DROP_HALF:
     a.w(0x0C42, 0x000D)                # cmpi.w #$D,d2      chip?
     a.bcc_s(BNE, 'cd_ok')
@@ -404,7 +407,30 @@ if CHIP_DROP_HALF:
     a.w(0x0879, 0x0000); a.l(RAM_CHIPTOG)   # bchg #0,(CHIPTOG).l  Z = old bit was 0
     a.bcc_s(BEQ, 'cd_ok')              # old bit 0: drop this one
 a.L('cd_none'); drop_ret_jmp(0x4238)   # original "no item" path
-a.L('cd_ok'); a.w(RTS)                 # -> $4162
+a.L('cd_ok')
+if SMART_DROPS:                        # d2 = item type; $4162 overwrites d3, so d3 is free here
+    if_original('cd_r')
+    top = SPEED_TOP or 0x21            # the speed at which an S chip is "useless" (the game's 5000 case)
+    a.w(0x0C42, 0x000C); a.bcc_s(BNE, 'cd_p')                      # speed chip?
+    a.w(0x0C79, top); a.l(0xFF00E4); a.bcc_s(BCS, 'cd_r')          # cmpi.w #top,(speed): below -> keep
+    a.bcc_s(BRA, 'cd_bomb')
+    a.L('cd_p')
+    a.w(0x0C42, 0x000D); a.bcc_s(BNE, 'cd_w')                      # P chip?
+    a.w(0x0839, 0x0004); a.l(0xFF00CB); a.bcc_s(BEQ, 'cd_r')       # weapon not maxed -> keep
+    a.w(0x0C79, CHIP_STORE_CAP); a.l(0xFF003A); a.bcc_s(BCS, 'cd_r')   # stock not full -> keep
+    a.bcc_s(BRA, 'cd_bomb')
+    a.L('cd_w')
+    a.w(0x3602, 0x0443, 0x0009); a.bcc_s(BCS, 'cd_r')              # move.w d2,d3 / subi.w #9,d3: not a weapon
+    a.w(0x0C43, 0x0002); a.bcc_s(0x62, 'cd_r')                     # cmpi.w #2,d3 / bhi
+    a.w(0xE74B); a.w(0xB679); a.l(0xFF00D2); a.bcc_s(BNE, 'cd_r')  # lsl.w #3,d3 / cmp.w (weapon),d3: other colour -> keep
+    a.w(0x0839, 0x0004); a.l(0xFF00CB); a.bcc_s(BEQ, 'cd_chip')    # own colour: P chip if it can still be used
+    a.w(0x0C79, CHIP_STORE_CAP); a.l(0xFF003A); a.bcc_s(BCS, 'cd_chip')
+    a.L('cd_bomb')
+    a.w(0x0C79, 0x000A); a.l(0xFF0050); a.bcc_s(0x64, 'cd_r')      # bombs already at 10: keep (5000 as before)
+    a.w(0x7408); a.bcc_s(BRA, 'cd_set')                            # moveq #8,d2   bomb
+    a.L('cd_chip'); a.w(0x740D)                                    # moveq #$D,d2  P chip
+    a.L('cd_set'); a.w(0x3002)                                     # move.w d2,d0
+a.L('cd_r'); a.w(RTS)                  # -> $4162
 
 # --- blue damage: replaces $48A-$497 (addq #1,18(a6) / cmpi #4,d5 / bne / ori #$8000,d3)
 a.L('SHOTHIT')
