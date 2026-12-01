@@ -49,6 +49,7 @@ FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while foc
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
 SMART_DROPS = opt('SMART_DROPS', False)  # Redux: a carrier's item you can't use becomes one you can (speed at top / P at full stock -> bomb, own-colour weapon -> P chip)
 SMART_GENTLE = opt('SMART_GENTLE', False)  # with SMART_DROPS: only own-colour weapon -> P chip (when a P chip is still usable); no bombs
+CHIP_PATTERN = opt('CHIP_PATTERN', '10')  # with CHIP_DROP_HALF: which P-chip carriers drop, repeating (1 = drop, 0 = skip). '10' = every other; '10110' = 3 of 5
 CHIP_GAP_ITEM = opt('CHIP_GAP_ITEM', 0)    # with CHIP_DROP_HALF: what the skipped P-chip carriers drop instead (0 = nothing, 12 = speed chip)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
@@ -406,8 +407,17 @@ if CHIP_DROP_HALF:
     a.w(0x0C42, 0x000D)                # cmpi.w #$D,d2      chip?
     a.bcc_s(BNE, 'cd_ok')
     if_original('cd_ok')
-    a.w(0x0879, 0x0000); a.l(RAM_CHIPTOG)   # bchg #0,(CHIPTOG).l  Z = old bit was 0
-    a.bcc_s(BEQ, 'cd_ok')              # old bit 0: drop this one
+    if CHIP_PATTERN == '10':
+        a.w(0x0879, 0x0000); a.l(RAM_CHIPTOG)   # bchg #0,(CHIPTOG).l  Z = old bit was 0
+        a.bcc_s(BEQ, 'cd_ok')          # old bit 0: drop this one
+    else:                              # step through CHIP_PATTERN (d3/d4 are free: $4162/$4186 reload them)
+        mask = sum(1 << i for i, c in enumerate(CHIP_PATTERN) if c == '1')
+        a.w(0x7600); a.w(0x1639); a.l(RAM_CHIPTOG)                    # moveq #0,d3 / move.b (CHIPTOG).l,d3
+        a.w(0x5239); a.l(RAM_CHIPTOG)                                 # addq.b #1,(CHIPTOG).l
+        a.w(0x0C39, len(CHIP_PATTERN)); a.l(RAM_CHIPTOG); a.bcc_s(BCS, 'cd_pt')   # cmpi.b #n,(CHIPTOG).l
+        a.w(0x4239); a.l(RAM_CHIPTOG)                                 # clr.b (CHIPTOG).l
+        a.L('cd_pt')
+        a.w(0x383C, mask, 0x0704); a.bcc_s(BNE, 'cd_ok')              # move.w #mask,d4 / btst d3,d4: 1 = drop
     if CHIP_GAP_ITEM:                  # the skipped one drops another item instead of nothing
         a.w(0x7400 | CHIP_GAP_ITEM, 0x3002); a.bcc_s(BRA, 'cd_ok')   # moveq #item,d2 / move.w d2,d0
 a.L('cd_none'); drop_ret_jmp(0x4238)   # original "no item" path
@@ -591,7 +601,8 @@ if SPEED_TOP:
     a.w(0x0C40, SPEED_TOP); a.bcc_s(BCS, 'sp_t')                 # cmpi.w #top,d0 / bcs: below the top
     a.w(0x7021, RTS)                   # at the top: moveq #$21,d0 -> the original's "can't use it" 5000 bonus
     a.L('sp_t')
-    a.w(0x3200, 0xE749, 0x82FC, 0x0006)  # move.w d0,d1 / lsl.w #3,d1 / divu #6,d1   next step
+    a.w(0x7200, 0x3200, 0xE749, 0x82FC, 0x0006)  # moveq #0,d1 / move.w d0,d1 / lsl.w #3,d1 / divu #6,d1   next step
+                                       # (moveq first: divu divides all 32 bits, and garbage up there overflowed it -> straight to top speed)
     a.w(0xB27C, SPEED_TOP); a.bcc_s(0x63, 'sp_x')                # cmp.w #top,d1 / bls: next step fits
     a.w(0x3B7C, SPEED_TOP, 0x0034)     # move.w #top,52(a5)   last step lands exactly on the top
     a.w(0x700A); drop_ret_jmp(0x3466)  # moveq #10,d0 / leave via the pickup sound, like the original

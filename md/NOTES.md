@@ -432,3 +432,10 @@
   own-colour weapon -> P chip, and only while a P chip is usable; no bombs). Trial 1 gave 10 bombs, 4 stocked P
   and 4 lives by the start of stage 2 (playtester's photo). mdsim, stage 1 carriers: release = speed P blue
   green bomb P speed red speed; trial 2 = speed P speed blue green bomb P speed P(red) speed speed.
+- BUG FIX (found in play: "speed goes to the new max with one chip"): SPDCHIP computed the next step with
+  move.w d0,d1 / lsl / divu #6,d1 without clearing d1's upper word; divu divides 32 bits, overflowed, left d1
+  large, and the code jumped to top speed. Now moveq #0,d1 first. mdsim tests had passed because d1 happened
+  to be clear. Lesson: clear the whole register before divu. Release 1F607A96.
+- CHIP_PATTERN: which P-chip carriers drop ('10' every other = release; '10110' = 3 of 5, about 5 carriers per
+  level, the original's pace). Item drops trial 3 (`(item drops 3).bin`, 25705721) = '10110' + gap carriers
+  drop speed + gentle swap. Playtester on trial 2: P chips need to come "very, very slightly" more often.
