@@ -402,3 +402,4 @@
   70% gave 51.0 / 63.0 (a tie). Build B45DB458.
 - Blue boss HP 80% (trial at playtester's request): blue focus locked 57.5 s, rapid locked 70.4 s. Build 676031E2
   (75% = B45DB458).
+- Blue boss HP 85%: blue focus locked 61.5 s, rapid locked 74.6 s. Build F5FF550C (80% = 676031E2).
