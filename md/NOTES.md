@@ -427,3 +427,8 @@
 - Fixed: CHIP_DROP_HALF=0 used to fall through into "no item" (every carrier empty).
 - Top speed 29 (SPEED_TOP=$1D) approved after playing 29 vs 33. Release 49A99A5D. Item-drop trial: "gets a
   little out of control" (playtester), not approved as built.
+- Item drops trial 2 (`tatsujin ajax rev (item drops 2).bin`, 0A4E1C0D): CHIP_DROP_HALF kept, CHIP_GAP_ITEM=12
+  (the skipped P-chip carriers drop a speed chip, i.e. 5000 at top speed), SMART_DROPS + SMART_GENTLE (only
+  own-colour weapon -> P chip, and only while a P chip is usable; no bombs). Trial 1 gave 10 bombs, 4 stocked P
+  and 4 lives by the start of stage 2 (playtester's photo). mdsim, stage 1 carriers: release = speed P blue
+  green bomb P speed red speed; trial 2 = speed P speed blue green bomb P speed P(red) speed speed.

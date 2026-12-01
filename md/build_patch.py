@@ -48,6 +48,8 @@ GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow sh
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
 SMART_DROPS = opt('SMART_DROPS', False)  # Redux: a carrier's item you can't use becomes one you can (speed at top / P at full stock -> bomb, own-colour weapon -> P chip)
+SMART_GENTLE = opt('SMART_GENTLE', False)  # with SMART_DROPS: only own-colour weapon -> P chip (when a P chip is still usable); no bombs
+CHIP_GAP_ITEM = opt('CHIP_GAP_ITEM', 0)    # with CHIP_DROP_HALF: what the skipped P-chip carriers drop instead (0 = nothing, 12 = speed chip)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 6)  # most P chips kept in stock once maxed (6 = two levels at 3 per level)
 SPEED_TOP   = opt('SPEED_TOP', 0x1D)     # Redux top speed: $1D = 29 (playtester's pick over 33 and the original 38); 0 = original
@@ -406,11 +408,14 @@ if CHIP_DROP_HALF:
     if_original('cd_ok')
     a.w(0x0879, 0x0000); a.l(RAM_CHIPTOG)   # bchg #0,(CHIPTOG).l  Z = old bit was 0
     a.bcc_s(BEQ, 'cd_ok')              # old bit 0: drop this one
+    if CHIP_GAP_ITEM:                  # the skipped one drops another item instead of nothing
+        a.w(0x7400 | CHIP_GAP_ITEM, 0x3002); a.bcc_s(BRA, 'cd_ok')   # moveq #item,d2 / move.w d2,d0
 a.L('cd_none'); drop_ret_jmp(0x4238)   # original "no item" path
 a.L('cd_ok')
 if SMART_DROPS:                        # d2 = item type; $4162 overwrites d3, so d3 is free here
     if_original('cd_r')
     top = SPEED_TOP or 0x21            # the speed at which an S chip is "useless" (the game's 5000 case)
+    if SMART_GENTLE: a.bcc_s(BRA, 'cd_w')                          # gentle: only the weapon rule
     a.w(0x0C42, 0x000C); a.bcc_s(BNE, 'cd_p')                      # speed chip?
     a.w(0x0C79, top); a.l(0xFF00E4); a.bcc_s(BCS, 'cd_r')          # cmpi.w #top,(speed): below -> keep
     a.bcc_s(BRA, 'cd_bomb')
@@ -425,6 +430,7 @@ if SMART_DROPS:                        # d2 = item type; $4162 overwrites d3, so
     a.w(0xE74B); a.w(0xB679); a.l(0xFF00D2); a.bcc_s(BNE, 'cd_r')  # lsl.w #3,d3 / cmp.w (weapon),d3: other colour -> keep
     a.w(0x0839, 0x0004); a.l(0xFF00CB); a.bcc_s(BEQ, 'cd_chip')    # own colour: P chip if it can still be used
     a.w(0x0C79, CHIP_STORE_CAP); a.l(0xFF003A); a.bcc_s(BCS, 'cd_chip')
+    if SMART_GENTLE: a.bcc_s(BRA, 'cd_r')                          # gentle: P useless too -> keep (5000)
     a.L('cd_bomb')
     a.w(0x0C79, 0x000A); a.l(0xFF0050); a.bcc_s(0x64, 'cd_r')      # bombs already at 10: keep (5000 as before)
     a.w(0x7408); a.bcc_s(BRA, 'cd_set')                            # moveq #8,d2   bomb
