@@ -392,3 +392,8 @@
 - Blue's +25% moved to focus (BLUE_BONUS_MODE='focus'; 'rapid' gives AD4FE081). Playtester: lock-on makes speed
   close to irrelevant for blue, and leans to focus. Boss totals: blue focus 45.0 s, blue rapid 54.5 s.
   Bonus modes now: red focus, green rapid, blue focus. Build A0C3F5A1.
+- Rank on the HUD (RANK_HUD, Redux rules): HUDTXT replaces $2FDC-$3023 (ROUND row 3, STAGE row 4, RANK(nn) row 5;
+  Original keeps STAGE on row 5 and blanks row 4). R A N K tiles (HUD letters recoloured to index 9, plus a new K)
+  live in tiles $F3/$F7/$FB/$FF = window rows 28-31 cols 48-63 (never displayed, never written; $3680+ after the
+  sprite table is NOT free, the sprite DMA fills it). RANKHUD runs every frame from the booster pass and redraws
+  the digits when $FF0052 changes. Checked through a stage change and the pause menu. Build 9D742B88.

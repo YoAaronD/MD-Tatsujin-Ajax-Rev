@@ -43,6 +43,7 @@ BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages ene
 FOCUS       = opt('FOCUS', True)        # A = focus shot: C's fire rate, fixed slow movement, red/green +25% damage
 FOCUS_SPEED = opt('FOCUS_SPEED', 0x0A)  # focus movement speed (10, playtester's pick 2026-11-30; 13 also tried) (ship speeds: $0D original start, $11 Redux start,
                                          # $16, $1D, $26 with chips).
+RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK(nn) on rows 3-5
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
@@ -96,6 +97,7 @@ RAM_PMCB = 0xFF1D86      # word: plane A column of the menu's first screen colum
 RAM_PMPAL = 0xFF1D88     # 48 words: palette lines 1-3 saved while dimmed
 RAM_PMSAVE = 0xFF1E00    # 200 words: plane A cells under the menu (10 rows x 20 columns)
 RAM_PMTILE = 0xFF2000    # 20 tiles: borrowed VRAM tiles (letters, countdown digits)
+RAM_RANKSHOW = 0xFF1C70  # rank value currently drawn on the HUD ($FF = redraw)
 RAM_WARM = 0xFF1CF0      # long: WARM_MAGIC = the next boot comes from the pause menu's TITLE
 WARM_MAGIC = 0x52445857  # 'RDXW'
 RAM_FOCACC = 0xFF1C1F    # focus damage accumulator (1 extra hit per 4)
@@ -471,6 +473,7 @@ a.L('eh_w')
 a.w(0x3D40, 0x001C)                    # move.w d0,28(a6)
 a.w(RTS)
 
+
 # --- booster flame: runs once per frame in place of "lea ($FF0B48).l,a6" at $4C6 (after the
 #     shot-vs-air-enemy pass). An enemy is hit when its body overlaps the flame's box (the game's
 #     box test $6D6, with a fake object for the flame) AND its centre is behind the ship's centre,
@@ -540,6 +543,7 @@ if BOOSTER:
     a.w(0x4DEE, 0x00C0)                # lea 192(a6),a6
     a.dbf(7, 'b2_loop')
 a.L('bt_done')
+if RANK_HUD: a.w(0x4EB9); a.fix.append(('l', len(a.b), 'RANKHUD')); a.l(0)
 a.w(0x4CDF, 0x7FFF)                    # movem.l (sp)+,d0-d7/a0-a6
 a.w(0x4DF9); a.l(0xFF0B48)             # lea ($FF0B48).l,a6   (original instruction)
 a.w(RTS)
@@ -1274,6 +1278,73 @@ a.w(0x4E75)
 SUB_COL = 33 - len(SUBTITLE)
 a.L('subtxt'); a.w(*text_line(13, SUBTITLE, col=SUB_COL, width=len(SUBTITLE)))
 a.L('subclr'); a.w(*text_line(13, '', col=SUB_COL, width=len(SUBTITLE)))
+# --- rank on the HUD (Redux rules). The HUD text routine at $2FDC draws ROUND (row 3) and STAGE (row 5);
+#     Redux draws STAGE on row 4 and RANK(nn) on row 5. R A N K are HUD-style tiles (colour 9) kept in
+#     tiles $F3/$F7/$FB/$FF (the unused right end of window rows 28-31), reloaded with every HUD redraw.
+#     RANKHUD (every frame, from the booster pass) redraws the two digits when $FF0052 changes.
+RANK_TILES = (0xF3, 0xF7, 0xFB, 0xFF)   # window nametable rows 28-31, cols 48-63: never shown, never written
+def _hud_tile(t, recolor):
+    d = open(sys.argv[1], 'rb').read()[0xE388 + (t - 0x3B4) * 32:][:32]
+    out = bytearray()
+    for b in d:
+        hi, lo = b >> 4, b & 15
+        out.append(((recolor.get(hi, hi)) << 4) | recolor.get(lo, lo))
+    return bytes(out)
+def _k_tile():
+    pat = [".BC..BC.", ".BC.BC..", ".BCBC...", ".BCC....", ".BCBC...", ".BC.CC..", ".CC..CC.", "........"]
+    v = {'.': 5, 'B': 1, 'C': 9}
+    return bytes((v[r[x]] << 4) | v[r[x + 1]] for r in pat for x in range(0, 8, 2))
+a.L('HUDTXT')                           # replaces $2FDC-$3023, continues at $3024
+a.w(0x41F9); a.l(0x814A); jsr(0x8062)   # ROUND (row 3), as before
+a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_w(BNE, 'ht_o')
+ints_off()
+lea_a0('rank_tiles')
+for _i, _t in enumerate(RANK_TILES):
+    a.w(0x23FC); a.l(vdp_cmd(_t * 32, True)); a.l(0xC00004)
+    a.w(0x700F)                         # moveq #15,d0
+    a.L('ht_tl%d' % _i); a.w(0x33D8); a.l(0xC00000); a.dbf(0, 'ht_tl%d' % _i)   # move.w (a0)+,($C00000).l
+ints_on()
+lea_a0('ht_stage'); jsr(0x8062)         # STAGE on row 4
+lea_a0('ht_rank'); jsr(0x8062)          # RANK(  ) on row 5
+a.w(0x13FC, 0x00FF); a.l(RAM_RANKSHOW)  # force the digits
+a.w(0x343C, 0x124A)                     # stage digit address (row 4)
+a.bcc_s(BRA, 'ht_d')
+a.L('ht_o')
+lea_a0('ht_row4'); jsr(0x8062)          # clear row 4 (a Redux HUD may have drawn there)
+a.w(0x41F9); a.l(0x815E); jsr(0x8062)   # STAGE (row 5), as before
+a.w(0x343C, 0x12CA)
+a.L('ht_d')
+ints_off()
+a.w(0x303C, 0x83B5); a.w(0xD079); a.l(0xFF0036)                 # round digit
+a.w(0x23FC); a.l(vdp_cmd(0x11CA, True)); a.l(0xC00004); a.w(0x33C0); a.l(0xC00000)
+a.w(0x303C, 0x83B5); a.w(0xD079); a.l(0xFF0034)                 # stage digit at d2
+a.w(0x7200, 0x3202, 0x4841)            # moveq #0,d1 / move.w d2,d1 / swap d1   (addr < $4000)
+a.w(0x0681, 0x4000, 0x0000)             # addi.l #$40000000,d1  -> VRAM write command
+a.w(0x23C1); a.l(0xC00004); a.w(0x33C0); a.l(0xC00000)
+ints_on()
+a.jmp(0x3024)
+a.L('RANKHUD')
+a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BNE, 'rk_r')
+a.w(0x3039); a.l(0xFF0052)              # move.w ($FF0052).l,d0   rank
+a.w(0xB039); a.l(RAM_RANKSHOW); a.bcc_s(BEQ, 'rk_r')            # cmp.b (shown).l,d0
+a.w(0x13C0); a.l(RAM_RANKSHOW)
+a.w(0x0280, 0x0000, 0x00FF)             # andi.l #$FF,d0
+a.w(0x80FC, 0x000A)                     # divu.w #10,d0   low = tens, high = ones
+a.w(0x3200, 0x4840)                     # move.w d0,d1 / swap d0
+a.w(0x0641, 0x83B4, 0x0640, 0x83B4)     # addi.w #$83B4,d1 / addi.w #$83B4,d0
+ints_off()
+a.w(0x23FC); a.l(vdp_cmd(0x12C8, True)); a.l(0xC00004)
+a.w(0x33C1); a.l(0xC00000); a.w(0x33C0); a.l(0xC00000)
+ints_on()
+a.L('rk_r'); a.w(RTS)
+
+
+a.L('rank_tiles')
+for _t in (_hud_tile(0x3BE, {10: 9}), _hud_tile(0x3C5, {13: 9}), _hud_tile(0x3C1, {10: 9}), _k_tile()):
+    a.w(*struct.unpack('>16H', _t))
+a.L('ht_stage'); a.w(0x123E, 0x83C3, 0x83C4, 0x83C5, 0x83C6, 0x83C7, 0x83CD, 0x83E5, 0x83CE, 0xFFFF)
+a.L('ht_rank'); a.w(0x12BE, *[0x8000 | t for t in RANK_TILES], 0x83CD, 0x83E5, 0x83E5, 0x83CE, 0xFFFF)
+a.L('ht_row4'); a.w(0x123E, *([0x83E5] * 8), 0xFFFF)
 a.L('MENUPTR')
 for i in range(4):
     for sel in (0, 1): a.fix.append(('l', len(a.b), 'mt%d%d' % (i, sel))); a.l(0)
@@ -1403,6 +1474,7 @@ patches = [
     (0x0B5A, '700060002236', bytes.fromhex('4EF9') + struct.pack('>I', L['TRAINGO']), 'game start: training position'),
     (0x07E8, '41F90000808260007872', bytes.fromhex('4EF9') + struct.pack('>I', L['SUBT']) + NOP * 2, 'title blink: PUSH START BUTTON + subtitle'),
     (0x4678, '303900FF00D2E45832320000300' + '1E44990413D40001C', jsr_b(L['ENEMYHP']) + NOP * 8, 'enemy HP at spawn (blue vs bosses)'),
+    (0x2FDC, '41F90000814A', bytes.fromhex('4EF9') + struct.pack('>I', L['HUDTXT']), 'HUD text: ROUND / STAGE / RANK'),
     (0x0CAC, '41F900008082610073AE', jsr_b(L['SUBT']) + NOP * 2, 'title: PUSH START BUTTON + subtitle'),
     (0x0914, '61002BA661002FF4', bytes.fromhex('4EF9') + struct.pack('>I', L['MENU']) + NOP, 'title: Start opens the menu'),
     (0x0662, '610000726510', jsr_b(L['PCONT2']), 'ship vs one-hit enemy: box test + pixel table'),
