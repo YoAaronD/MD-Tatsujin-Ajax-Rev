@@ -12,7 +12,7 @@ A reimagining of Toaplan's *Tatsujin* / *Truxton* for the Sega Mega Drive / Gene
 
 Patching happens in your browser. Nothing is uploaded.
 
-You can also apply `patch/tatsujin_ajax_rev.ips` with any IPS patcher. The result is a 1 MB ROM, CRC32 `F5FF550C`.
+You can also apply `patch/tatsujin_ajax_rev.ips` with any IPS patcher. The result is a 1 MB ROM, CRC32 `8CA2E8F8`.
 
 ## Supported ROM
 

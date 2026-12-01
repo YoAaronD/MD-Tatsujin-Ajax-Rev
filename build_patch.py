@@ -41,7 +41,7 @@ BLUE_BOSS_HP = opt('BLUE_BOSS_HP', 85)  # bosses' HP against blue, % of the orig
                                          # in the original (mdsim: 119 hits/s on the stage 1 boss vs 55-60 for maxed red/green)
 BOOSTER     = opt('BOOSTER', True)      # the exhaust flame destroys/damages enemies behind the ship (approved after trial)
 FOCUS       = opt('FOCUS', True)        # A = focus shot: C's fire rate, fixed slow movement, red/green +25% damage
-FOCUS_SPEED = opt('FOCUS_SPEED', 0x0A)  # focus movement speed (10, playtester's pick 2026-11-30; 13 also tried) (ship speeds: $0D original start, $11 Redux start,
+FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (13, playtester's pick 2026-11-30 after playing 10 and 13) (ship speeds: $0D original start, $11 Redux start,
                                          # $16, $1D, $26 with chips).
 RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK(nn) on rows 3-5
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)

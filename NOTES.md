@@ -414,3 +414,4 @@
   pieces) and $EE08-$EF88, never read even with every music track played in full.
 - Not assets: 340 of every 640-byte stage unit at $44B08 is restart data read only when respawning there; the
   5th-loop game-over code ($192A); small bits of code/tables. Data beyond unit $63 ($5C000-$61540): unknown.
+- Focus speed 13 ($0D) chosen after playing 10 and 13 (focus moves ~47 px per 30 frames vs ~65 rapid). Build 8CA2E8F8.
