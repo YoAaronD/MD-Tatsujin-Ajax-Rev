@@ -25,7 +25,7 @@ collecting S; focus replaced it), a last-life power boost.
 | Rule | Design | Original | MD | Arcade | PCE |
 |---|---|---|---|---|---|
 | P chips per power level | 3 | 5 | done | todo | todo |
-| Chip carriers | **in trial**: every other carrier drops a chip, or every carrier drops (with the useless-item rule below) | every time | trial | todo | todo |
+| Chip carriers | **in trial**. MD release: every other P-chip carrier drops nothing (with 3 chips per level that is about 6 carriers per level, slightly slower than the original's 5); MD trial: every carrier drops, with the useless-item rule below. Only P-chip carriers were ever halved | every time | release: halved; trial: every carrier | todo | todo |
 | Chip stock once maxed | capped at 6; a chip at full stock gives the game's own 5000 bonus | uncapped | done | todo | todo |
 | Starting speed | one level up (17) | 13 | done | todo | todo |
 | Top speed | **undecided**: original 38, cap 29, or a softer last step 29 -> 33 | 38 | ? (trial builds) | ? | ? |
