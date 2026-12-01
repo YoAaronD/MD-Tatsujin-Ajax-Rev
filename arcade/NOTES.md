@@ -120,3 +120,17 @@ bits = 512 KB). Reset: SP $084000, PC $0001A4.
   SHOT_RATE=5 frames; code at $40000 (100 bytes).
 - MAME (local `tatsujinar` driver, 512 KB): A held with speed level 38 poked moves $D0/frame and
   fires every 5 frames; C held moves $260/frame and fires every 5 frames.
+
+## Ruleset values (trial build 3)
+- P chips per level: `moveq #5,d1` at $6AFE (chip handler $6AF8), `cmpi.w #5,(a0)` at $51EE (death
+  clears a full counter), `cmpi.w #4,($81D2C)` at $68C8 (immediate at $68CA) (the P item shows sprite $95 instead of $88 when the
+  next chip completes a level). HUD $2780 draws one box per stored chip; $27AA clears 4.
+- Power: +$24 goes 0 -> 1 -> 2; on the last level-up the handler sets the max flag (+$1B bit 4) and
+  leaves the counter full, so later chips hit `beq $6B3A` = the 5000 bonus. The arcade has no
+  chip stock (MD stores chips after max and converts them back into levels on respawn).
+- Spawn speed: player template $5E20 (64 bytes, copied on every spawn at $5924): +$10 at $5E30 and
+  +$34 at $5E54, both $0D. Bombs at start: +$26 at $5E46 = 3.
+- Bomb: objects at $80AE0 (2 slots of 256 bytes); lifetime counter +$1A, ends at `cmpi.w #$40` ($662C).
+  Frames 0-23 launch, 24+ blast (animation cycles on counter bits, no table overrun). Ajax Rev.: $48.
+- MAME check (rapid held, invulnerable): spawn speed $11; S items 17 -> 22 -> 29 -> 38; power up on
+  the 3rd chip (frame 15036) and maxed on the 6th; bomb counter reached $48.

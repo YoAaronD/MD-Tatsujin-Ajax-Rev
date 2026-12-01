@@ -33,6 +33,10 @@ RBF         = opt('RBF', 'zerowing_ajaxrev')   # forked core's RBF name (512 KB 
 FOCUS       = opt('FOCUS', 1)          # buttons 1/3 = focus/rapid as above
 FOCUS_SPEED = opt('FOCUS_SPEED', 13)   # fixed ship speed while focusing (original start speed)
 SHOT_RATE   = opt('SHOT_RATE', 5)      # frames between auto shots, focus and rapid (MD rapid: 5)
+# Ruleset values (in-place edits; the RULES option will make them runtime switches later)
+CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 3)   # P chips per power level; original 5
+BASE_SPEED  = opt('BASE_SPEED', 0x11)  # ship speed at spawn (17 = one S step); original $0D (13)
+BOMB_FRAMES = opt('BOMB_FRAMES', 0x48) # bomb object lifetime; original $40 (64). +12.5% like the MD (48 -> 54)
 # New code lives above the original 256 KB: the forked MiSTer core maps Truxton's program
 # window as 512 KB ($000000-$07FFFF). Not covered by any of the game's checksums.
 CODE_ORG    = opt('CODE_ORG', 0x40000)
@@ -143,6 +147,16 @@ def build(rom):
     if FOCUS:
         patch(rom, 0x5B34, '3010 7218 0800 0004', jsr_nop(a.labels['focus_in'], 8), 'focus: input')
         patch(rom, 0x5BB2, 'D06E 0034 3D40 0010', jsr_nop(a.labels['focus_speed'], 8), 'focus: speed')
+    if CHIPS_PER_LEVEL != 5:
+        assert 1 <= CHIPS_PER_LEVEL <= 7
+        patch(rom, 0x6AFE, '7205', struct.pack('>H', 0x7200 | CHIPS_PER_LEVEL), 'P chips per level (chip handler)')
+        patch(rom, 0x68CA, '0004', struct.pack('>H', CHIPS_PER_LEVEL - 1), 'P item: "next chip levels up" sprite when chips == per-level - 1')
+        patch(rom, 0x51EE, '0C50 0005', struct.pack('>HH', 0x0C50, CHIPS_PER_LEVEL), 'P chips per level (death: full counter cleared)')
+    if BASE_SPEED != 0x0D:
+        patch(rom, 0x5E30, '000D', struct.pack('>H', BASE_SPEED), 'spawn speed (player template +$10)')
+        patch(rom, 0x5E54, '000D', struct.pack('>H', BASE_SPEED), 'spawn speed level (player template +$34)')
+    if BOMB_FRAMES != 0x40:
+        patch(rom, 0x662C, '0C41 0040', struct.pack('>HH', 0x0C41, BOMB_FRAMES), 'bomb lifetime')
     return bytes(checksums.fix(rom))
 
 # ---------------------------------------------------------------- outputs

@@ -24,14 +24,14 @@ collecting S; focus replaced it), a last-life power boost.
 
 | Rule | Design | Original | MD | Arcade | PCE |
 |---|---|---|---|---|---|
-| P chips per power level | 3 | 5 | done | todo | todo |
+| P chips per power level | 3 | 5 | done | trial | todo |
 | Chip carriers | **in trial**. MD release: every other P-chip carrier drops nothing (with 3 chips per level that is about 6 carriers per level, slightly slower than the original's 5); MD trial: every carrier drops, with the useless-item rule below. Only P-chip carriers were ever halved | every time | release: halved; trial: every carrier | todo | todo |
-| Chip stock once maxed | capped at 6; a chip at full stock gives the game's own 5000 bonus | uncapped | done | todo | todo |
-| Starting speed | one level up (17) | 13 | done | todo | todo |
+| Chip stock once maxed | capped at 6; a chip at full stock gives the game's own 5000 bonus | uncapped | done | ? (the arcade keeps no stock: every chip after max already gives 5000) | todo |
+| Starting speed | one level up (17) | 13 | done | trial | todo |
 | Top speed | **undecided**: original 38, cap 29, or a softer last step 29 -> 33 | 38 | ? (trial builds) | ? | ? |
 | Useless carrier items | become useful: S at top speed / P at full stock -> bomb, own-colour weapon -> P chip | 5000 bonus | trial (`SMART_DROPS`) | todo | todo |
 | Bombs at start | 3 | 3 | done | n/a (already 3) | todo |
-| Bomb blast | 54 frames | 48 | done | todo | todo |
+| Bomb blast | 54 frames | 48 | done | trial (arcade original 64 frames -> 72, the same +12.5%) | todo |
 | Booster | the exhaust flame destroys weak enemies behind the ship and damages tougher ones | none | done | todo | todo |
 | Bosses vs blue | 85% of their original HP against blue | 100% | done | todo (re-measure) | todo |
 
