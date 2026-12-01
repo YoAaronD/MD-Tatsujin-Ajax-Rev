@@ -1,7 +1,7 @@
 # Tatsujin Ajax Rev. (arcade) - reverse-engineering notes
 
 MAME set `truxton` (Toaplan TP-O13B, 1988). All addresses are 68000 addresses in the
-interleaved program image unless marked Z80. MD facts from MD-Tatsujin-Redux are only a guide.
+interleaved program image unless marked Z80. MD facts (`../md/NOTES.md`) are only a guide.
 
 ## ROM set
 | File | Role |
