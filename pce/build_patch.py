@@ -32,6 +32,10 @@ MUSIC_PRIORITY = False           # trials E/F; sounded choppy (effects cut into 
 MUSIC_PRIORITY_CHANNELS = 0x30   # PSG channel bits (4 and 5)
 MUSIC_PRIORITY_MIN_VOL = 1       # music volume (0-31) at or above which an effect may not start
 
+# Music first: no effect may start while music is playing (any music track on). Effects still play when the music
+# is stopped (death explosion, silent moments). Overrides the channel-5 settings below in practice.
+MUSIC_FIRST = True
+
 # Effects channel. All small effects play on PSG channel 5 only (their channel-4 layer is dropped, channel-4-only
 # effects move to 5), so the drums on channel 4 are never interrupted. The six-channel effects ($23 $28 $29) stay.
 EFFECTS_ON_CH5 = True
@@ -42,7 +46,7 @@ PRIORITY = {0x1D: 1, 0x1E: 1, 0x1F: 1, 0x20: 1,   # shots (blue start, blue hum,
             0x23: 4, 0x28: 4, 0x29: 4}              # six-channel effects; everything else 3
 # Channel 5 belongs to the effects: the music's channel-5 part (toms, hats) is muted all the time, so nothing
 # switches in and out. False = the music's channel-5 part plays whenever no effect is sounding.
-MUTE_MUSIC_CH5 = True
+MUTE_MUSIC_CH5 = False           # True in trial G
 
 FREE_BANK9 = 0x7F00              # 9:7EFE-7FFF is $FF padding (no references); used for new driver code
 
@@ -145,7 +149,7 @@ def build(src):
         add_music_priority(r)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
-    if EFFECT_PRIORITY or MUTE_MUSIC_CH5:
+    if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST:
         add_effect_channel_code(r)
     return bytes(src), bytes(r.d), r
 
@@ -169,16 +173,27 @@ def add_effect_channel_code(r):
     PRI = 0x36F0                                 # free RAM (never written after boot): priority of current ch5 effect
     # prio: replaces 8:4D8A-4D91 (LDY #$FF / STY $0801 / STY $36C3). A = sound id (music < $10).
     a.label('prio')
-    if EFFECT_PRIORITY:
-        a.db(0xC9, 0x10); a.br(0x90, 'p_go')     # CMP #$10 / BCC go (music)
+    if EFFECT_PRIORITY or MUSIC_FIRST:
+        a.db(0xC9, 0x10); a.br(0x90, 'p_music')  # CMP #$10 / BCC (music)
         a.db(0x48, 0xAA)                         # PHA / TAX
+        if MUSIC_FIRST:
+            a.db(0xA5, 0xBD, 0x29, 0x3F)         # LDA $BD / AND #$3F: any music track on?
+            a.br(0xD0, 'p_reject')
         a.abs(0xBD, 'ptab_m10')                  # LDA ptab-$10,X
-        a.br((0x5F, 0xBE), 'p_take')             # BBR5 $BE: no effect on channel 5
-        a.abs(0xCD, PRI); a.br(0xB0, 'p_take')   # CMP current / BCS take
+        if EFFECT_PRIORITY:
+            a.br((0x5F, 0xBE), 'p_take')         # BBR5 $BE: no effect on channel 5
+            a.abs(0xCD, PRI); a.br(0xB0, 'p_take')   # CMP current / BCS take
+        else:
+            a.br(0x80, 'p_take')
+        a.label('p_reject')
         a.db(0x68, 0x68, 0x68, 0x60)             # PLA x3 / RTS: drop the request (return from $4D61)
         a.label('p_take')
         a.abs(0x8D, PRI)                         # STA current
         a.db(0x68)                               # PLA
+        a.br(0x80, 'p_go')
+        a.label('p_music')
+        if MUSIC_FIRST:                          # a new song ends any effect still playing
+            a.db(0x64, 0xBE); a.abs(0x9C, 0x36BE)    # STZ $BE / STZ $36BE
     a.label('p_go')
     a.db(0xA0, 0xFF); a.abs(0x8C, 0x0801); a.abs(0x8C, 0x36C3)
     a.db(0x60)

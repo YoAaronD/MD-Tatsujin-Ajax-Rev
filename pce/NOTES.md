@@ -92,6 +92,14 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - Game-level filter `$E2ED` still keeps only the lowest id per frame, so a shot ($1F/$20) beats a hit ($21)
   in the same frame. Possible follow-up.
 
+### Music first (MUSIC_FIRST; trial I, current default)
+- Playtester decision (2026-12-02): give full priority to music; the PCE can't fit the effects without hurting it.
+- In the priority hook: an effect (id >= $10) is refused while any music track is on (`$BD & $3F`). A music
+  request clears `$BE`/`$36BE`, so a song never starts under the tail of an effect (death $28 overlapped the
+  respawn music by 46 frames before this).
+- Effects still play while the music is stopped: death ($28/$29) and the explosions around it.
+- Measured (50 s with deaths): 0 music frames covered by effects.
+
 ## Player
 - `$54` lives. `$56` bombs (refilled from `$4B` on respawn). `$57` = respawn grace: the collision test
   `1:4AEB` skips the death while it is nonzero (poke `$57` = 1 for invincible test runs).
@@ -125,6 +133,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   default) CRC32 `F3C21306`.
 - Trial G (effects own channel 5, music ch5 part muted; default) CRC32 `048B8F49`; trial H (effects on channel 5
   only, music ch5 part plays when no effect) CRC32 `E727BE7C`. Both: green own sound, priority on.
+- Trial I (music first) CRC32 `17BBA242`.
 - Nothing above has been heard on real hardware or a reference emulator yet.
 
 ## Open decisions
