@@ -88,12 +88,12 @@ Set **RULES: ORIGINAL** in Options to turn every Ajax Rev. gameplay change off a
 ## Credits
 
 - Original game: Toaplan, 1988. Mega Drive version: Sega, 1989.
-- kyledlester for beta testing and support :flex emoji:
+- kyledlester for beta testing, all the shmup labbing, and support :flex emoji:
 - Andy at Mercy for the Tatsujin inspired work
 
 ## Note on AI usage
 
-Many, many hours were spent by me in planning, sprite work, research, play testing, and poring over Assembly during this project. Hundreds of hours were spent playing Mega Drive Tatsujin over many years, also by me, though unknowingly in relation to this project throughout that time. Most of the work of reverse engineering the game and writing the 68000 patch code was done with the assistance of AI tooling. Every build of the game was play tested by me, often to completion, and every change was made at my direction. 
+Many, many hours were spent on planning, sprite work, research, play testing, and poring over Assembly during this project. The majority of the work of reverse engineering the game and writing the 68000 patch code was done with the assistance of AI tooling. Every balance, tweak, and adjustment was informed by hundreds of hours of playing the various versions of Tatsujin (and countless other STGs) over decades, experience which no AI could ever reproduce. Further, every build of the game was play tested by me, often to completion, and every change was made at my direction. Finally, if it matters, in real life, my career is in software engineering. :) 
 
 ## Building from source
 
