@@ -205,6 +205,25 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   first frame of an explosion (draw order). The ship doesn't bank on PCE: no oval.
 - RAM scratch `$36FC-$36FE` (disc test).
 
+## Booster (BOOSTER)
+- Enemies with bodies run `1:4A6F` each frame: `JSR $4D54` (box to zero page), `$4BD8` (player shots), `$4B4F`
+  (bomb), then `JSR $4AEB` (player contact, `1:4A7D`) unless their HP is negative. Bullets run `1:4AD7` instead.
+- Stage 1 enemy HP at spawn: 0-5 (popcorn, small fliers), 11, 23, 35, 63, 79, 127, 229, 299. Red shot damage 1-2.
+- Hook `1:4A7D` -> booster (RAM code): flame box x +-4, y +8..+20 from the ship centre (MD: 14 px behind, half-height
+  6, half-width 4); hit if the enemy box overlaps it and the enemy centre is >= 8 px behind. HP <= 35 (BOOST_WEAK_HP,
+  the MD's <= 72 share of the range): killed through the game's own kill path (as `4C55`: death handler, sound $19,
+  `JMP $5123`); tougher: -1 HP per 3 frames. Then the original contact test.
+- pcesim (ship steered to sit just above the nearest enemy, 100 s): ORIGINAL 0 flame kills / 93 body contacts;
+  AJAX REV. 17 flame kills (enemy centres 16-30 px below the ship, never beside or ahead) / 67 contacts.
+
+## RAM code
+- Bank 5's free space ran out. Booster + damage hooks are assembled for RAM `$3800` (RAM_CODE) and stored in bank
+  $0E; the new pad routine (every vblank from boot) now ends via a 16-byte stub at `0:E125-E134` (the unreachable
+  tail of the original pad routine) that maps bank $0E, copies the code once (flag `$36FF` = $5A) and continues at
+  `$E135`. `$36C4-$3FFF` is never written by the game; a soft reset clears RAM and the next vblank reloads.
+- Test trap: states saved from another ROM have no RAM code; inject it (pcesim `boss.py` ram_inject) or the first
+  hook runs zeros (BRK).
+
 ## Damage
 - Enemy HP: 16-bit `$2380,X` (lo) / `$23B0,X` (hi); dies when negative (-> `$22C0/$22F0` handler, `JMP $5123`).
 - Red/green shots `1:4C41`: shot objects (slots 4-$12) hit enemy X: HP -= shot `$2380,Y` + 1 (CLC/SBC);
@@ -233,6 +252,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- Booster trial `27F73F90` (release `1AE98198` + BOOSTER).
 - Release `8778C3F3` -> `1AE98198` (the sound hook also stores the current song). Trials: weapon bonus modes
   `2F619CB9`, blue boss HP 85 `F42B2EDD`.
 - Hitbox trial `tatsujin ajax rev (hitbox).pce` CRC32 `040F94CA` (release `8778C3F3` + HITBOX_DISC).

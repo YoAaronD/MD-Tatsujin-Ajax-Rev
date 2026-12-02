@@ -68,6 +68,10 @@ SHIP_SPEED_DEFAULT = 3           # 1-5 = speed levels 0-4 (MD 13/17/22/29/38); 3
 CARRIER_PATTERN = '10110'        # P-chip carriers in turn: 1 = P chip, 0 = S chip (5000 under FIXED_SPEED); '' = original
 RAM_CARRIER = 0x36F9             # position in CARRIER_PATTERN
 BOMB_FRAMES = 89                 # original 79 ($4F); MD/arcade rule +12.5%
+BOOSTER = True                   # exhaust flame: box 8x12 px, 14 px behind the ship centre (MD design)
+BOOST_WEAK_HP = 35               # enemies with HP <= this die in the flame; tougher ones lose 1 HP per 3 frames
+BOOST_MIN_BEHIND = 8             # enemy centre must be this far behind the ship centre (no side hits)
+RAM_BOOSTCNT = 0x3702            # frame counter for the tough-enemy rate
 WEAPON_BONUS = True              # +25% damage (an extra hit per 4) in one mode: red focus, green rapid, blue focus
 BLUE_BOSS_HP = 85                # % of boss HP against blue (applied as extra damage while the boss music plays)
 RAM_SONG = 0x3700                # current song id (written by the sound hook); 7 = boss music
@@ -87,6 +91,8 @@ MK_PAT_BANK, MK_PAT_OFF = 0x0E, 0x16E0   # marker pattern (128 bytes) in bank $0
 # arcade marker index -> ship palette index (0 red / 1 green / 2 blue share this layout; 12/13 = animated flame)
 MK_MAP = {1: 5, 2: 4, 3: 15, 4: 14, 5: 3, 6: 6, 7: 2, 8: 7, 9: 8, 10: 7}
 
+RAM_CODE = 0x3800                # gameplay code copied into RAM at boot ($36C4-$3FFF is never written after the boot clear)
+RAM_CODE_FLAG = 0x36FF           # $5A once copied
 FREE_BANK9 = 0x7F00
 FREE_BANK5 = 0xDDE0              # 5:BDDE-BFFF $FF padding; banks 1-5 sit at $4000-$DFFF whenever gameplay code runs
 FREE_BANK0 = 0xFF20              # 0:FF19-FFDF is $FF padding before the vectors              # 9:7EFE-7FFF is $FF padding (no references); used for new driver code
@@ -193,6 +199,7 @@ def build(src):
     add_gameplay_rules(r)
     if HITBOX_DISC:
         add_hitbox(r)
+    add_ram_loader(r)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
     if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST or SILENT_SHOTS:
@@ -389,6 +396,43 @@ def add_gameplay_rules(r):
         a.abs(0xAD, RAM_RULES); a.br(0xD0, 'bf_o')
         a.abs(0xBD, 0x2B60); a.db(0xC9, BOMB_FRAMES, 0x60)
         a.label('bf_o'); a.abs(0xBD, 0x2B60); a.db(0xC9, 0x4F, 0x60)
+    gameplay_a = a
+    a = Asm(RAM_CODE)                            # booster + damage: run from RAM (copied at boot)
+    if BOOSTER:
+        used = True
+        # replaces JSR $4AEB at 1:4A7D (per enemy, after its box is in zero page: L $32 T $35 R $29 B $2C)
+        T0, T1 = 0x36FC, 0x36FD
+        a.label('bo_out'); a.abs(0x4C, 0x4AEB)                                   # near exit for early branches
+        a.label('boost')
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'bo_out')
+        a.abs(0xAD, 0x2230); a.db(0xC9, 0x58); a.br(0xD0, 'bo_out')            # ship flying
+        a.abs(0xAD, 0x2200); a.db(0xC9, 0x8D); a.br(0xD0, 'bo_out')
+        a.abs(0xAD, 0x2980); a.db(0x18, 0x69, 7); a.abs(0x8D, T0)               # cx
+        a.abs(0xAD, 0x29E0); a.db(0x18, 0x69, 7); a.abs(0x8D, T1)               # cy
+        # x overlap: L < cx+4 and R > cx-4
+        a.abs(0xAD, T0); a.db(0x18, 0x69, 4, 0xC5, 0x32); a.br(0x90, 'bo_out'); a.br(0xF0, 'bo_out')
+        a.abs(0xAD, T0); a.db(0x38, 0xE9, 4, 0xC5, 0x29); a.br(0xB0, 'bo_out')
+        # y overlap: T < cy+20 and B > cy+8
+        a.abs(0xAD, T1); a.db(0x18, 0x69, 20, 0xC5, 0x35); a.br(0x90, 'bo_out'); a.br(0xF0, 'bo_out')
+        a.abs(0xAD, T1); a.db(0x18, 0x69, 8, 0xC5, 0x2C); a.br(0xB0, 'bo_out')
+        # behind: (T+B)/2 >= cy + MIN_BEHIND
+        a.db(0x18, 0xA5, 0x35, 0x65, 0x2C, 0x6A, 0x38); a.abs(0xED, T1)
+        a.db(0xC9, BOOST_MIN_BEHIND); a.br(0x90, 'bo_out2')
+        # weak -> kill; tough -> 1 HP per 3 frames
+        a.abs(0xBD, 0x23B0); a.br(0xD0, 'bo_tough')
+        a.abs(0xBD, 0x2380); a.db(0xC9, BOOST_WEAK_HP + 1); a.br(0xB0, 'bo_tough')
+        a.label('bo_kill')
+        a.db(0x68, 0x68)                                                        # drop our return (as 4C55)
+        a.abs(0xBD, 0x22C0); a.abs(0x9D, 0x2200); a.abs(0xBD, 0x22F0); a.abs(0x9D, 0x2230)
+        a.abs(0x9E, 0x26E0); a.db(0x64, 0x39)
+        a.db(0xA9, 0x19); a.abs(0x20, 0xE2ED)
+        a.abs(0x4C, 0x5123)
+        a.label('bo_tough')
+        a.abs(0xEE, RAM_BOOSTCNT); a.abs(0xAD, RAM_BOOSTCNT); a.db(0xC9, 3); a.br(0x90, 'bo_out2')
+        a.abs(0x9C, RAM_BOOSTCNT)
+        a.db(0x38); a.abs(0xBD, 0x2380); a.db(0xE9, 0x01); a.abs(0x9D, 0x2380)
+        a.abs(0xBD, 0x23B0); a.db(0xE9, 0x00); a.abs(0x9D, 0x23B0); a.br(0x30, 'bo_kill')
+        a.label('bo_out2'); a.abs(0x4C, 0x4AEB)
     if WEAPON_BONUS or BLUE_BOSS_HP != 100:
         used = True
         # A = extra-damage step (out of 64) for the current hit; C set when the accumulator wraps = extra hit
@@ -432,6 +476,8 @@ def add_gameplay_rules(r):
         a.db(0x38); a.abs(0xBD, 0x2380); a.db(0xE9, 0x01); a.abs(0x9D, 0x2380)
         a.abs(0xBD, 0x23B0); a.db(0xE9, 0x00); a.abs(0x9D, 0x23B0)
         a.label('db_done'); a.abs(0xBD, 0x23B0); a.db(0x60)
+    ram_a = a
+    a = gameplay_a
     # movement speed (replaces the controls' focus hook target): A = direction*2
     a.label('speed')
     a.db(0x48); a.abs(0xAD, 0x36F1); a.br(0xF0, 'sp_nf')
@@ -448,7 +494,9 @@ def add_gameplay_rules(r):
     assert a.org + len(code) <= 0xE000, hex(a.org + len(code))
     r.patch(5, FREE_BANK5, b'\xFF' * len(code), code, 'gameplay rules code (bank 5)')
     r.bank5_pc = FREE_BANK5 + len(code)
-    L = a.labels
+    r.ram_code = ram_a.done()
+    assert RAM_CODE + len(r.ram_code) <= 0x4000
+    L = dict(a.labels); L.update(ram_a.labels)
     def jsr(bank, addr, orig, label, note, pad=0):
         t = L[label]; r.patch(bank, addr, orig, [0x20, t & 0xFF, t >> 8] + [0xEA] * pad, note)
     if CHIPS_PER_LEVEL != 5:
@@ -463,6 +511,8 @@ def add_gameplay_rules(r):
     if BOMB_FRAMES != 79:
         jsr(1, 0x5F73, [0xA9, 0x4F, 0x9D, 0x60, 0x2B], 'bombinit', 'bomb blast length', pad=2)
         jsr(1, 0x5F99, [0xBD, 0x60, 0x2B, 0xC9, 0x4F], 'bombfirst', 'bomb first frame', pad=2)
+    if BOOSTER:
+        jsr(1, 0x4A7D, [0x20, 0xEB, 0x4A], 'boost', 'enemy vs player -> booster flame first')
     if WEAPON_BONUS or BLUE_BOSS_HP != 100:
         assert SILENT_SHOTS or EFFECT_PRIORITY or MUSIC_FIRST, 'RAM_SONG needs the sound priority hook'
         jsr(1, 0x4C41, [0x18, 0xBD, 0x80, 0x23, 0xF9, 0x80, 0x23, 0x9D, 0x80, 0x23, 0xBD, 0xB0, 0x23, 0xE9, 0x00, 0x9D, 0xB0, 0x23],
@@ -572,6 +622,7 @@ def add_hitbox(r):
     code = a.done()
     assert len(code) <= 2336
     r.patch(MK_PAT_BANK, a.org, b'\xFF' * len(code), code, 'hitbox marker code + pattern (bank $0E padding)')
+    r.b0e_pc = a.org + len(code)
     L = a.labels
     # ---- fixed-bank stub at the sprite renderer: start writes at entry 5 and write the marker first
     s5 = Asm(0xFFCC)
@@ -586,6 +637,36 @@ def add_hitbox(r):
     r.patch(0, 0xF8F9, [0xA9, 0x18], [0xA9, 0x14], 'sprite renderer starts at entry 5')
     r.patch(0, 0xF90A, [0xA9, 0x3A, 0x85, 0x2B], [0x20, 0xCC, 0xFF, 0xEA], 'renderer -> marker stub')
     r.patch(0, 0xFAD2, [0xE3, 0x41, 0xFC, 0x02, 0x00, 0x30, 0x00], [0xE3, 0x41, 0xFC, 0x02, 0x00, 0x28, 0x00], 'HUD copy: entries 0-4 only')
+
+def add_ram_loader(r):
+    code = getattr(r, 'ram_code', b'')
+    if not code: return
+    org = getattr(r, 'b0e_pc', 0xC000 + MK_PAT_OFF)
+    a = Asm(org)                                 # bank $0E, mapped at MPR6 by the stub
+    a.label('init')
+    a.abs(0xAD, RAM_CODE_FLAG); a.db(0xC9, 0x5A); a.br(0xF0, 'in_r')
+    src = None
+    a.db(0x73); a.fix.append(('abs', len(a.b), 'img')); a.db(0, 0, RAM_CODE & 0xFF, RAM_CODE >> 8, len(code) & 0xFF, len(code) >> 8)  # TII img,RAM_CODE,len
+    a.db(0xA9, 0x5A); a.abs(0x8D, RAM_CODE_FLAG)
+    a.label('in_r'); a.db(0x60)
+    a.label('img'); a.b += code
+    blob = a.done()
+    assert org + len(blob) <= 0xE000
+    r.patch(MK_PAT_BANK, org, b'\xFF' * len(blob), blob, 'RAM code loader + image (bank $0E)')
+    # fixed-bank stub in the dead tail of the original pad routine (0:E125-E134, unreachable since the new controls)
+    st = Asm(0xE125)
+    st.db(0x43, 0x40, 0x48, 0xA9, MK_PAT_BANK, 0x53, 0x40)     # TMA #$40 / PHA / LDA #$0E / TAM #$40
+    st.abs(0x20, a.labels['init'])
+    st.db(0x68, 0x53, 0x40)                                 # PLA / TAM #$40
+    st.abs(0x4C, 0xE135)                                    # continue the vblank handler
+    sc = st.done(); assert len(sc) <= 16
+    orig = bytes(r.d[phys(0, 0xE125):phys(0, 0xE125) + len(sc)])
+    r.patch(0, 0xE125, orig, sc, 'RAM loader stub (dead pad-routine tail)')
+    # the new pad routine ends with JMP $E135: route it through the stub
+    pad_end = bytes([0x4C, 0x35, 0xE1])
+    i = r.d.find(pad_end, phys(0, 0xFF20), phys(0, 0xFFE0))
+    assert i > 0
+    r.patch(0, 0xE000 + (i & 0x1FFF), pad_end, [0x4C, 0x25, 0xE1], 'pad routine -> RAM loader stub')
 
 def add_music_priority(r):
     a = Asm(FREE_BANK9)
