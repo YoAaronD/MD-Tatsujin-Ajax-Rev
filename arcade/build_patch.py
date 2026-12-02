@@ -42,7 +42,7 @@ HITBOX      = opt('HITBOX', 1)         # 14 px disc instead of the 22x23 px box 
 HIT_RADIUS  = opt('HIT_RADIUS', 0x0380) # disc radius in position units (8.8; 1.0 = 2 screen px): 7 px
 MARKER      = opt('MARKER', 1)         # hitbox marker (style A): weapon-coloured core in a dome
 MARKER_SLOT = 240                      # FCU sprite slot, never used by the game (NOTES.md); higher slots are drawn in front, the ship is 229
-MARKER_TILE = 0x3F00                   # 12 blank sprite tiles at the end of the sprite ROMs (3 bank stages x 2x2)
+MARKER_TILE = 0x3F00                   # 20 blank sprite tiles at the end of the sprite ROMs (5 frames x 2x2)
 MARKER_PAL  = 63                       # sprite palette, never used by the game
 # marker palette (art/marker.png slots). Weapon slots: 1 core light, 2 core mid, 6 core centre,
 # 7 core edge. Fixed: 3 rim, 4 outline, 5 inner sparkles. Red = the playtester's art (2026-12-01);
@@ -113,7 +113,8 @@ def load_chips(src, want):
 
 def marker_tiles(c, use_png=True):
     """Hitbox marker, style A (mock-up approved 2026-12-01), drawn in hardware orientation:
-    3 sprites of 2x2 tiles at MARKER_TILE (level / slight bank / full bank). The screen's x axis
+    5 sprites of 2x2 tiles at MARKER_TILE (level, slight left, full left, slight right, full right;
+    the built-in art uses the same frames for both directions). The screen's x axis
     is the hardware y axis, so banking narrows the dome along hardware y: 14 / 12 / 10 px.
     Colours (palette MARKER_PAL): 1 core hi, 2 core lo, 3 rim, 4 outline, 5 inner ring."""
     png = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art', 'marker.png')
@@ -122,7 +123,8 @@ def marker_tiles(c, use_png=True):
         marker_png.png_to_tiles(png, c, MARKER_TILE)
         return
     import math
-    for stage, hw in enumerate((7.0, 6.0, 5.0)):
+    for frame, hw in enumerate((7.0, 6.0, 5.0, 6.0, 5.0)):
+        stage = frame
         for y in range(16):
             for x in range(16):
                 dx, dy = x + 0.5 - 8, y + 0.5 - 8
@@ -312,6 +314,11 @@ def build(rom):
         a.w(0x302E, 0x002E)                                          # move.w 46(a6),d0   bank counter
         a.w(0x0240, 0x0018)                                          # andi.w #$18,d0
         a.w(0xE248)                                                  # lsr.w #1,d0        0/4/8
+        a.bcc_s(BEQ, 'mk_level')
+        a.w(0x082E, 0x0001, 0x001B)                                  # btst #1,27(a6): banking right
+        a.bcc_s(BEQ, 'mk_level')                                     #   (the ship uses the same bit, $5C76)
+        a.w(0x0640, 0x0008)                                          # addi.w #8,d0       12/16: right frames
+        a.L('mk_level')
         a.w(0x0640, MARKER_TILE)                                     # addi.w #tile,d0
         # hidden unless the ship itself is shown: ship tiles are $00-$4F (5 bank poses); the
         # explosion and the invisible respawn frames (bit 15) are >= $50
@@ -431,7 +438,7 @@ def main():
     gnew = {n: bytearray(d) for n, d in gorig.items()}
     if MARKER:
         for n in gnames:   # the tiles must be blank in the original
-            assert not any(gorig[n][MARKER_TILE * 8:(MARKER_TILE + 12) * 8]), n
+            assert not any(gorig[n][MARKER_TILE * 8:(MARKER_TILE + 20) * 8]), n
         marker_tiles(gnew)
     gextra = []
     for k, n in enumerate(gnames):

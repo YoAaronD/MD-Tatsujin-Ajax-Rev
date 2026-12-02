@@ -208,3 +208,9 @@ death; seconds at 57.61 Hz. Stage bosses on the Japanese board are the $82A8 obj
 - Banking also narrows the hit disc: |dx| scaled by 7/6 (slight) or 7/5 (full) before the test.
 - MAME checks: marker centred on the hit disc, follows weapon colour (ship palette changes too),
   narrows while banking, hidden during the explosion, back after respawn; 40k-frame run clean.
+
+## Marker frames by direction (2026-12-01)
+- Five frames (tiles $3F00-$3F13): level, slight left, full left, slight right, full right. The
+  direction is the ship's own flag, +$1B bit 1 (set = banking right on screen; $5C76 picks the
+  ship tiles $30/$40 with it, $10/$20 without). Cosmetic only: the hit disc ignores direction.
+- MAME check: a mark drawn on the right-bank frames showed while moving right, not while moving left.
