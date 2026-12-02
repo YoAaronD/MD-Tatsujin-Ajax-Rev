@@ -24,18 +24,20 @@ No ROM is included in this repo.
 
 ## Intro
 
-*Tatsujin* (*Truxton* in the West) is a landmark 1988 vertical shooting game from legendary STG house Toaplan. It's got a ton of charm, but it's a hard game to love today. The various versions of the game all bring something a bit different to the table, none moreso than the Mega Drive version. 
+*Tatsujin* (*Truxton* in the West) is a landmark 1988 vertical shooting game from legendary STG house Toaplan. It's got a ton of charm, but it's a hard game to love today. If you didn't grow up on it, that ship may have already sailed. Until now... 
 
-Your ship starts out crawling, power-ups trickle in, and when you, it's all gone. Your hitbox is massive and of course invisible. The only way to practice certain segments of the game is to grind it out the old fashioned way. 
+The various versions of the game all bring something a bit different to the table, but none moreso than the Mega Drive version. Maybe it's the music which is quirkily fast, maybe it's the color palette that's a bit brighter than the arcade version, maybe it's the max power red weapon which trivializes enemies coming up from behind or on the side of you. It's just an amazing experience. 
 
-Ajax Rev. keeps the stages, enemies and music but adds the following:
+In all versions of Tatsujin, your ship starts out crawling. Power-ups slowly trickle in, but when you die, it's all gone. This disheartening feeling of starting from zero late in the game is very, very real. Your hitbox is massive (you can literally take a death if a bullet goes near the front of your wings, for example) and of course invisible. The only way to practice certain segments of the game is to grind it out the old fashioned way. It's the toughest love there is in STGs.  
 
-- **Focus and rapid shot.** Hold A for a more powerful(?) shot that slows the ship for threading bullets (micrododging in Tatsujin...?), or C for full-speed rapid fire. 
+Tatsujin Ajax Rev. keeps everything you love about Tatsujin - the visuals, stages, enemies, bosses, and music, but aims to make it more accessible while keeping a substantial degree of challenge:
+
+- **Focus and rapid shot.** Hold A for a more powerful(?) shot that slows the ship for threading bullets (some semblance micrododging in Tatsujin...?), or C for full-speed rapid fire. 
 - **Pick your speed.** Choose one of the original five ship speeds in Options. 
-- **Faster power-ups.** 3 P chips per level instead of 5, and every chip carrier drops something useful.
+- **Faster power-ups.** 3 P chips per level instead of 5. Every chip carrier drops something useful.
 - **A hitbox you can see.** ~60% smaller hitbox with a visual marker in your weapon's color.
 - **Music the way it was meant to be heard.** MD Tatsujin soundtrack was famously composed at 50hz. Thus, it sounds like it's on speed when you listen to it on an NTSC system. Choose 50hz or 60hz in the menu, even on the fly.  
-- **Training mode.** Start at any stage, checkpoint or boss with any weapon and power level. Hold A+B+C+Start to restart instantly.
+- **Training mode.** Start at any stage, checkpoint or boss with any weapon and power level. Hold A+B+C+Start to restart instantly. Of course useful for practicing the original game as well.
 - **Pause menu, music player and real time rank display.**
 - **A handful of other gameplay tweaks and balances.** 
 
@@ -56,7 +58,7 @@ Set **RULES: ORIGINAL** in Options to turn every Ajax Rev. gameplay change off a
 ### Shooting
 - A = focus shot: auto fire at rapid's rate, but the ship moves at a fixed slow speed regardless of your speed setting. Not unlike DDP or Mushi or scores of other modernish STGs.
 - C = rapid shot: auto fire at full movement speed.
-- Weapon damage bonuses?
+- Weapon damage bonuses? Play to find out what works.
 - Bombs are slightly more destructive than normal.
 
 ### Ship and power-ups
