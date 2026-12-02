@@ -36,7 +36,11 @@ FOCUS_SPEED = opt('FOCUS_SPEED', 13)   # fixed ship speed while focusing (origin
 SHOT_RATE   = opt('SHOT_RATE', 5)      # frames between auto shots, focus and rapid (MD rapid: 5)
 # Ruleset values (in-place edits; the RULES option will make them runtime switches later)
 CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 3)   # P chips per power level; original 5
-BASE_SPEED  = opt('BASE_SPEED', 0x11)  # ship speed at spawn (17 = one S step); original $0D (13)
+SHIP_SPEED  = opt('SHIP_SPEED', 3)     # 1-5 = the original's levels 13/17/22/29/38; the ship stays at it all game
+                                       # and every S chip gives the 5000 bonus (MD SHIP SPEED option, default 3)
+SPEEDS      = (0x0D, 0x11, 0x16, 0x1D, 0x26)
+DROPS       = opt('DROPS', 1)          # MD item drops: 3 of 5 P-chip carriers drop a P chip, the other 2 a speed
+CHIP_PATTERN = '10110'                 #   chip (= 5000); an own-colour weapon item becomes a P chip
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x48) # bomb object lifetime; original $40 (64). +12.5% like the MD (48 -> 54)
 HITBOX      = opt('HITBOX', 1)         # 14 px disc instead of the 22x23 px box (bullets and bodies)
 HIT_RADIUS  = opt('HIT_RADIUS', 0x0380) # disc radius in position units (8.8; 1.0 = 2 screen px): 7 px
@@ -62,6 +66,7 @@ PROG_SIZE   = 0x80000
 # new RAM (unreferenced by the game, zero through two loops of play: NOTES.md)
 RAM_FOCUS = 0x81F00   # word: 1 while focus (button 1) is held this frame
 RAM_FCNT  = 0x81F02   # word: frames until the next auto shot
+RAM_DROPIDX = 0x81F04 # word: position in CHIP_PATTERN (P-chip carriers so far, mod 5)
 
 ORIG_CRC = {'b65_11.7k': 0x1A62379A, 'b65_10.7l': 0xAFF5195D,
             'b65_04.20c': 0x8C6FF461, 'b65_03.20b': 0x58B1350B, 'b65_02.20ab': 0x1DD55161, 'b65_01.20a': 0xE974937F}
@@ -351,6 +356,39 @@ def build(rom):
         a.L('mk_cols')                                               # slots 1, 2, 6, 7 per weapon
         for w in ('red', 'green', 'blue'):
             a.w(*(rgb15(*MK_WEAPON[w][k]) for k in (1, 2, 6, 7)))
+    if DROPS:
+        # $6EF8 gives a carrier the next item of the 60-entry rotation ($6F1A) in 25(a6) (8 bomb,
+        # 9 red, 10 green, 11 blue, 12 speed, 13 P chip, 2 = 1UP). Called when a carrier spawns
+        # ($6F9E) or dies ($6FC8, then ori.w #$9130,24(a6) turns it into the item). Its entry jumps
+        # here; the original routine runs from a copy, then the rules adjust 25(a6).
+        pmask = sum(1 << i for i, ch in enumerate(CHIP_PATTERN) if ch == '1')
+        a.L('drop')
+        a.bcc_w(BSR, 'orig_6ef8')                                    # the original draw
+        a.w(0x48E7, 0x6000)                                          # movem.l d1-d2,-(sp)
+        a.w(0x102E, 0x0019)                                          # move.b 25(a6),d0
+        a.w(0x0C00, 0x000D); a.bcc_s(BNE, 'drop_notp')               # P chip carrier?
+        a.w(0x3239, *abs_l(RAM_DROPIDX))                             # move.w (idx).l,d1
+        a.w(0x343C, pmask)                                           # move.w #pattern,d2
+        a.w(0x0302); a.bcc_s(BNE, 'drop_keep')                       # btst d1,d2: 1 = P chip
+        a.w(0x1D7C, 0x000C, 0x0019)                                  # move.b #12,25(a6): speed chip
+        a.L('drop_keep')
+        a.w(0x5241)                                                  # addq.w #1,d1
+        a.w(0x0C41, len(CHIP_PATTERN)); a.bcc_s(BCS, 'drop_idx')
+        a.w(0x7200)                                                  # moveq #0,d1
+        a.L('drop_idx')
+        a.w(0x33C1, *abs_l(RAM_DROPIDX))                             # move.w d1,(idx).l
+        a.bcc_s(BRA, 'drop_done')
+        a.L('drop_notp')                                             # own-colour weapon item -> P chip
+        a.w(0x3239, *abs_l(0x81842))                                 # move.w (weapon).l,d1  0/8/$10
+        a.w(0xE649)                                                  # lsr.w #3,d1
+        a.w(0x0641, 0x0009)                                          # addi.w #9,d1          9/10/11
+        a.w(0xB001); a.bcc_s(BNE, 'drop_done')                       # cmp.b d1,d0
+        a.w(0x1D7C, 0x000D, 0x0019)                                  # move.b #13,25(a6)
+        a.L('drop_done')
+        a.w(0x4CDF, 0x0006)                                          # movem.l (sp)+,d1-d2
+        a.w(0x7000); a.w(0x102E, 0x0019)                            # moveq #0,d0; move.b 25(a6),d0
+        a.w(0x4E75)
+        a.L('orig_6ef8'); a.b += bytes(rom[0x6EF8:0x6F1A])           # unchanged copy (ends in rts)
     code = a.done()
     assert CODE_ORG + len(code) <= CODE_END, 'new code overflows its free block'
     if code:
@@ -370,9 +408,13 @@ def build(rom):
         patch(rom, 0x6AFE, '7205', struct.pack('>H', 0x7200 | CHIPS_PER_LEVEL), 'P chips per level (chip handler)')
         patch(rom, 0x68CA, '0004', struct.pack('>H', CHIPS_PER_LEVEL - 1), 'P item: "next chip levels up" sprite when chips == per-level - 1')
         patch(rom, 0x51EE, '0C50 0005', struct.pack('>HH', 0x0C50, CHIPS_PER_LEVEL), 'P chips per level (death: full counter cleared)')
-    if BASE_SPEED != 0x0D:
-        patch(rom, 0x5E30, '000D', struct.pack('>H', BASE_SPEED), 'spawn speed (player template +$10)')
-        patch(rom, 0x5E54, '000D', struct.pack('>H', BASE_SPEED), 'spawn speed level (player template +$34)')
+    if SHIP_SPEED:
+        sp = SPEEDS[SHIP_SPEED - 1]
+        patch(rom, 0x5E30, '000D', struct.pack('>H', sp), 'ship speed (player template +$10)')
+        patch(rom, 0x5E54, '000D', struct.pack('>H', sp), 'ship speed level (player template +$34)')
+        patch(rom, 0x6AE2, '0C40 0021', struct.pack('>HH', 0x0C40, 0), 'S chip: always the 5000 bonus')
+    if DROPS:
+        patch(rom, 0x6EF8, '2079 0008 18B2', struct.pack('>HI', 0x4EF9, a.labels['drop']), 'item drops: next carrier item')
     if BOMB_FRAMES != 0x40:
         patch(rom, 0x662C, '0C41 0040', struct.pack('>HH', 0x0C41, BOMB_FRAMES), 'bomb lifetime')
     return bytes(checksums.fix(rom))

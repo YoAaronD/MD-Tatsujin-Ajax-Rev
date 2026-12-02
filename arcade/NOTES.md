@@ -214,3 +214,18 @@ death; seconds at 57.61 Hz. Stage bosses on the Japanese board are the $82A8 obj
   direction is the ship's own flag, +$1B bit 1 (set = banking right on screen; $5C76 picks the
   ship tiles $30/$40 with it, $10/$20 without). Cosmetic only: the hit disc ignores direction.
 - MAME check: a mark drawn on the right-bank frames showed while moving right, not while moving left.
+
+## Ship speed and item drops (trial build 7, MD decisions)
+- SHIP_SPEED (default 3 = 22): player template speed words $5E30/$5E54 (spawn and respawn); the S-chip
+  handler's `cmpi.w #$21,d0` at $6AE2 becomes `cmpi.w #0` so every S chip gives the 5000 bonus.
+  Focus still moves at 13. An Options row (1-5) comes with the options menu.
+- Carrier items: 60-entry rotation at $6F1A (words: 8 bomb, 9 red, 10 green, 11 blue, 12 speed, 13 P,
+  2 = 1UP; same counts as the MD), pointer $818B2 (set at $1C12). $6EF8 stores the next one in 25(a6);
+  called at carrier spawn ($6F9E) and at death ($6FC8, then ori.w #$9130,24(a6) makes the item).
+  Item pickup handlers: jump table $6A3C indexed by type (see Shot and items).
+- DROPS: $6EF8's entry jumps to a wrapper that runs a copy of the original, then: a P chip follows
+  CHIP_PATTERN '10110' (P, speed, P, P, speed; counter RAM_DROPIDX $81F04), and a weapon item of the
+  current weapon's colour becomes a P chip. The arcade keeps no P-chip stock, so a P chip at max power
+  gives the 5000 bonus, as the own-colour weapon did.
+- MAME check (30k frames, red, rapid): P carriers gave P S P P S P S P P S; red items -> P chip while red,
+  stayed red while green; speed stayed 22 through every S chip.
