@@ -58,7 +58,19 @@ MUTE_MUSIC_CH5 = False           # True in trial G
 NEW_CONTROLS = True
 SOFT_RESET_FRAMES = 60
 
+# ---- gameplay rules (each a switch; RAM_RULES = 1 (ORIGINAL in Options) turns all of them off at runtime)
+RAM_RULES = 0x36F7               # 0 = AJAX REV., 1 = ORIGINAL ($36C4+ is never written after the boot clear)
+RAM_SPEEDSEL = 0x36F8            # SHIP SPEED option, stored as (choice - default) mod 5 so 0 = default
+CHIPS_PER_LEVEL = 3              # original 5
+OWN_WEAPON_TO_P = True           # own-colour weapon item = a P chip while one is still usable (original 5000)
+FIXED_SPEED = True               # ship speed from the SHIP SPEED option all game; S chips = 5000
+SHIP_SPEED_DEFAULT = 3           # 1-5 = speed levels 0-4 (MD 13/17/22/29/38); 3 = level 2 ("22")
+CARRIER_PATTERN = '10110'        # P-chip carriers in turn: 1 = P chip, 0 = S chip (5000 under FIXED_SPEED); '' = original
+RAM_CARRIER = 0x36F9             # position in CARRIER_PATTERN
+BOMB_FRAMES = 89                 # original 79 ($4F); MD/arcade rule +12.5%
+
 FREE_BANK9 = 0x7F00
+FREE_BANK5 = 0xDDE0              # 5:BDDE-BFFF $FF padding; banks 1-5 sit at $4000-$DFFF whenever gameplay code runs
 FREE_BANK0 = 0xFF20              # 0:FF19-FFDF is $FF padding before the vectors              # 9:7EFE-7FFF is $FF padding (no references); used for new driver code
 
 # ---------------------------------------------------------------- helpers
@@ -160,6 +172,7 @@ def build(src):
         add_music_priority(r)
     if NEW_CONTROLS:
         add_controls(r)
+    add_gameplay_rules(r)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
     if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST or SILENT_SHOTS:
@@ -299,6 +312,96 @@ def add_controls(r):
     r.patch(0, 0xE0F0, orig[:3 + len(hcode)], bytes([0x4C, p & 0xFF, p >> 8]) + hcode, 'pad read -> new controls; helpers')
     sp = SPEED
     r.patch(1, 0x58CD, [0x05, 0x5E, 0xA8], [0x20, sp & 0xFF, sp >> 8], 'movement speed -> focus')
+
+def add_gameplay_rules(r):
+    a = Asm(FREE_BANK5)
+    used = False
+    if CHIPS_PER_LEVEL != 5:
+        used = True
+        a.label('chipcmp')                       # 2:71FB INC A / CMP #5  ->  INC A / CMP #n (rules)
+        a.db(0x1A, 0x48); a.abs(0xAD, RAM_RULES); a.br(0xD0, 'cc_o')
+        a.db(0x68, 0xC9, CHIPS_PER_LEVEL, 0x60)
+        a.label('cc_o'); a.db(0x68, 0xC9, 0x05, 0x60)
+        a.label('chipspr')                       # 2:71D0 LDA $55 / CMP #4 (sprite of the last chip before a level)
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'cs_o')
+        a.db(0xA5, 0x55, 0xC9, CHIPS_PER_LEVEL - 1, 0x60)
+        a.label('cs_o'); a.db(0xA5, 0x55, 0xC9, 0x04, 0x60)
+    if OWN_WEAPON_TO_P:
+        used = True
+        a.label('ownwpn')                        # 2:72E1 (own colour): JMP $72E4 (5000) -> P chip while usable
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'ow_b')
+        a.db(0xA5, 0x5D, 0xC9, 0x02); a.br(0xB0, 'ow_b')   # power maxed -> bonus
+        a.abs(0x4C, 0x71F9)                      # P chip pickup
+        a.label('ow_b'); a.abs(0x4C, 0x72E4)
+    if FIXED_SPEED:
+        used = True
+        a.label('schip')                         # 2:714A LDA $5E / BMI bonus
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'sc_o')
+        a.label('sc_bonus'); a.db(0x68, 0x68); a.abs(0x4C, 0x72E4)
+        a.label('sc_o'); a.db(0xA5, 0x5E); a.br(0x30, 'sc_bonus'); a.db(0x60)
+    if CARRIER_PATTERN:
+        used = True
+        a.label('pdrop')                         # 2:719E JSR $E82F (P-carrier item choice)
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'pd_o')
+        a.db(0xA5, 0x5D, 0xC9, 0x02); a.br(0x90, 'pd_n')            # not maxed -> pattern
+        a.db(0xA5, 0x55, 0xC9, CHIPS_PER_LEVEL - 1); a.br(0x90, 'pd_n')
+        a.abs(0x4C, 0xE83B)                      # fully powered: the original random weapon item
+        a.label('pd_n')
+        a.abs(0xAC, RAM_CARRIER); a.abs(0xB9, 'cpat')
+        a.db(0xC8, 0xC0, len(CARRIER_PATTERN)); a.br(0x90, 'pd_k'); a.db(0xA0, 0x00)
+        a.label('pd_k'); a.abs(0x8C, RAM_CARRIER)
+        a.db(0xC9, 0x00); a.br(0xF0, 'pd_s')
+        a.abs(0x4C, 0xE852)                      # P chip
+        a.label('pd_s')
+        a.db(0xA9, 0x14, 0x85, 0x26, 0xA9, 0x71, 0x85, 0x27, 0x60)   # S chip spawn $7114
+        a.label('pd_o'); a.abs(0x4C, 0xE82F)
+        a.label('cpat')
+        for ch in CARRIER_PATTERN: a.db(1 if ch == '1' else 0)
+    if BOMB_FRAMES != 79:
+        used = True
+        a.label('bombinit')                      # 1:5F73 LDA #$4F / STA $2B60,X
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'bi_o')
+        a.db(0xA9, BOMB_FRAMES); a.br(0x80, 'bi_s')
+        a.label('bi_o'); a.db(0xA9, 0x4F)
+        a.label('bi_s'); a.abs(0x9D, 0x2B60); a.db(0x60)
+        a.label('bombfirst')                     # 1:5F99 LDA $2B60,X / CMP #$4F (first frame of the blast)
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'bf_o')
+        a.abs(0xBD, 0x2B60); a.db(0xC9, BOMB_FRAMES, 0x60)
+        a.label('bf_o'); a.abs(0xBD, 0x2B60); a.db(0xC9, 0x4F, 0x60)
+    # movement speed (replaces the controls' focus hook target): A = direction*2
+    a.label('speed')
+    a.db(0x48); a.abs(0xAD, 0x36F1); a.br(0xF0, 'sp_nf')
+    a.db(0x68, 0xA8, 0x60)                       # focus: level 0
+    a.label('sp_nf')
+    if FIXED_SPEED:
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'sp_orig')
+        a.db(0xDA); a.abs(0xAE, RAM_SPEEDSEL); a.abs(0xBD, 'spdtab'); a.db(0x85, 0x5E, 0xFA)   # $5E = chosen level; X kept
+    a.label('sp_orig')
+    a.db(0x68, 0x05, 0x5E, 0xA8, 0x60)
+    a.label('spdtab')
+    for sel in range(5): a.db((((SHIP_SPEED_DEFAULT - 1 + sel) % 5)) * 0x20)
+    code = a.done()
+    assert a.org + len(code) <= 0xE000, hex(a.org + len(code))
+    r.patch(5, FREE_BANK5, b'\xFF' * len(code), code, 'gameplay rules code (bank 5)')
+    L = a.labels
+    def jsr(bank, addr, orig, label, note, pad=0):
+        t = L[label]; r.patch(bank, addr, orig, [0x20, t & 0xFF, t >> 8] + [0xEA] * pad, note)
+    if CHIPS_PER_LEVEL != 5:
+        jsr(2, 0x71FB, [0x1A, 0xC9, 0x05], 'chipcmp', 'P chips per level')
+        jsr(2, 0x71D0, [0xA5, 0x55, 0xC9, 0x04], 'chipspr', 'last-chip sprite', pad=1)
+    if OWN_WEAPON_TO_P:
+        t = L['ownwpn']; r.patch(2, 0x72E1, [0x4C, 0xE4, 0x72], [0x4C, t & 0xFF, t >> 8], 'own-colour weapon item')
+    if FIXED_SPEED:
+        jsr(2, 0x714A, [0xA5, 0x5E, 0x30, 0x0D], 'schip', 'S chip', pad=1)
+    if CARRIER_PATTERN:
+        jsr(2, 0x719E, [0x20, 0x2F, 0xE8], 'pdrop', 'P-carrier drop pattern')
+    if BOMB_FRAMES != 79:
+        jsr(1, 0x5F73, [0xA9, 0x4F, 0x9D, 0x60, 0x2B], 'bombinit', 'bomb blast length', pad=2)
+        jsr(1, 0x5F99, [0xBD, 0x60, 0x2B, 0xC9, 0x4F], 'bombfirst', 'bomb first frame', pad=2)
+    t = L['speed']
+    # the controls hook already points 1:58CD at the fixed-bank speed helper; repoint it here
+    cur = bytes(r.d[phys(1, 0x58CD):phys(1, 0x58CD) + 3])
+    r.patch(1, 0x58CD, cur, [0x20, t & 0xFF, t >> 8], 'movement speed -> focus / fixed speed')
 
 def add_music_priority(r):
     a = Asm(FREE_BANK9)

@@ -50,7 +50,7 @@ static uint32_t *cov;          /* per physical ROM byte: logical addr+1 of last 
 static uint32_t hits[65536];   /* per logical PC */
 static uint32_t trace[65536]; static int trace_i;
 static uint16_t bpc[16]; static int nbpc;
-typedef struct { uint32_t frame; uint16_t pc; uint8_t a, x, y, bank; } BLog;
+typedef struct { uint32_t frame; uint16_t pc; uint8_t a, x, y, bank; uint8_t mpr[8]; } BLog;
 static BLog blog[65536]; static int blog_n;
 typedef struct { uint32_t frame; uint16_t cyc; uint8_t reg, val, ch; uint16_t pc; uint8_t bank; } PsgLog;
 static PsgLog *plog; static int plog_n, plog_cap;
@@ -358,7 +358,7 @@ static int step(void) {
     uint8_t bnk = S.mpr[pc0 >> 13];
     if (bnk < 0x80 && cov) { uint32_t ph = ROMSZ == 0x60000 ? ((bnk < 0x40 ? ((uint32_t)(bnk & 0x1F) << 13) : 0x40000 + ((uint32_t)(bnk & 0x0F) << 13)) | (pc0 & 0x1FFF)) : (((uint32_t)bnk << 13) | (pc0 & 0x1FFF)) % ROMSZ; cov[ph] = pc0 + 1; }
     hits[pc0]++;
-    for (int i = 0; i < nbpc; i++) if (bpc[i] == pc0 && blog_n < 65536) { BLog *e = &blog[blog_n++]; e->frame = (uint32_t)S.frame; e->pc = pc0; e->a = S.a; e->x = S.x; e->y = S.y; e->bank = bnk; }
+    for (int i = 0; i < nbpc; i++) if (bpc[i] == pc0 && blog_n < 65536) { BLog *e = &blog[blog_n++]; e->frame = (uint32_t)S.frame; e->pc = pc0; e->a = S.a; e->x = S.x; e->y = S.y; e->bank = bnk; memcpy(e->mpr, S.mpr, 8); }
     trace[trace_i++ & 65535] = pc0 | (uint32_t)bnk << 16 | (uint32_t)S.s << 24;
     uint8_t op = fetch();
     int tflag = S.p & FT; S.p &= ~FT;

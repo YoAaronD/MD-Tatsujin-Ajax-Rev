@@ -149,6 +149,42 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   D); save states now refuse to load into a different build. Earlier random-movement tests used the scrambled
   directions (no effect on the sound results).
 
+## Items, power, speed, bombs
+- Pickup handlers (bank 2, called when the ship touches an item object; object's collect routine in
+  `$22C0/$22F0`): 1UP `7108` (INC $54 twice) / `70C8`, S chip `714A` ($5E += $20 until $80, then 5000),
+  bomb `7193` (INC $56), P chip `71F9` (`$55` chips 0-4, 5th = `$5D` power +1, max 2; at max = 5000),
+  weapon `72CD` (`$27A0` = colour 0 red / 1 green / 2 blue; own colour = 5000 `72E4`, else `$59` = colour).
+- Item spawn `2:703F`: the carrier's `$2BC0,X` indexes the word table `2:7072` (fixed per carrier in the stage
+  data): S, P*, P*, blue, green, bomb, P*, S, red, P*, S, P*, red, P*, 1UP, `70D2`. P* = `719E`: `JSR $E82F`
+  picks P chip (`71A4`) unless fully powered (`$5D` = 2 and `$55` >= 4), then a random weapon item.
+- No chip stock on PCE (maxed chips = 5000), so the "chip stock" rule is n/a, as on the arcade.
+- Bomb: II held (game I) with slot 3 free (`$2233`) -> `1:5F30` DEC $56, object `1:5F99` lives `$2B60` = $4F
+  (79) frames (`JSR $FDF1` on the first frame, `$FE3D` at the end). Held bomb repeats every 84 frames.
+- Bombs at start: 3 already (respawn loads `$4B`).
+- Banks 1-5 sit at $4000-$DFFF whenever gameplay code runs (checked at the hook sites in pcesim), so new
+  gameplay code goes in `5:DDE0-DFFF` (FREE_BANK5).
+
+### Rules implemented (RAM_RULES `$36F7`: 0 AJAX REV., 1 ORIGINAL; each hook checks it)
+- CHIPS_PER_LEVEL 3: `2:71FB` (INC/CMP #5) and `2:71D0` (last-chip sprite).
+- OWN_WEAPON_TO_P: `2:72E1` -> P chip pickup while `$5D` < 2.
+- FIXED_SPEED: S chip `2:714A` always 5000; movement hook sets `$5E` from SHIP SPEED (RAM_SPEEDSEL `$36F8`,
+  (choice - 3) mod 5; default 3 = level 2). Focus still level 0.
+- CARRIER_PATTERN '10110': `2:719E` -> P or S chip in turn (RAM_CARRIER `$36F9`); fully powered (`$55` >=
+  CHIPS-1) keeps the original random weapon item.
+- BOMB_FRAMES 89: `1:5F73` timer init and `1:5F99` first-frame check.
+- Checked in pcesim by playing (item bot steering onto items): S chip 5000 with speed unchanged; own-colour
+  weapon -> chips +1; third chip -> power +1; P carriers P,S,P,P,S; held bomb repeats 94 frames (84 ORIGINAL);
+  with RAM_RULES = 1 every pickup matches the original ROM frame for frame.
+
+## Damage (for the weapon bonus modes and blue vs bosses; not hooked yet)
+- Enemy HP: 16-bit `$2380,X` (lo) / `$23B0,X` (hi); dies when negative (-> `$22C0/$22F0` handler, `JMP $5123`).
+- Red/green shots `1:4C41`: shot objects (slots 4-$12) hit enemy X: HP -= shot `$2380,Y` + 1 (CLC/SBC);
+  hit sound $21, kill sound $19.
+- Blue lightning `1:4CF9`: HP -= 1 per frame of contact; lock-on sets the target's `$26E0` bit $40 and stores
+  the stream in `$2B00`.
+- `1:4B83`: HP -= table `1:4BB0` by weapon (1, 1, 8) when the enemy's `$26E0` bit $40 is set. Trigger not
+  identified yet.
+
 ## Tools
 - `tools/dis6280.py`: HuC6280 disassembler. `--cov` mode disassembles what pcesim executed, at the logical
   address it ran at (`out/full.dis`, regenerate from `pcesim.coverage()`).
@@ -157,6 +193,9 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- Release candidate `tatsujin ajax rev.pce` CRC32 `8778C3F3` (Gunhed sound + controls). Trials, one change each:
+  3 chips per level `1F82CE81`, own weapon is a P chip `341EE32A`, fixed ship speed `B9C23FA0`,
+  carrier drops `C18EC6DF`, bomb 89 frames `2E074E89`.
 - Trial A "soft shot": both shot layers 8 steps (12 dB) quieter. CRC32 `D06AF58B`.
 - Trial B "drums back" (current default): shot keeps only its noise layer, 6 steps (9 dB) quieter; channel 4
   stays with the music. CRC32 `D79C08F8`.
