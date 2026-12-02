@@ -205,14 +205,25 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   first frame of an explosion (draw order). The ship doesn't bank on PCE: no oval.
 - RAM scratch `$36FC-$36FE` (disc test).
 
-## Damage (for the weapon bonus modes and blue vs bosses; not hooked yet)
+## Damage
 - Enemy HP: 16-bit `$2380,X` (lo) / `$23B0,X` (hi); dies when negative (-> `$22C0/$22F0` handler, `JMP $5123`).
 - Red/green shots `1:4C41`: shot objects (slots 4-$12) hit enemy X: HP -= shot `$2380,Y` + 1 (CLC/SBC);
   hit sound $21, kill sound $19.
 - Blue lightning `1:4CF9`: HP -= 1 per frame of contact; lock-on sets the target's `$26E0` bit $40 and stores
   the stream in `$2B00`.
-- `1:4B83`: HP -= table `1:4BB0` by weapon (1, 1, 8) when the enemy's `$26E0` bit $40 is set. Trigger not
-  identified yet.
+- `1:4B4F`/`4B83`: the bomb (slot 3) against enemies: HP -= table `1:4BB0` by weapon (1, 1, 8) per frame.
+- Boss HP depends on the weapon (like MD). Full power, original: stage 1-5 boss HP red 383/1199/1499/1099/999,
+  green 223/599/579/499/499, blue 4999/511/6999/7999/6999.
+- Time to kill (pcesim `boss.py`: states saved before each boss music (song 7), full power, invincible, ship
+  tracking the highest-HP object, from the first object with >= 100 HP to the last one's death), frames:
+  original ROM, rapid: red 661/1111/1274/1018/1734 = 96.6 s, green 527/698/596/548/1137 = 58.4 s,
+  blue 2020/347/1547/2769/2550 = 153.9 s. The order already matches the ruleset (green, red, blue).
+- WEAPON_BONUS (`1:4C41` shots, `1:4CF9` blue): extra-damage accumulator `$3701` (+16 of 64 per hit = +25%)
+  in the bonus mode (red focus, green rapid = not focusing, blue focus). BLUE_BOSS_HP 85: blue adds +11 of 64
+  per frame while the boss song plays (`$3700` = 7, written by the sound hook), +30 with the focus bonus.
+- With both (AJAX REV., red/blue on focus, green on rapid): red 613/991/1160/895/708 = 72.8 s, green
+  509/616/513/484/1094 = 53.6 s, blue 1487/338/1093/1920/1848 = 111.4 s. Same order. ORIGINAL rules on the same
+  build match the original ROM within lag noise.
 
 ## Tools
 - `tools/dis6280.py`: HuC6280 disassembler. `--cov` mode disassembles what pcesim executed, at the logical
@@ -222,6 +233,8 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- Release `8778C3F3` -> `1AE98198` (the sound hook also stores the current song). Trials: weapon bonus modes
+  `2F619CB9`, blue boss HP 85 `F42B2EDD`.
 - Hitbox trial `tatsujin ajax rev (hitbox).pce` CRC32 `040F94CA` (release `8778C3F3` + HITBOX_DISC).
 - Release candidate `tatsujin ajax rev.pce` CRC32 `8778C3F3` (Gunhed sound + controls). Trials, one change each:
   3 chips per level `1F82CE81`, own weapon is a P chip `341EE32A`, fixed ship speed `B9C23FA0`,

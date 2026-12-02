@@ -68,6 +68,11 @@ SHIP_SPEED_DEFAULT = 3           # 1-5 = speed levels 0-4 (MD 13/17/22/29/38); 3
 CARRIER_PATTERN = '10110'        # P-chip carriers in turn: 1 = P chip, 0 = S chip (5000 under FIXED_SPEED); '' = original
 RAM_CARRIER = 0x36F9             # position in CARRIER_PATTERN
 BOMB_FRAMES = 89                 # original 79 ($4F); MD/arcade rule +12.5%
+WEAPON_BONUS = True              # +25% damage (an extra hit per 4) in one mode: red focus, green rapid, blue focus
+BLUE_BOSS_HP = 85                # % of boss HP against blue (applied as extra damage while the boss music plays)
+RAM_SONG = 0x3700                # current song id (written by the sound hook); 7 = boss music
+RAM_DMGACC = 0x3701              # extra-damage accumulator (64 = one extra hit)
+BOSS_SONG = 7
 
 # Hitbox: 14 px disc (the marker's disc), centred HITBOX_DY px below the original box centre, tested against an
 # enemy bullet's centre (boxes <= 5 px) or the nearest point of a bigger enemy's box. The original box test runs
@@ -234,6 +239,7 @@ def add_effect_channel_code(r):
         a.db(0x68)                               # PLA
         a.br(0x80, 'p_go')
         a.label('p_music')
+        a.abs(0x8D, RAM_SONG)                    # remember the song (boss = 7)
         if MUSIC_FIRST:                          # a new song ends any effect still playing
             a.db(0x64, 0xBE); a.abs(0x9C, 0x36BE)    # STZ $BE / STZ $36BE
     a.label('p_go')
@@ -383,6 +389,49 @@ def add_gameplay_rules(r):
         a.abs(0xAD, RAM_RULES); a.br(0xD0, 'bf_o')
         a.abs(0xBD, 0x2B60); a.db(0xC9, BOMB_FRAMES, 0x60)
         a.label('bf_o'); a.abs(0xBD, 0x2B60); a.db(0xC9, 0x4F, 0x60)
+    if WEAPON_BONUS or BLUE_BOSS_HP != 100:
+        used = True
+        # A = extra-damage step (out of 64) for the current hit; C set when the accumulator wraps = extra hit
+        a.label('accum')
+        a.db(0x18); a.abs(0x6D, RAM_DMGACC); a.abs(0x8D, RAM_DMGACC)
+        a.db(0xC9, 64); a.br(0x90, 'ac_no')
+        a.db(0xE9, 64); a.abs(0x8D, RAM_DMGACC); a.db(0x38, 0x60)
+        a.label('ac_no'); a.db(0x18, 0x60)
+        # bonus mode? A = 16 (+25%) or 0
+        a.label('bonusmode')
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'bm_0')
+        if not WEAPON_BONUS: a.br(0x80, 'bm_0')
+        a.abs(0xAD, 0x36F1)                      # focus held?
+        a.db(0xA4, 0x59, 0xC0, 0x01); a.br(0xD0, 'bm_f')   # green: bonus when NOT focusing
+        a.db(0x49, 0x01)
+        a.label('bm_f'); a.db(0x29, 0x01); a.br(0xF0, 'bm_0')
+        a.db(0xA9, 16, 0x60)
+        a.label('bm_0'); a.db(0xA9, 0x00, 0x60)
+        # shots (red/green), replaces 1:4C41-4C52 (X = enemy, Y = shot)
+        a.label('dshot')
+        for rep in range(2):
+            a.db(0x18); a.abs(0xBD, 0x2380); a.abs(0xF9, 0x2380); a.abs(0x9D, 0x2380)
+            a.abs(0xBD, 0x23B0); a.db(0xE9, 0x00); a.abs(0x9D, 0x23B0)
+            if rep == 0:
+                a.abs(0x20, 'bonusmode'); a.abs(0x20, 'accum'); a.br(0x90, 'ds_done')
+        a.label('ds_done'); a.abs(0xBD, 0x23B0); a.db(0x60)
+        # blue lightning, replaces 1:4CF9-4D09 (X = enemy): 1 per frame of contact + extra
+        a.label('dblue')
+        a.db(0x38); a.abs(0xBD, 0x2380); a.db(0xE9, 0x01); a.abs(0x9D, 0x2380)
+        a.abs(0xBD, 0x23B0); a.db(0xE9, 0x00); a.abs(0x9D, 0x23B0)
+        a.abs(0x20, 'bonusmode'); a.abs(0x8D, 0x36FC)
+        boss_step = round(64 * (100 / BLUE_BOSS_HP - 1))
+        both_step = round(64 * (1.25 * 100 / BLUE_BOSS_HP - 1))
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'db_go')
+        a.abs(0xAD, RAM_SONG); a.db(0xC9, BOSS_SONG); a.br(0xD0, 'db_go')
+        a.abs(0xAD, 0x36FC); a.br(0xF0, 'db_boss')
+        a.db(0xA9, both_step); a.br(0x80, 'db_st')
+        a.label('db_boss'); a.db(0xA9, boss_step)
+        a.label('db_st'); a.abs(0x8D, 0x36FC)
+        a.label('db_go'); a.abs(0xAD, 0x36FC); a.abs(0x20, 'accum'); a.br(0x90, 'db_done')
+        a.db(0x38); a.abs(0xBD, 0x2380); a.db(0xE9, 0x01); a.abs(0x9D, 0x2380)
+        a.abs(0xBD, 0x23B0); a.db(0xE9, 0x00); a.abs(0x9D, 0x23B0)
+        a.label('db_done'); a.abs(0xBD, 0x23B0); a.db(0x60)
     # movement speed (replaces the controls' focus hook target): A = direction*2
     a.label('speed')
     a.db(0x48); a.abs(0xAD, 0x36F1); a.br(0xF0, 'sp_nf')
@@ -414,6 +463,12 @@ def add_gameplay_rules(r):
     if BOMB_FRAMES != 79:
         jsr(1, 0x5F73, [0xA9, 0x4F, 0x9D, 0x60, 0x2B], 'bombinit', 'bomb blast length', pad=2)
         jsr(1, 0x5F99, [0xBD, 0x60, 0x2B, 0xC9, 0x4F], 'bombfirst', 'bomb first frame', pad=2)
+    if WEAPON_BONUS or BLUE_BOSS_HP != 100:
+        assert SILENT_SHOTS or EFFECT_PRIORITY or MUSIC_FIRST, 'RAM_SONG needs the sound priority hook'
+        jsr(1, 0x4C41, [0x18, 0xBD, 0x80, 0x23, 0xF9, 0x80, 0x23, 0x9D, 0x80, 0x23, 0xBD, 0xB0, 0x23, 0xE9, 0x00, 0x9D, 0xB0, 0x23],
+            'dshot', 'shot damage + bonus', pad=15)
+        jsr(1, 0x4CF9, [0x38, 0xBD, 0x80, 0x23, 0xE9, 0x01, 0x9D, 0x80, 0x23, 0xBD, 0xB0, 0x23, 0xE9, 0x00, 0x9D, 0xB0, 0x23],
+            'dblue', 'blue damage + bonus + boss HP', pad=14)
     t = L['speed']
     # the controls hook already points 1:58CD at the fixed-bank speed helper; repoint it here
     cur = bytes(r.d[phys(1, 0x58CD):phys(1, 0x58CD) + 3])
