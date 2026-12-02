@@ -48,8 +48,8 @@ hit-count measurement once made blue look strongest when it was the weakest.
 | Rule | Design | MD | Arcade | PCE |
 |---|---|---|---|---|
 | Size | 14 px disc (radius 7) centred on the ship | done | trial | todo |
-| Marker | glowing core in the weapon's colour inside a "transparent dome" of rings with a black outline; HITBOX: HIDE hides the marker only | done | todo (redo art for the vertical screen) | todo |
-| Banking | the dome narrows to an oval 14 -> 12 -> 10 px wide at slight / full bank; the core never changes | done | todo | todo |
+| Marker | glowing core in the weapon's colour inside a "transparent dome" of rings with a black outline; HITBOX: HIDE hides the marker only | done | trial | todo |
+| Banking | the dome narrows to an oval 14 -> 12 -> 10 px wide at slight / full bank; the core never changes | done | trial | todo |
 
 ## Front end and modes
 

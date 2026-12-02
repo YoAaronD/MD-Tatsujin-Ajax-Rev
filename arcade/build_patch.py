@@ -17,6 +17,7 @@ import os, struct, sys, zipfile, zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 import checksums
+import gfx
 
 # ---------------------------------------------------------------- settings
 def opt(name, default):
@@ -39,6 +40,10 @@ BASE_SPEED  = opt('BASE_SPEED', 0x11)  # ship speed at spawn (17 = one S step); 
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x48) # bomb object lifetime; original $40 (64). +12.5% like the MD (48 -> 54)
 HITBOX      = opt('HITBOX', 1)         # 14 px disc instead of the 22x23 px box (bullets and bodies)
 HIT_RADIUS  = opt('HIT_RADIUS', 0x0380) # disc radius in position units (8.8; 1.0 = 2 screen px): 7 px
+MARKER      = opt('MARKER', 1)         # hitbox marker (style A): weapon-coloured core in a dome
+MARKER_SLOT = 240                      # FCU sprite slot, never used by the game (NOTES.md); higher slots are drawn in front, the ship is 229
+MARKER_TILE = 0x3F00                   # 12 blank sprite tiles at the end of the sprite ROMs (3 bank stages x 2x2)
+MARKER_PAL  = 63                       # sprite palette, never used by the game
 # New code lives above the original 256 KB: the forked MiSTer core maps Truxton's program
 # window as 512 KB ($000000-$07FFFF). Not covered by any of the game's checksums.
 CODE_ORG    = opt('CODE_ORG', 0x40000)
@@ -49,7 +54,9 @@ PROG_SIZE   = 0x80000
 RAM_FOCUS = 0x81F00   # word: 1 while focus (button 1) is held this frame
 RAM_FCNT  = 0x81F02   # word: frames until the next auto shot
 
-ORIG_CRC = {'b65_11.7k': 0x1A62379A, 'b65_10.7l': 0xAFF5195D}
+ORIG_CRC = {'b65_11.7k': 0x1A62379A, 'b65_10.7l': 0xAFF5195D,
+            'b65_04.20c': 0x8C6FF461, 'b65_03.20b': 0x58B1350B, 'b65_02.20ab': 0x1DD55161, 'b65_01.20a': 0xE974937F}
+GFX2_BASE = 0x180000   # sprite ROMs in the MiSTer romdata: 32-bit interleave 04,03,02,01 (Truxton .mra)
 
 # ---------------------------------------------------------------- tiny 68000 emitter
 class Asm:
@@ -69,6 +76,8 @@ class Asm:
     def done(self):
         for kind, at, lab in self.fix:
             disp = self.labels[lab] - (self.org + at + 2)
+            if kind == 'l':
+                self.b[at:at + 4] = struct.pack('>I', self.labels[lab]); continue
             if kind == 's':
                 assert -128 <= disp <= 127 and disp != 0, (lab, disp)
                 self.b[at + 1] = disp & 0xFF
@@ -79,8 +88,40 @@ class Asm:
 
 BRA, BSR, BEQ, BNE, BGT, BCC, BCS = 0x60, 0x61, 0x67, 0x66, 0x6E, 0x64, 0x65
 def abs_l(a): return [(a >> 16) & 0xFFFF, a & 0xFFFF]
+def rgb15(r, g, b): return (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10)   # palette word xBBBBBGGGGGRRRRR
 
 # ---------------------------------------------------------------- load
+def load_chips(src, want):
+    if os.path.isdir(src):
+        chips = {n: open(os.path.join(src, n), 'rb').read() for n in want}
+    else:
+        z = zipfile.ZipFile(src)
+        names = {os.path.basename(i): i for i in z.namelist()}
+        chips = {n: z.read(names[n]) for n in want}
+    for n, d in chips.items():
+        assert zlib.crc32(d) == ORIG_CRC[n], '%s: not the original chip (CRC %08X)' % (n, zlib.crc32(d))
+    return chips
+
+def marker_tiles(c):
+    """Hitbox marker, style A (mock-up approved 2026-12-01), drawn in hardware orientation:
+    3 sprites of 2x2 tiles at MARKER_TILE (level / slight bank / full bank). The screen's x axis
+    is the hardware y axis, so banking narrows the dome along hardware y: 14 / 12 / 10 px.
+    Colours (palette MARKER_PAL): 1 core hi, 2 core lo, 3 rim, 4 outline, 5 inner ring."""
+    import math
+    for stage, hw in enumerate((7.0, 6.0, 5.0)):
+        for y in range(16):
+            for x in range(16):
+                dx, dy = x + 0.5 - 8, y + 0.5 - 8
+                r = math.hypot(dx, dy * 7.0 / hw)
+                v = 0
+                if math.hypot(dx, dy) <= 1.2: v = 1          # core: never changes with banking
+                elif math.hypot(dx, dy) <= 2.4: v = 2
+                elif 6.0 <= r < 7.0: v = 3
+                elif 7.0 <= r < 8.0: v = 4
+                elif 3.6 <= r < 4.6 and int((math.atan2(dy, dx) + math.pi) / (2 * math.pi / 12)) % 2 == 0: v = 5
+                t = MARKER_TILE + stage * 4 + (y // 8) * 2 + (x // 8)
+                gfx.put_pixel(c, t, x % 8, y % 8, v)
+
 def load(src):
     want = ('b65_11.7k', 'b65_10.7l')
     if os.path.isdir(src):
@@ -222,6 +263,18 @@ def build(rom):
         # d0 = |dx|, d1 = |dy|: C set = hit when dx^2 + dy^2 < R^2
         a.L('hb_join')
         a.w(0x0C40, HIT_RADIUS); a.bcc_s(BCC, 'hb_miss')
+        # banking (player +$2E: 0-7 level, 8-15 slight, 16-20 full): the disc becomes an oval
+        # 14 / 12 / 10 px wide, i.e. dx is scaled by 7/6 or 7/5 before the test
+        a.w(0x3839, *abs_l(0x8184E))                                 # move.w (player +$2E).l,d4
+        a.w(0x0244, 0x0018); a.bcc_s(BEQ, 'hb_noscale')              # andi.w #$18,d4
+        a.w(0x0C44, 0x0010); a.bcc_s(BCC, 'hb_full')
+        a.w(0xC0FC, 299); a.bcc_s(BRA, 'hb_sh')                      # mulu #299,d0  (256*7/6)
+        a.L('hb_full')
+        a.w(0xC0FC, 358)                                             # mulu #358,d0  (256*7/5)
+        a.L('hb_sh')
+        a.w(0xE088)                                                  # lsr.l #8,d0
+        a.w(0x0C40, HIT_RADIUS); a.bcc_s(BCC, 'hb_miss')
+        a.L('hb_noscale')
         a.w(0x0C41, HIT_RADIUS); a.bcc_s(BCC, 'hb_miss')
         a.w(0xC0C0); a.w(0xC2C1); a.w(0xD081)                        # d0 = dx*dx + dy*dy
         a.w(0x0C80, *abs_l(RR))                                      # cmpi.l #R*R,d0
@@ -232,6 +285,49 @@ def build(rom):
         # unchanged copies of the game's tests (short relative branches only, end in rts)
         a.L('orig_1af0'); a.b += bytes(rom[0x1AF0:0x1B36])
         a.L('orig_1b36'); a.b += bytes(rom[0x1B36:0x1B64])
+    if MARKER:
+        # hook at $5CA0 (player routine: bsr.w $2262 draws the ship; then move.w 30(a6),d0)
+        PALADDR = 0x146000 + MARKER_PAL * 32
+        a.L('mk_draw')
+        a.w(0x4EB9, *abs_l(0x2262))                                  # jsr $2262: the ship, as before
+        a.w(0x48E7, 0xC0C0)                                          # movem.l d0-d1/a0-a1,-(sp)
+        a.w(0x41F9, *abs_l(0xC0004))                                 # lea ($C0004).l,a0
+        a.w(0x317C, MARKER_SLOT * 4, 0xFFFE)                         # move.w #slot*4,-2(a0)
+        a.L('mk_wait')
+        a.w(0x0839, 0x0000, *abs_l(0xC0001)); a.bcc_s(BNE, 'mk_wait')  # btst #0,($C0001).l: FCU busy
+        a.w(0x302E, 0x002E)                                          # move.w 46(a6),d0   bank counter
+        a.w(0x0240, 0x0018)                                          # andi.w #$18,d0
+        a.w(0xE248)                                                  # lsr.w #1,d0        0/4/8
+        a.w(0x0640, MARKER_TILE)                                     # addi.w #tile,d0
+        # hidden unless the ship itself is shown: ship tiles are $00-$4F (5 bank poses); the
+        # explosion and the invisible respawn frames (bit 15) are >= $50
+        a.w(0x3216)                                                  # move.w (a6),d1
+        a.w(0x0C41, 0x0050); a.bcc_s(BCS, 'mk_vis')                  # cmpi.w #$50,d1
+        a.w(0x08C0, 0x000F)                                          # bset #15,d0: invisible
+        a.L('mk_vis')
+        a.w(0x3080)                                                  # move.w d0,(a0)     tile
+        a.w(0x30BC, 0x6000 | (2 << 6) | MARKER_PAL)                  # attr: priority 6, size LUT 2 (2x2), palette
+        a.w(0x302E, 0x0004); a.w(0x0440, 0x0400); a.w(0x3080)        # hw x = +4 - 8 px
+        a.w(0x302E, 0x0006); a.w(0x0440, 0x0400); a.w(0x3080)        # hw y = +6 - 8 px
+        # palette: core colours by weapon (+$22 = 0/8/$10), then rim, outline, inner ring
+        a.w(0x43F9); a.fix.append(('l', len(a.b), 'mk_cols')); a.l(0)  # lea (mk_cols).l,a1
+        a.w(0x322E, 0x0022); a.w(0xE249)                             # move.w 34(a6),d1; lsr.w #1,d1
+        a.w(0x23F1, 0x1000, *abs_l(PALADDR + 2))                     # move.l 0(a1,d1.w),(pal+2).l
+        a.w(0x23FC, *abs_l((rgb15(255, 231, 231) << 16) | rgb15(0, 0, 0)), *abs_l(PALADDR + 6))
+        a.w(0x33FC, rgb15(231, 173, 173), *abs_l(PALADDR + 10))
+        a.w(0x4CDF, 0x0303)                                          # movem.l (sp)+,d0-d1/a0-a1
+        a.w(0x302E, 0x001E)                                          # move.w 30(a6),d0   (replaced)
+        a.w(0x4E75)
+        # death ($51CC: moveq #1,d1; bsr.w $2318 clears the two flame sprites): clear the marker too,
+        # since the player routine stops drawing it while the ship explodes
+        a.L('mk_death')
+        a.w(0x7201); a.w(0x4EB9, *abs_l(0x2318))                     # moveq #1,d1; jsr $2318  (replaced)
+        a.w(0x303C, MARKER_SLOT * 4); a.w(0x7200)                    # move.w #slot*4,d0; moveq #0,d1
+        a.w(0x4EB9, *abs_l(0x2318))                                  # jsr $2318: one sprite off screen
+        a.w(0x4E75)
+        a.L('mk_cols')                                               # hi, lo per weapon: red, green, blue
+        for hi, lo in (((255, 206, 99), (247, 107, 0)), ((189, 255, 107), (24, 231, 49)), ((165, 255, 255), (0, 181, 255))):
+            a.w(rgb15(*hi), rgb15(*lo))
     code = a.done()
     assert CODE_ORG + len(code) <= CODE_END, 'new code overflows its free block'
     if code:
@@ -243,6 +339,9 @@ def build(rom):
     if HITBOX:
         patch(rom, 0x1AF0, '302D FFEE 906E FFEE', struct.pack('>HI', 0x4EF9, a.labels['hb_boxbox']) + b'\x4e\x71', 'hitbox: box-box test entry')
         patch(rom, 0x1B36, '302D FFEE 906E FFEE', struct.pack('>HI', 0x4EF9, a.labels['hb_point']) + b'\x4e\x71', 'hitbox: point-in-box test entry')
+    if MARKER:
+        patch(rom, 0x5CA0, '6100 C5C0 302E 001E', struct.pack('>HI', 0x4EB9, a.labels['mk_draw']) + b'\x4e\x71', 'hitbox marker: after the ship sprite')
+        patch(rom, 0x51CC, '7201 6100 D148', struct.pack('>HI', 0x4EB9, a.labels['mk_death']), 'hitbox marker: cleared when the ship explodes')
     if CHIPS_PER_LEVEL != 5:
         assert 1 <= CHIPS_PER_LEVEL <= 7
         patch(rom, 0x6AFE, '7205', struct.pack('>H', 0x7200 | CHIPS_PER_LEVEL), 'P chips per level (chip handler)')
@@ -286,9 +385,10 @@ def ips_apply(orig, p):
         d[at:at + ln] = p[i:i + ln]; i += ln
     return bytes(d)
 
-def mra(orig, new):
+def mra(orig, new, extra=()):
     recs = diff_runs(orig, new, maxlen=1024)   # MiSTer patch elements: 68000 addresses (the core's
                                                # program image is big-endian, b65_11 at even bytes)
+    recs += list(extra)                        # sprite-ROM patches, already at romdata offsets
     patches = '\n'.join('        <patch offset="0x%06X">%s</patch>' % (o, ' '.join('%02X' % b for b in d)) for o, d in recs)
     tpl = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mister', 'template.mra')).read()
     return tpl.replace('@RBF@', RBF).replace('@NAME@', NAME).replace('@PATCHES@', patches)
@@ -309,7 +409,22 @@ def main():
     for chip, o, n in (('b65_11.7k', orig[0:0x40000:2], ev), ('b65_10.7l', orig[1:0x40000:2], od)):
         p = ips(o, n); assert ips_apply(o, p) == n
         open(os.path.join(out, '%s %s.ips' % (FILE_STEM, chip)), 'wb').write(p)
-    open(os.path.join(out, NAME + '.mra'), 'w').write(mra(orig, new))
+    # sprite ROMs: new tiles (marker)
+    gnames = gfx.CHIPS
+    gorig = load_chips(src, gnames)
+    gnew = {n: bytearray(d) for n, d in gorig.items()}
+    if MARKER:
+        for n in gnames:   # the tiles must be blank in the original
+            assert not any(gorig[n][MARKER_TILE * 8:(MARKER_TILE + 12) * 8]), n
+        marker_tiles(gnew)
+    gextra = []
+    for k, n in enumerate(gnames):
+        open(os.path.join(out, n), 'wb').write(gnew[n])   # MAME test set
+    il_o = bytes(b for q in zip(*(gorig[n] for n in gnames)) for b in q)
+    il_n = bytes(b for q in zip(*(gnew[n] for n in gnames)) for b in q)
+    for at, data in diff_runs(il_o, il_n, maxlen=1024):
+        gextra.append((GFX2_BASE + at, data))
+    open(os.path.join(out, NAME + '.mra'), 'w').write(mra(orig, new, gextra))
     for at, note in HOOKS: print('%06X  %s' % (at, note))
     print('b65_11.7k %08X   b65_10.7l %08X   program (512 KB) %08X' % (zlib.crc32(ev), zlib.crc32(od), zlib.crc32(new)))
 

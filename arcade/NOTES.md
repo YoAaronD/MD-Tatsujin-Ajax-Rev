@@ -185,3 +185,26 @@ death; seconds at 57.61 Hz. Stage bosses on the Japanese board are the $82A8 obj
   centre (was up to 5.5 x 6.5); body hits all within 3.4 units of the other box. Hits per run
   1363 -> 362 bullets.
 - Still to do: the banking oval (14 -> 12 -> 10 px wide) and the marker art.
+
+## Hitbox marker and banking (trial build 5)
+- Sprites (FCU): 256 slots x 4 words: tile (bit 15 = hidden), attr (priority 15-12, size-LUT index
+  11-6, palette 5-0), hw x, hw y (pixel = bits 15-7). Drawn front to back: a higher slot is in
+  front at the same priority. Hardware orientation: screen x = hardware y; hw x = game Y,
+  hw y = game X (positions in 8.8 units, 1 unit = 2 px).
+- Ship: player routine $5C5A picks the pose from the bank counter +$2E (0-7 level, 8-15 slight,
+  16-20 full; table $5E60: tiles $00/$10/$20 one way, $30/$40 the other, 4x4 tiles each) and the
+  box extents from $5E78 (5.5 / 4.5 / 3.5 units wide); +3 low byte = palette by weapon; $5CA0
+  bsr $2262 writes it to slot +$1E = $394 (229), flame in 230.
+- Free for us (60k frames of play, invulnerable): sprite slots 0-15, 117-204, 232-255 never
+  touched; sprite palettes 11, 12, 44-63 all zero and unused; sprite tiles $3E02-$3FFF blank.
+  Size LUT entry 2 = $22 (2x2 tiles).
+- Marker: slot 240, palette 63, tiles $3F00-$3F0B (3 x 2x2: level / slight / full bank, the
+  dome 14 / 12 / 10 px wide along hardware y). Drawn after the ship at $5CA0; hidden unless the
+  ship tile is < $50 (explosion, invisible respawn frames); cleared at the start of the death
+  explosion ($51CC, next to the flame clear). Palette entries 1/2 (core) rewritten every frame
+  from the weapon (+$22), 3 rim, 4 outline, 5 inner ring.
+- MiSTer: sprite ROMs are at romdata $180000, 32-bit interleave b65_04/03/02/01, patched by the
+  .mra like the program. MAME test set: patched sprite chips (CRC warnings are expected).
+- Banking also narrows the hit disc: |dx| scaled by 7/6 (slight) or 7/5 (full) before the test.
+- MAME checks: marker centred on the hit disc, follows weapon colour (ship palette changes too),
+  narrows while banking, hidden during the explosion, back after respawn; 40k-frame run clean.

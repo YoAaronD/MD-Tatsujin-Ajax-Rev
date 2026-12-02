@@ -8,7 +8,8 @@
 --   TJ_OUT     output folder (absolute path)
 --   TJ_FRAMES  frames to run (default 600)
 --   TJ_SNAPS   frame numbers to save as PNG ("60,300" or "100-200/10")
---   TJ_DUMPS   frame numbers at which to dump work RAM $80000-$83FFF to ram_NNNNN.bin
+--   TJ_DUMPS   frame numbers at which to dump work RAM $80000-$83FFF to ram_NNNNN.bin, plus
+--              spriteram/spritesizeram/paletteram_0/_1_NNNNN.bin (big-endian words)
 --   TJ_INPUTS  file, lines "frame port field value" e.g. "400 :SYSTEM Coin 1 1"
 --              (value held from that frame until changed; for :DSWA/:DSWB fields the
 --              value is the raw field value, e.g. "1100 :DSWA Service Mode 4" = invulnerable)
@@ -117,6 +118,17 @@ frame_sub = emu.add_machine_frame_notifier(function()
     if dumps[n] then
         local fh = io.open(string.format("%s/ram_%05d.bin", out, n), "wb")
         fh:write(space:read_range(0x80000, 0x83fff, 8)); fh:close()
+        -- video state: FCU sprite RAM (256 x 4 words), sprite size LUT, both palette RAMs
+        local sh = manager.machine.memory.shares
+        for _, name in ipairs({"spriteram", "spritesizeram", "paletteram_0", "paletteram_1"}) do
+            local m = sh[":" .. name]
+            if m then
+                local t = {}
+                for i = 0, m.size - 2, 2 do t[#t + 1] = string.pack(">I2", m:read_u16(i)) end
+                local vf = io.open(string.format("%s/%s_%05d.bin", out, name, n), "wb")
+                vf:write(table.concat(t)); vf:close()
+            end
+        end
     end
     if n >= frames then
         if cover_at >= 0 then
