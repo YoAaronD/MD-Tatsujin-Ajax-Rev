@@ -99,7 +99,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - Game-level filter `$E2ED` still keeps only the lowest id per frame, so a shot ($1F/$20) beats a hit ($21)
   in the same frame. Possible follow-up.
 
-### Music first (MUSIC_FIRST; trial I, current default)
+### Music first (MUSIC_FIRST; trial I)
 - Playtester decision (2026-12-02): give full priority to music; the PCE can't fit the effects without hurting it.
 - In the priority hook: an effect (id >= $10) is refused while any music track is on (`$BD & $3F`). A music
   request clears `$BE`/`$36BE`, so a song never starts under the tail of an effect (death $28 overlapped the
@@ -118,6 +118,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   samples on a channel effects leave alone. Tatsujin puts every effect on both drum channels, louder than music.
 - pcesim fixes from this: 384 KB (3 Mbit) bank mapping; VDC status flags only set for enabled interrupts
   (Soldier Blade hung otherwise).
+- **Decision (2026-12-02): Gunhed approach = trial J is the default.**
 - Trial J (Gunhed style): SILENT_SHOTS (shot ids priority 0 = never play), other effects on channel 5 only, whole,
   with priority; music's channel-5 part plays when no effect. CRC32 `11B200B5`. Measured: ch4 music lost 0;
   ch5 effects 40% of frames in a busy stage-1 stretch.

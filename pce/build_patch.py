@@ -34,10 +34,10 @@ MUSIC_PRIORITY_MIN_VOL = 1       # music volume (0-31) at or above which an effe
 
 # Music first: no effect may start while music is playing (any music track on). Effects still play when the music
 # is stopped (death explosion, silent moments). Overrides the channel-5 settings below in practice.
-MUSIC_FIRST = True
+MUSIC_FIRST = False              # trial I
 
 # Silent shots (Gunhed style): the shot sounds ($1D $1E $1F $20) never play; other effects follow the rules below.
-SILENT_SHOTS = False
+SILENT_SHOTS = True              # decided 2026-12-02 (Gunhed approach)
 
 # Effects channel. All small effects play on PSG channel 5 only (their channel-4 layer is dropped, channel-4-only
 # effects move to 5), so the drums on channel 4 are never interrupted. The six-channel effects ($23 $28 $29) stay.
