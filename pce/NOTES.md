@@ -75,8 +75,15 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - New code lives in `9:7F00-7F47` (padding $FF before; the driver always maps bank 9 at $6000).
 
 - Playtester on E/F: the partial explosions sound weird. Gap-filling is dropped (MUSIC_PRIORITY = False).
-- Folding both drum parts onto one channel (choke) was measured and rejected: channels 4 and 5 each sound
-  ~70% of the time in every song, a choke would lose ~50% of the drum sound.
+- CORRECTION: an earlier per-song test (requesting songs from the title screen) counted the attract demo's
+  effects as music and reported channels 4/5 sounding ~70%. Clean re-measure (effects blocked with `$36C2`=$FF):
+  ch4 sounds 5-23% and ch5 5-23% of frames depending on the song; ch5 hits almost always land on the same
+  frame as a ch4 hit (layered). Only songs 1, 3, 7 have ch5 hits alone (~10% of frames). In stage 1 play:
+  ch4 37%, ch5 13%, all ch5 frames overlapping ch4.
+- So merging the drums onto channel 4 (newest hit wins) would lose the layered ch5 hits (same as muting ch5,
+  trial G) but keep the solo ch5 hits in songs 1, 3, 7 - a small improvement over G, with channel 5 free for
+  effects. Not built yet.
+- Channel timeline chart: stage 1 not firing vs holding green (original): ch0-3 untouched, ch4/5 100% effect.
 
 ### Effects channel (EFFECTS_ON_CH5, EFFECT_PRIORITY, MUTE_MUSIC_CH5; trials G/H)
 - Effect lists $10-$22 are tracks [10, 11] except $1E/$21 [11] and $24/$25 [10]; $23/$28/$29 use all six.
