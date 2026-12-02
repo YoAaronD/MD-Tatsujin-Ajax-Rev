@@ -521,7 +521,6 @@ def build(rom):
         a.w(0x3239, *abs_l(RAM_PREVIN), 0x4641, 0xC641)         # d3 &= ~prev: just pressed
         a.w(0x33C2, *abs_l(RAM_PREVIN))
         a.w(0x4A79, *abs_l(RAM_MENU)); a.bcc_w(BNE, 'mt_open')
-        pr('sub', 18, 14, GREY_A)                               # "AJAX REV." tucked under the logo's right edge
         a.w(0x0803, 0x0008); a.bcc_s(BEQ, 'mt_pass')            # 1P Start pressed: open the menu
         a.w(0x33FC, 1, *abs_l(RAM_MENU), 0x4279, *abs_l(RAM_CUR))
         a.bcc_w(BSR, 'mn_main'); a.w(0x7000); a.bcc_w(BRA, 'mt_x')
@@ -595,6 +594,14 @@ def build(rom):
         a.w(0x4CDF, 0x037E)                                     # movem.l (sp)+,d1-d6/a0-a1
         a.w(0x4E75)
         # -- draw helpers (d4 offset, d5 attr, a0 string; d6 scratch)
+        # every title logo ($2C58: text-layer tiles, rows 3-14; called by the attract title $E10, the
+        # push-start screen $F04, and $47B8/$4926) gets "AJAX REV." under its right edge, after the logo
+        a.L('logo_wrap')
+        a.bcc_w(BSR, 'orig_2c58')
+        a.w(0x2F06)                                             # move.l d6,-(sp)
+        pr('sub', 18, 14, GREY_A)
+        a.w(0x2C1F, 0x4E75)                                     # move.l (sp)+,d6; rts
+        a.L('orig_2c58'); a.b += bytes(rom[0x2C58:0x2CB0])      # the original routine, branches all internal
         # $F46-$F59 reprints ONLY ONE PLAYER / ONE OR TWO PLAYER every frame: skipped while the menu
         # is open ($F42 and $F5A are branch targets from elsewhere; $F46-$F59 is not)
         a.L('mn_who')
@@ -890,6 +897,7 @@ def build(rom):
               struct.pack('>HIH', 0x4EB9, a.labels['mn_who'], 0x600C) +
             (struct.pack('>HIHI', 0x4EF9, a.labels['hb_boxbox'], 0x4EF9, a.labels['hb_point']) if HITBOX else b'\x4e\x71' * 6),
             'title menu: no ONE PLAYER line over it (+ hitbox jmp stubs at $F4E/$F54)')
+        patch(rom, 0x2C58, '303C 3064 223C 7002 15D0', struct.pack('>HI', 0x4EF9, a.labels['logo_wrap']) + b'\x4e\x71' * 2, 'title logo: AJAX REV. under it')
         patch(rom, 0xF66, '3039 0008 1B7E', struct.pack('>HI', 0x4EB9, a.labels['menu_tick']), 'title menu: push-start screen reads Start')
     if SHIP_SPEED:
         # the speed itself is forced every frame from the marker hook (OPTIONS: SHIP SPEED)

@@ -331,3 +331,9 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   dimmed (~18% brightness, own darkened sprite palette), centred on the table. Playtester picked this
   over the skull ("too on the nose"), the tall star and the bubble ring. Mock-up: art/score_table_mockup.png
   (left panel).
+
+## Title logo subtitle (trial 16)
+- The TATSUJIN logo is text-layer tiles drawn by $2C58 (Japan: one 28x12 block from offset $3064, tiles
+  $15D0+, palette 2, rows 3-14). Callers: $E10 (attract title), $F04 (push-start screen), $47B8, $4926.
+  $2C8E (the block loop) is also called from $304C, so only $2C58-$2C61 is patched: jmp logo_wrap, which
+  runs a copy of $2C58-$2CAF and then prints "AJAX REV." at row 14, col 18 (grey). Shown under both rules.
