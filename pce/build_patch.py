@@ -36,6 +36,9 @@ MUSIC_PRIORITY_MIN_VOL = 1       # music volume (0-31) at or above which an effe
 # is stopped (death explosion, silent moments). Overrides the channel-5 settings below in practice.
 MUSIC_FIRST = True
 
+# Silent shots (Gunhed style): the shot sounds ($1D $1E $1F $20) never play; other effects follow the rules below.
+SILENT_SHOTS = False
+
 # Effects channel. All small effects play on PSG channel 5 only (their channel-4 layer is dropped, channel-4-only
 # effects move to 5), so the drums on channel 4 are never interrupted. The six-channel effects ($23 $28 $29) stay.
 EFFECTS_ON_CH5 = True
@@ -149,7 +152,7 @@ def build(src):
         add_music_priority(r)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
-    if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST:
+    if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST or SILENT_SHOTS:
         add_effect_channel_code(r)
     return bytes(src), bytes(r.d), r
 
@@ -173,13 +176,14 @@ def add_effect_channel_code(r):
     PRI = 0x36F0                                 # free RAM (never written after boot): priority of current ch5 effect
     # prio: replaces 8:4D8A-4D91 (LDY #$FF / STY $0801 / STY $36C3). A = sound id (music < $10).
     a.label('prio')
-    if EFFECT_PRIORITY or MUSIC_FIRST:
+    if EFFECT_PRIORITY or MUSIC_FIRST or SILENT_SHOTS:
         a.db(0xC9, 0x10); a.br(0x90, 'p_music')  # CMP #$10 / BCC (music)
         a.db(0x48, 0xAA)                         # PHA / TAX
         if MUSIC_FIRST:
             a.db(0xA5, 0xBD, 0x29, 0x3F)         # LDA $BD / AND #$3F: any music track on?
             a.br(0xD0, 'p_reject')
         a.abs(0xBD, 'ptab_m10')                  # LDA ptab-$10,X
+        a.br(0xF0, 'p_reject')                   # priority 0 = never plays
         if EFFECT_PRIORITY:
             a.br((0x5F, 0xBE), 'p_take')         # BBR5 $BE: no effect on channel 5
             a.abs(0xCD, PRI); a.br(0xB0, 'p_take')   # CMP current / BCS take
@@ -209,7 +213,7 @@ def add_effect_channel_code(r):
     a.db(0x60)
     a.label('ptab')
     a.labels['ptab_m10'] = a.labels['ptab'] - 0x10
-    for sid in range(0x10, 0x2A): a.db(PRIORITY.get(sid, 3))
+    for sid in range(0x10, 0x2A): a.db(0 if (SILENT_SHOTS and sid in (0x1D, 0x1E, 0x1F, 0x20)) else PRIORITY.get(sid, 3))
     code = a.done()
     assert a.org + len(code) <= 0x8000
     r.patch(9, a.org, b'\xFF' * len(code), code, 'effect channel code')

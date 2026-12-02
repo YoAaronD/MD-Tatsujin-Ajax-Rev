@@ -63,7 +63,7 @@ static int16_t abuf[SRATE * 2 * 2]; static int an; static double atime;
 
 /* ------------------------------------------------------------ VDC */
 static const int incs[4] = {1, 32, 64, 128};
-static void vdc_irq(int bit, int en) { S.st |= bit; if (en) S.irq_pend |= 2; }
+static void vdc_irq(int bit, int en) { if (!en) return; S.st |= bit; S.irq_pend |= 2; }
 
 static void vdc_dma(void) {
     uint16_t src = S.reg[0x10], dst = S.reg[0x11]; int len = S.reg[0x12];
@@ -279,7 +279,10 @@ static void io_w(uint16_t off, uint8_t v) {
 
 static inline uint8_t rd(uint16_t a) {
     uint8_t b = S.mpr[a >> 13]; uint16_t off = a & 0x1FFF;
-    if (b < 0x80) return ROM[((uint32_t)b << 13 | off) % ROMSZ];
+    if (b < 0x80) {
+        if (ROMSZ == 0x60000) return ROM[(b < 0x40 ? ((uint32_t)(b & 0x1F) << 13) : 0x40000 + ((uint32_t)(b & 0x0F) << 13)) | off];
+        return ROM[((uint32_t)b << 13 | off) % ROMSZ];
+    }
     if (b >= 0xF8 && b <= 0xFB) return S.ram[off];
     if (b == 0xFF) return io_r(off);
     return 0xFF;
@@ -352,7 +355,7 @@ static void cmp(uint8_t r, uint8_t m) { int d = r - m; S.p = (S.p & ~FC) | (d >=
 static int step(void) {
     uint16_t pc0 = S.pc;
     uint8_t bnk = S.mpr[pc0 >> 13];
-    if (bnk < 0x80 && cov) { uint32_t ph = (((uint32_t)bnk << 13) | (pc0 & 0x1FFF)) % ROMSZ; cov[ph] = pc0 + 1; }
+    if (bnk < 0x80 && cov) { uint32_t ph = ROMSZ == 0x60000 ? ((bnk < 0x40 ? ((uint32_t)(bnk & 0x1F) << 13) : 0x40000 + ((uint32_t)(bnk & 0x0F) << 13)) | (pc0 & 0x1FFF)) : (((uint32_t)bnk << 13) | (pc0 & 0x1FFF)) % ROMSZ; cov[ph] = pc0 + 1; }
     hits[pc0]++;
     for (int i = 0; i < nbpc; i++) if (bpc[i] == pc0 && blog_n < 65536) { BLog *e = &blog[blog_n++]; e->frame = (uint32_t)S.frame; e->pc = pc0; e->a = S.a; e->x = S.x; e->y = S.y; e->bank = bnk; }
     trace[trace_i++ & 65535] = pc0 | (uint32_t)bnk << 16 | (uint32_t)S.s << 24;

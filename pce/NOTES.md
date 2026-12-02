@@ -107,6 +107,21 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - Effects still play while the music is stopped: death ($28/$29) and the explosions around it.
 - Measured (50 s with deaths): 0 music frames covered by effects.
 
+### How other PC Engine shooters do it (measured in pcesim, holding fire vs not, same inputs)
+- Soldier Blade (USA, Hudson 1992): channel 4 is the weapon channel (shot on it ~80% of frames while firing,
+  replacing a low sustained music part); drums are PCM samples on channel 5 (DDA, never touched); channels 0-3
+  untouched (explosions borrow 1/2 briefly). Shot volume ~21 vs music ~23.
+- Gunhed (Japan, Compile 1989): the regular shot is silent. Kills play PCM explosion samples on channel 2
+  (flag `$203C` = 3 while playing) for short bursts; drums are PCM samples on channel 4. Its music slows under
+  CPU load (tied to the game frame).
+- Common pattern: effects confined to one designated channel, quieter than or level with the music, drums as
+  samples on a channel effects leave alone. Tatsujin puts every effect on both drum channels, louder than music.
+- pcesim fixes from this: 384 KB (3 Mbit) bank mapping; VDC status flags only set for enabled interrupts
+  (Soldier Blade hung otherwise).
+- Trial J (Gunhed style): SILENT_SHOTS (shot ids priority 0 = never play), other effects on channel 5 only, whole,
+  with priority; music's channel-5 part plays when no effect. CRC32 `11B200B5`. Measured: ch4 music lost 0;
+  ch5 effects 40% of frames in a busy stage-1 stretch.
+
 ## Player
 - `$54` lives. `$56` bombs (refilled from `$4B` on respawn). `$57` = respawn grace: the collision test
   `1:4AEB` skips the death while it is nonzero (poke `$57` = 1 for invincible test runs).
