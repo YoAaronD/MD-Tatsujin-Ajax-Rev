@@ -14,6 +14,7 @@ playtester, **todo** = not started, **n/a** = not needed on that platform, **?**
 | Layout | A focus shot, B bomb, C rapid shot | Modern focus/rapid split; same layout on every platform | done | trial (cab buttons 1/2/3) | todo |
 | Focus shot (A) | Auto fire at rapid's rate; ship moves at a fixed slow speed 13 (the original start speed) whatever the speed level | Precise dodging without giving up speed chips | done | trial | todo |
 | Rapid shot (C) | Auto fire every 5 frames, full speed | Nobody wants to mash; the arcade original repeats a held shot only every 25 frames | done (MD original) | trial | todo |
+| Focus over rapid | A focuses even while C is held (hold C all the time, tap A to focus, as in modern STGs): slow speed and the focus bonuses apply; original Ajax Rev. v1.0: C held wins | trial | todo | todo |
 | Weapon bonus modes | +25% damage (one extra hit per 4) in one mode per weapon: red focus, green rapid, blue focus | DoDonPachi logic: spread wants a slow ship, a narrow shot a fast one; blue's lock-on makes speed matter less (playtester's call) | done | trial: +35% in the bonus mode, and +10% on every other shot (playtester: arcade big enemies too tough) | todo |
 | Bomb | Unchanged; repeats every 40 frames while held (arcade: 49) | | done | n/a | todo |
 

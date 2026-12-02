@@ -463,3 +463,12 @@
 - mdsim (/tmp/mbtest.py): A opens Options, C toggles, B back; C opens Training, B back; A plays, B stops and
   exits Music; A on GAME START and C on Training START reach a game; pause B resumes with B held 150 frames and
   no bomb, the next B press bombs; A on RESUME resumes.
+
+## Focus over rapid (FOCUS_OVERRIDE, trial `tatsujin ajax rev (focus override).bin`, C3E9E775)
+- Modern-STG grip: hold C, tap A to focus. With the switch on, A held = focus whether or not C is held:
+  FOCSPD, the red focus bonus, blue's focus bonus (and the unused blue penalty) drop their "and not C" test;
+  green's rapid bonus now needs C held and A not. Fire rate is the same either way.
+- mdsim, stage 1 boss, 10 s at P3, executions of the bonus path (sh_ga red/green, sh_bb blue):
+  v1.0: R C 0 / AC 0 / A 465, G 270 / 270 / 0, B 0 / 0 / 2381. Trial: R 0 / 465 / 465, G 270 / 0 / 0,
+  B 0 / 2381 / 2381. Ship moves 82 px per 30 frames on C, 48 on A; A+C 82 in v1.0, 48 in the trial.
+- FOCUS_OVERRIDE=0 builds the release byte for byte.

@@ -45,6 +45,7 @@ FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (13, playtester's
                                          # $16, $1D, $26 with chips).
 RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK(nn) on rows 3-5
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
+FOCUS_OVERRIDE = opt('FOCUS_OVERRIDE', False)  # trial: A focuses even while C is held (hold C, tap A, as in modern STGs). Off: C wins
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
 SMART_DROPS = opt('SMART_DROPS', True)  # Redux: a carrier's item you can't use becomes one you can (speed at top / P at full stock -> bomb, own-colour weapon -> P chip)
@@ -477,7 +478,7 @@ a.w(0x0043, 0x8000)                    # ori.w #$8000,d3    (original)
 if FOCUS and BLUE_FOCUS_PENALTY:
     if_original('sh_bpx')
     a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_bpx')    # A held
-    a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'sh_bpx')    # and not C
+    if not FOCUS_OVERRIDE: a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'sh_bpx')    # and not C
     a.w(0x5239); a.l(RAM_BFACC)
     a.w(0x0C39, 0x0005); a.l(RAM_BFACC); a.bcc_s(BCS, 'sh_bpx')
     a.w(0x4239); a.l(RAM_BFACC)
@@ -488,10 +489,11 @@ if BLUE_BONUS:
     if_original('sh_r')
     if FOCUS and BLUE_BONUS_MODE == 'rapid':   # rapid fire only: no bonus while focusing (A held, C not)
         a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_bb')
-        a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')
+        if FOCUS_OVERRIDE: a.bcc_s(BRA, 'sh_r')                    # A held = focus, whatever C does
+        else: a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')
     elif FOCUS:                                # focus only: A held and C not
         a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')
-        a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'sh_r')
+        if not FOCUS_OVERRIDE: a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'sh_r')
     a.L('sh_bb')
     a.w(0x5239); a.l(RAM_BLUEACC)          # addq.b #1,(BLUEACC).l
     a.w(0x0C39, BLUE_BONUS); a.l(RAM_BLUEACC)  # cmpi.b #N,(BLUEACC).l
@@ -505,10 +507,11 @@ if FOCUS and FOCUS_BONUS:
     if GREEN_BONUS == 'rapid':
         a.w(0x0C45, 0x0002); a.bcc_s(BNE, 'sh_fb')               # cmpi.w #2,d5: green?
         a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')  # green: C held (rapid) gets the bonus
+        if FOCUS_OVERRIDE: a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BNE, 'sh_r')   # unless A focuses
         a.bcc_s(BRA, 'sh_ga')
     a.L('sh_fb')
     a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'sh_r')     # A held?
-    a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'sh_r')     # C held: normal shot
+    if not FOCUS_OVERRIDE: a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'sh_r')     # C held: normal shot
     a.L('sh_ga')
     a.w(0x5239); a.l(RAM_FOCACC)
     a.w(0x0C39, 0x0004); a.l(RAM_FOCACC); a.bcc_s(BCS, 'sh_r')
@@ -1136,7 +1139,7 @@ a.L('FOCSPD')
 if FOCUS:
     if_original('fs_n')
     a.w(0x0839, 0x0004); a.l(0xFF0059); a.bcc_s(BEQ, 'fs_n')     # A held
-    a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'fs_n')     # and not C
+    if not FOCUS_OVERRIDE: a.w(0x0839, 0x0006); a.l(0xFF0059); a.bcc_s(BNE, 'fs_n')     # and not C
     a.w(0x0640, FOCUS_SPEED); a.bcc_s(BRA, 'fs_w')               # addi.w #FOCUS_SPEED,d0
 a.L('fs_n'); a.w(0xD06E, 0x0034)        # add.w 52(a6),d0   (original)
 a.L('fs_w'); a.w(0x3D40, 0x0010, RTS)   # move.w d0,16(a6)
