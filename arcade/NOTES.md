@@ -426,3 +426,38 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
 - MAME checks: attract table and name entry screenshots; RULES toggle swaps the 364 bytes exactly and
   toggling back restores them; after the table the continue screen / title have their own colours;
   ORIGINAL still identical to stock truxton for 59,000 frames.
+
+## Training (trial 20)
+- Progress $81D1C runs $01-$63 over the loop (+1 every 1024 frames, stops at bosses); $81D1A copies it;
+  $81D1E = loop count (0 -> 1 when $63 wraps; no ending screen: loop 2 just starts).
+- Death rewind $524A: table $2186, 5 groups separated by $FF, deltas -4/-3/-2/0/+1 (first match wins),
+  otherwise -1 ($5298). Respawn points = every value the rewind can land on.
+- Music: the scroll table $1E6A (4 bytes per progress) has the track in bits 0-2 of the 2nd word; $1DB4
+  switches when it changes ($81D30 = current). Stage tracks 1/2/5/4/3 from $02/$14/$2A/$3D/$50, boss track
+  6 from $10/$26/$39/$4C/$63. Boss restart points = rewind(boss start) = $E/$25/$37/$4B/$62, all still
+  on the stage track. Stages for training = respawn points up to each boss restart point:
+  9/11/9/8/12 points (last = BOSS).
+- First spawn: $597A bset #0,$81D2F (cleared at game start, $1040); first time plays $1C + track 1
+  ($59A2-$59B0), later spawns replay $81D30. Hook $59A8: the training stage's track.
+- Start at a point: hook $1034 (game start clears $81D1A/$81D1C): training sets both to the point, as
+  the attract demo does ($10BE-$10E6, table $1314: demos at $26/$10/$19).
+- Weapon / power on the first spawn: from the marker hook (runs before its ORIGINAL early-out): +$20/+$22
+  weapon, +$24 = 1 for level 2, + bset #4,$1B(a6) for level 3 (as the chip code $6B14-$6B24).
+- No high score: $38E (move.l $819DE,d0 before "score > high score?") returns -1 in training.
+- Game over in training: $B38 (flow task, from $A76) -> everything off, HUD redrawn ($C92), title ($9CA);
+  no continue screen, no name entry ($4922).
+- Restart without a credit (hold, pause RESTART): from the scheduler level, $C6A + sound stop, then the
+  game's own start sequence $F96 with d1 = $10 (after the credit decrement at $F8E-$F94); its bra $2624
+  returns to the scheduler. $81D2E/F is cleared at $1040, so it is a first spawn again.
+- B after a hold restart: hook $5AE4 (player task: bsr $2846 builds the input word $81880 from $81B82)
+  clears bit 5 while RAM_BLOCKB, until B is released.
+- State byte $81CFD: bit 4 = score above the high score (set at $306). "Normal play" is
+  (state & $EF) == 4. Trials 11-19 compared with exactly 4: after passing the high score Start did not
+  pause (17-19) and a bomb never turned the player's collision back on (11-19: invincible for the rest
+  of the game). Fixed in trial 20 (pause, hold restart, bomb end).
+- RAM $83C28-$83C38 (see build_patch.py). MAME checks: menu -> stage 3 point 2, blue, power 3: progress
+  $2A, weapon $10, power max; hold restart at 2 s with RESTART 2/1 shown, B muted until released; pause
+  RESTART in training and in a normal game (-> training at the stage's first point, score 0); training
+  game over -> title with the HUD restored and the high score untouched; stage 5 BOSS point -> boss ->
+  loop wrap -> title; bomb collision restored with the high-score bit set; ORIGINAL identical to stock
+  for 59,000 frames.

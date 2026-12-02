@@ -55,6 +55,7 @@ BOMB_GUARD  = opt('BOMB_GUARD', 1)     # invincible from launch to the end of th
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x48) # bomb object lifetime; original $40 (64). +12.5% like the MD (48 -> 54)
 HITBOX      = opt('HITBOX', 1)         # 14 px disc instead of the 22x23 px box (bullets and bodies)
 HIT_RADIUS  = opt('HIT_RADIUS', 0x0380) # disc radius in position units (8.8; 1.0 = 2 screen px): 7 px
+TRAIN       = opt('TRAIN', 1)          # TRAINING: start at any respawn point; no score entry / high score / ending
 SCORES      = opt('SCORES', 1)         # separate AJAX REV. / ORIGINAL score tables; the AJAX REV. one restyled
 PAUSE       = opt('PAUSE', 1)          # Start in play: pause menu (AJAX REV.) / plain pause (ORIGINAL)
 MENU        = opt('MENU', 1)           # title menu on the push-start screen: GAME START / OPTIONS
@@ -105,6 +106,16 @@ RAM_PCUR     = 0x83C20 # word: pause menu cursor
 RAM_TBLMODE  = 0x83C22 # word: which table is in $819DE (0 AJAX REV., 1 ORIGINAL)
 RAM_DECO     = 0x83C24 # word: 1 while the AJAX REV. table styling is on screen
 RAM_BGSAVE   = 0x83C26 # word: backdrop colour (palette $30 entry 0) under the styling
+RAM_TRAIN    = 0x83C28 # word: 1 in a training game
+RAM_TRPOINT  = 0x83C2A # word: progress ($81D1C) to start from
+RAM_TRWEAP   = 0x83C2C # word: weapon (0 red, 8 green, $10 blue)
+RAM_TRPOW    = 0x83C2E # word: power 0-2 (level 1-3)
+RAM_TRSPAWN  = 0x83C30 # word: 1 until the first spawn has taken the weapon / power
+RAM_TRSTAGE  = 0x83C32 # word: menu: stage 0-4
+RAM_TRPIDX   = 0x83C34 # word: menu: point index in the stage
+RAM_TRHOLD   = 0x83C36 # word: A+B+C+Start held frames (restart)
+RAM_BLOCKB   = 0x83C38 # word: after a restart, B is ignored until released
+HOLD_FR      = 115     # training restart: A+B+C+Start held this long (2 s at 57.6 Hz)
 TBL          = 0x819DE # the game's table: top score, 20 scores, 20 names, 20 areas ($94C)
 TBL_LEN      = 0x16C   # bytes ($819DE-$81B49)
 TBL_STORE    = 0x81D8C # the other rules' table ($81D8A-$81F8F: never touched, MAME map; stack ends $81F92)
@@ -398,6 +409,16 @@ def build(rom):
         PALADDR = 0x146000 + MARKER_PAL * 32
         a.L('mk_draw')
         a.w(0x4EB9, *abs_l(0x2262))                                  # jsr $2262: the ship, as before
+        if TRAIN:
+            a.w(0x4A79, *abs_l(RAM_TRSPAWN)); a.bcc_s(BEQ, 'mk_nosp')    # training: first spawn takes weapon/power
+            a.w(0x3D79, *abs_l(RAM_TRWEAP), 0x0020, 0x3D79, *abs_l(RAM_TRWEAP), 0x0022)
+            a.w(0x0C79, 1, *abs_l(RAM_TRPOW)); a.bcc_s(BCS, 'mk_spx')
+            a.w(0x3D7C, 0x0001, 0x0024)                              # level 2
+            a.w(0x0C79, 2, *abs_l(RAM_TRPOW)); a.bcc_s(BCS, 'mk_spx')
+            a.w(0x08EE, 0x0004, 0x001B)                              # level 3 (max bit, as $6B24)
+            a.L('mk_spx')
+            a.w(0x4279, *abs_l(RAM_TRSPAWN))
+            a.L('mk_nosp')
         a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'mk_orig')      # ORIGINAL: nothing else (no extra load)
         a.w(0x48E7, 0xC0C0)                                          # movem.l d0-d1/a0-a1,-(sp)
         a.w(0x41F9, *abs_l(0xC0004))                                 # lea ($C0004).l,a0
@@ -513,14 +534,17 @@ def build(rom):
         def S(name, t):
             strs[name] = enc(t)
         GREY_A, ORANGE_A = 0x7030, 0x702F
-        MAIN = ['GAME START', 'OPTIONS']
+        MAIN = ['GAME START', 'TRAINING', 'OPTIONS'] if TRAIN else ['GAME START', 'OPTIONS']
         MAIN_ROW, OPT_ROW = 21, 20
         OPTS = ['RULES', 'HITBOX', 'SHIP SPEED', 'EXIT']
         for i, t in enumerate(MAIN): S('m%d' % i, t)
         for i, t in enumerate(OPTS): S('o%d' % i, t)
         S('sub', 'AJAX REV.'); S('blank', ' ' * 30)
+        for i, t in enumerate(['STAGE', 'POINT', 'WEAPON', 'POWER', 'RULES', 'START']): S('tr%d' % i, t)
+        S('boss', 'BOSS'); S('rs2', 'RESTART 2'); S('rs1', 'RESTART 1'); S('rsb', ' ' * 9)
+        S('trn', ' TRAINING '); S('blank8', ' ' * 8)
         S('ajx', 'AJAX REV. '); S('tpl', 'TOP PLAYERS')
-        S('p0', 'RESUME'); S('p1', 'TITLE'); S('d2', '2'); S('d1', '1')
+        S('p0', 'RESUME'); S('p1', 'RESTART' if TRAIN else 'TITLE'); S('p2', 'TITLE'); S('d2', '2'); S('d1', '1')
         S('v_ajax', 'AJAX REV.'); S('v_orig', 'ORIGINAL '); S('v_show', 'SHOW'); S('v_hide', 'HIDE')
         def lea_a0(name): a.w(0x41F9); a.fix.append(('l', len(a.b), 'str_' + name)); a.l(0)
         def pr(name, col, row, attr=None):                      # attr None: d5 already set
@@ -547,6 +571,8 @@ def build(rom):
         a.L('mt_open')
         a.w(0x7000)                                             # moveq #0,d0
         a.w(0x0C79, 2, *abs_l(RAM_MENU)); a.bcc_w(BEQ, 'mt_opt')
+        if TRAIN:
+            a.w(0x0C79, 3, *abs_l(RAM_MENU)); a.bcc_w(BEQ, 'mt_tr')
         # main page
         a.w(0x0803, 0x0005); a.bcc_s(BEQ, 'mm_nb')              # B: close, back to PLEASE PUSH
         a.w(0x4279, *abs_l(RAM_MENU)); a.bcc_w(BSR, 'mn_restore'); a.w(0x7000); a.bcc_w(BRA, 'mt_x')  # $2BB2 leaves $FF in d0
@@ -566,6 +592,11 @@ def build(rom):
         a.w(0x303C, MARKER_SLOT * 4, 0x7200, 0x4EB9, *abs_l(0x2318))  # marker sprite off (ORIGINAL never draws it)
         a.w(0x4279, *abs_l(RAM_MENU), 0x7020); a.bcc_w(BRA, 'mt_x')   # the game starts as before
         a.L('mm_ng')
+        if TRAIN:
+            a.w(0x0C79, MAIN.index('TRAINING'), *abs_l(RAM_CUR)); a.bcc_w(BNE, 'mm_nt')
+            a.w(0x33FC, 3, *abs_l(RAM_MENU), 0x4279, *abs_l(RAM_CUR))
+            a.bcc_w(BSR, 'mn_tr'); a.bcc_w(BRA, 'mt_x')
+            a.L('mm_nt')
         a.w(0x33FC, 2, *abs_l(RAM_MENU), 0x4279, *abs_l(RAM_CUR))      # OPTIONS
         a.bcc_w(BSR, 'mn_opts'); a.bcc_w(BRA, 'mt_x')
         # options page
@@ -610,6 +641,77 @@ def build(rom):
         a.L('mo_back')
         a.w(0x33FC, 1, *abs_l(RAM_MENU), 0x33FC, MAIN.index('OPTIONS'), *abs_l(RAM_CUR))
         a.bcc_w(BSR, 'mn_main')
+        if TRAIN:
+            TROWS = ['STAGE', 'POINT', 'WEAPON', 'POWER', 'RULES', 'START']
+            TR_ROW = 19
+            a.L('mt_tr')
+            a.w(0x0803, 0x0005); a.bcc_w(BNE, 'tr_back')            # B: back
+            a.w(0x0803, 0x0008); a.bcc_w(BNE, 'tr_go')              # Start: go, from any row
+            a.w(0x0803, 0x0000); a.bcc_w(BEQ, 'tr_nu')
+            a.w(0x5379, *abs_l(RAM_CUR)); a.bcc_w(BPL, 'tr_rd')
+            a.w(0x33FC, len(TROWS) - 1, *abs_l(RAM_CUR)); a.bcc_w(BRA, 'tr_rd')
+            a.L('tr_nu')
+            a.w(0x0803, 0x0001); a.bcc_w(BEQ, 'tr_nd')
+            a.w(0x5279, *abs_l(RAM_CUR), 0x0C79, len(TROWS), *abs_l(RAM_CUR)); a.bcc_w(BCS, 'tr_rd')
+            a.w(0x4279, *abs_l(RAM_CUR)); a.bcc_w(BRA, 'tr_rd')
+            a.L('tr_nd')
+            a.w(0x7801)
+            a.w(0x0803, 0x0003); a.bcc_w(BNE, 'tr_chg')
+            a.w(0x0803, 0x0002); a.bcc_w(BEQ, 'tr_na')
+            a.w(0x78FF); a.bcc_w(BRA, 'tr_chg')
+            a.L('tr_na')
+            a.w(0x0803, 0x0004); a.bcc_w(BEQ, 'mt_x')               # A
+            a.w(0x0C79, TROWS.index('START'), *abs_l(RAM_CUR)); a.bcc_w(BEQ, 'tr_go')
+            a.L('tr_chg')                                           # d4 = +1 / -1 on the cursor row
+            a.w(0x3239, *abs_l(RAM_CUR))
+            a.w(0x0C41, TROWS.index('STAGE')); a.bcc_w(BNE, 'tc_1')
+            a.w(0xD979, *abs_l(RAM_TRSTAGE), 0x4279, *abs_l(RAM_TRPIDX))
+            a.w(0x0C79, 4, *abs_l(RAM_TRSTAGE)); a.bcc_w(BLE, 'tc_s0')
+            a.w(0x4279, *abs_l(RAM_TRSTAGE))
+            a.L('tc_s0')
+            a.w(0x4A79, *abs_l(RAM_TRSTAGE)); a.bcc_w(BGE, 'tr_rd')
+            a.w(0x33FC, 4, *abs_l(RAM_TRSTAGE)); a.bcc_w(BRA, 'tr_rd')
+            a.L('tc_1')
+            a.w(0x0C41, TROWS.index('POINT')); a.bcc_w(BNE, 'tc_2')
+            a.w(0x41F9); a.fix.append(('l', len(a.b), 'tr_cnt')); a.l(0)
+            a.w(0x3039, *abs_l(RAM_TRSTAGE), 0xD040, 0x3430, 0x0000)    # d2 = points in the stage
+            a.w(0xD979, *abs_l(RAM_TRPIDX))
+            a.w(0xB479, *abs_l(RAM_TRPIDX)); a.bcc_w(BGT, 'tc_p0')       # cmp.w idx,d2: idx < count
+            a.w(0x4279, *abs_l(RAM_TRPIDX))
+            a.L('tc_p0')
+            a.w(0x4A79, *abs_l(RAM_TRPIDX)); a.bcc_w(BGE, 'tr_rd')
+            a.w(0x5342, 0x33C2, *abs_l(RAM_TRPIDX)); a.bcc_w(BRA, 'tr_rd')
+            a.L('tc_2')
+            a.w(0x0C41, TROWS.index('WEAPON')); a.bcc_w(BNE, 'tc_3')
+            a.w(0x3404, 0xE74A, 0xD579, *abs_l(RAM_TRWEAP))              # += d4*8
+            a.w(0x0C79, 0x0010, *abs_l(RAM_TRWEAP)); a.bcc_w(BLE, 'tc_w0')
+            a.w(0x4279, *abs_l(RAM_TRWEAP))
+            a.L('tc_w0')
+            a.w(0x4A79, *abs_l(RAM_TRWEAP)); a.bcc_w(BGE, 'tr_rd')
+            a.w(0x33FC, 0x0010, *abs_l(RAM_TRWEAP)); a.bcc_w(BRA, 'tr_rd')
+            a.L('tc_3')
+            a.w(0x0C41, TROWS.index('POWER')); a.bcc_w(BNE, 'tc_4')
+            a.w(0xD979, *abs_l(RAM_TRPOW))
+            a.w(0x0C79, 2, *abs_l(RAM_TRPOW)); a.bcc_w(BLE, 'tc_q0')
+            a.w(0x4279, *abs_l(RAM_TRPOW))
+            a.L('tc_q0')
+            a.w(0x4A79, *abs_l(RAM_TRPOW)); a.bcc_w(BGE, 'tr_rd')
+            a.w(0x33FC, 2, *abs_l(RAM_TRPOW)); a.bcc_w(BRA, 'tr_rd')
+            a.L('tc_4')
+            a.w(0x0C41, TROWS.index('RULES')); a.bcc_w(BNE, 'mt_x')       # START row: left/right nothing
+            a.w(0x0A79, 1, *abs_l(RAM_RULES))
+            if SCORES: a.bcc_w(BSR, 'tbl_swap')
+            a.w(0x7000)
+            a.L('tr_rd')
+            a.bcc_w(BSR, 'mn_tr'); a.w(0x7000); a.bcc_w(BRA, 'mt_x')
+            a.L('tr_back')
+            a.w(0x33FC, 1, *abs_l(RAM_MENU), 0x33FC, MAIN.index('TRAINING'), *abs_l(RAM_CUR))
+            a.bcc_w(BSR, 'mn_main'); a.w(0x7000); a.bcc_w(BRA, 'mt_x')
+            a.L('tr_go')                                            # a training game, with the credit
+            a.bcc_w(BSR, 'tr_pt')
+            a.w(0x33FC, 1, *abs_l(RAM_TRAIN), 0x4279, *abs_l(RAM_BLOCKB))
+            a.w(0x303C, MARKER_SLOT * 4, 0x7200, 0x4EB9, *abs_l(0x2318))
+            a.w(0x4279, *abs_l(RAM_MENU), 0x7020); a.bcc_w(BRA, 'mt_x')
         a.L('mt_x')
         a.w(0x4CDF, 0x037E)                                     # movem.l (sp)+,d1-d6/a0-a1
         a.w(0x4E75)
@@ -668,6 +770,42 @@ def build(rom):
                 a.w(0x3C39, *abs_l(RAM_SPEED), 0x5446, 0xDC46, 0xD0C6)  # a0 += (speed+2)*2
                 a.w(0x383C, voff(17, row)); a.bcc_w(BSR, 'mn_pr')
         a.w(0x4E75)
+        if TRAIN:
+            a.L('mn_tr')
+            a.bcc_w(BSR, 'mn_clear')
+            for i, t in enumerate(TROWS):
+                row = TR_ROW + 2 * i
+                sel_attr(i); pr('tr%d' % i, 5, row)
+                def tbl_val(table, ram, shift, stride):           # a0 = table + (ram >> shift) * stride
+                    a.w(0x41F9); a.fix.append(('l', len(a.b), table)); a.l(0)
+                    a.w(0x3C39, *abs_l(ram))
+                    if shift: assert shift == 3; a.w(0xE64E)             # lsr.w #3,d6
+                    a.w(0xCCFC, stride, 0xD0C6)                       # mulu #stride,d6; adda.w d6,a0
+                if t == 'STAGE':
+                    tbl_val('str_digits', RAM_TRSTAGE, 0, 2)
+                    a.w(0x383C, voff(17, row)); a.bcc_w(BSR, 'mn_pr')
+                if t == 'POINT':
+                    # BOSS when idx == count-1, else the number
+                    a.w(0x41F9); a.fix.append(('l', len(a.b), 'tr_cnt')); a.l(0)
+                    a.w(0x3C39, *abs_l(RAM_TRSTAGE), 0xDC46, 0x3C30, 0x6000, 0x5346)   # d6 = count-1
+                    a.w(0xBC79, *abs_l(RAM_TRPIDX)); a.bcc_w(BNE, 'mtp_n')
+                    pr('boss', 17, row); a.bcc_w(BRA, 'mtp_x')
+                    a.L('mtp_n')
+                    tbl_val('str_pnum', RAM_TRPIDX, 0, 5)
+                    a.w(0x383C, voff(17, row)); a.bcc_w(BSR, 'mn_pr')
+                    a.L('mtp_x')
+                if t == 'WEAPON':
+                    tbl_val('str_weap', RAM_TRWEAP, 3, 6)
+                    a.w(0x383C, voff(17, row)); a.bcc_w(BSR, 'mn_pr')
+                if t == 'POWER':
+                    tbl_val('str_digits', RAM_TRPOW, 0, 2)
+                    a.w(0x383C, voff(17, row)); a.bcc_w(BSR, 'mn_pr')
+                if t == 'RULES':
+                    a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'mtr_o')
+                    pr('v_ajax', 17, row); a.bcc_w(BRA, 'mtr_x')
+                    a.L('mtr_o'); pr('v_orig', 17, row)
+                    a.L('mtr_x')
+            a.w(0x4E75)
         a.L('mn_restore')                                       # the original push-start text ($F0C-$F56)
         a.bcc_w(BSR, 'mn_clear')
         a.w(0x3039, *abs_l(0x81B7A), 0x0240, 0x000C, 0x0C40, 0x000C); a.bcc_s(BEQ, 'mr_ne')
@@ -687,7 +825,7 @@ def build(rom):
             # so nothing collides (a bomb would keep hitting otherwise).
             P_ROWS = (13, 21)                                       # text rows saved/restored (13-20)
             assert SAVE_TEXT + (P_ROWS[1] - P_ROWS[0]) * 30 * 4 <= RAM_FOCUS, 'pause text save overruns our RAM'
-            P_ITEMS = ['RESUME', 'TITLE']
+            P_ITEMS = ['RESUME', 'RESTART', 'TITLE'] if TRAIN else ['RESUME', 'TITLE']
             P_ROW0 = 15
             a.L('irq_col')
             a.w(0x4EB9, *abs_l(0x2F40))
@@ -709,7 +847,22 @@ def build(rom):
             a.w(0x0839, 0x0006, *abs_l(0x180009)); a.bcc_s(BNE, 'ph_dip')   # DIP pause, as before
             a.w(0x48E7, 0xFFFE)                                     # movem.l d0-d7/a0-a6,-(sp)
             edges()
-            a.w(0x0C39, 0x0004, *abs_l(0x81CFD)); a.bcc_w(BNE, 'ph_x')      # normal play only
+            if TRAIN:
+                a.w(0x4A79, *abs_l(RAM_TRAIN)); a.bcc_w(BEQ, 'ph_nt')
+                pr('trn', 10, 0, ORANGE_A); pr('blank8', 10, 1, GREY_A)          # no HIGH SCORE in training
+                a.w(0x4A79, *abs_l(0x81D1E)); a.bcc_w(BNE, 'ph_tend')            # loop 2 would start: stop
+                a.w(0x3039, *abs_l(0x81B82), 0x0240, 0x0070, 0x0C40, 0x0070); a.bcc_w(BNE, 'ph_hr')
+                a.w(0x0839, 0x0005, *abs_l(0x81B7F)); a.bcc_w(BEQ, 'ph_hr')
+                a.w(0x1039, *abs_l(0x81CFD), 0x0200, 0x00EF, 0x0C00, 0x0004); a.bcc_w(BNE, 'ph_hr')
+                a.w(0x5279, *abs_l(RAM_TRHOLD), 0x0C79, HOLD_FR, *abs_l(RAM_TRHOLD)); a.bcc_w(BCC, 'ph_hold')
+                a.w(0x0C79, HOLD_FR // 2, *abs_l(RAM_TRHOLD)); a.bcc_w(BCC, 'ph_h1')
+                pr('rs2', 10, 13, ORANGE_A); a.bcc_w(BRA, 'ph_x')               # holding: no pause
+                a.L('ph_h1'); pr('rs1', 10, 13, ORANGE_A); a.bcc_w(BRA, 'ph_x')
+                a.L('ph_hr')
+                a.w(0x4A79, *abs_l(RAM_TRHOLD)); a.bcc_w(BEQ, 'ph_nt')
+                a.w(0x4279, *abs_l(RAM_TRHOLD)); pr('rsb', 10, 13, GREY_A)
+                a.L('ph_nt')
+            a.w(0x1039, *abs_l(0x81CFD), 0x0200, 0x00EF, 0x0C00, 0x0004); a.bcc_w(BNE, 'ph_x')      # normal play only
             a.w(0x0803, 0x0008); a.bcc_w(BEQ, 'ph_x')               # Start just pressed?
             a.w(0x33FC, 1, *abs_l(RAM_PAUSED))
             a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BEQ, 'ph_menu')
@@ -763,6 +916,8 @@ def build(rom):
             a.L('ph_nd')
             a.w(0x0243, 0x0110); a.bcc_w(BEQ, 'ph_loop')            # A / Start: confirm
             a.w(0x0C79, P_ITEMS.index('TITLE'), *abs_l(RAM_PCUR)); a.bcc_w(BEQ, 'ph_title')
+            if TRAIN:
+                a.w(0x0C79, P_ITEMS.index('RESTART'), *abs_l(RAM_PCUR)); a.bcc_w(BEQ, 'ph_restart')
             a.L('ph_resume')
             a.bcc_w(BSR, 'ph_restore')
             for digit in (2, 1):                                    # 2, 1 countdown over the restored game
@@ -781,14 +936,39 @@ def build(rom):
             a.w(0x4E75)
             # TITLE: what the game does after a game over without a name entry ($9B8-$9F0: objects off,
             # screen reset, state $0080/$0000, the flow task restarted), from this same scheduler level
+            if TRAIN:
+                a.L('ph_restart')                                   # a normal game becomes a training game here
+                a.bcc_w(BSR, 'ph_restore')
+                a.w(0x4A79, *abs_l(RAM_TRAIN)); a.bcc_w(BNE, 'phr_k')
+                a.w(0x41F9); a.fix.append(('l', len(a.b), 'tr_stg')); a.l(0)
+                a.w(0x3039, *abs_l(0x81D1C), 0x0C40, 0x0063); a.bcc_w(BLS, 'phr_p')
+                a.w(0x7063)
+                a.L('phr_p')
+                a.w(0x7200, 0x1230, 0x0000, 0x33C1, *abs_l(RAM_TRSTAGE))   # stage of the current progress
+                a.w(0x4279, *abs_l(RAM_TRPIDX), 0x4279, *abs_l(RAM_TRWEAP), 0x4279, *abs_l(RAM_TRPOW))
+                a.L('phr_k')
+                a.w(0x4CDF, 0x7FFF)
+                a.bcc_w(BRA, 'tr_restart')
+                a.L('ph_hold')                                      # A+B+C+Start held 2 s in a training game
+                a.w(0x4279, *abs_l(RAM_TRHOLD), 0x33FC, 1, *abs_l(RAM_BLOCKB))
+                pr('rsb', 10, 13, GREY_A)
+                a.w(0x4CDF, 0x7FFF)
+                a.bcc_w(BRA, 'tr_restart')
+                a.L('ph_tend')                                      # training: the loop wrapped (last boss done)
+                a.w(0x4CDF, 0x7FFF)
+                a.bcc_w(BRA, 'go_title')
             a.L('ph_title')
             a.bcc_w(BSR, 'ph_restore')
             a.w(0x4279, *abs_l(RAM_PAUSED))
             a.w(0x4CDF, 0x7FFF)
+            a.L('go_title')
+            if TRAIN: a.w(0x4279, *abs_l(RAM_TRAIN), 0x4279, *abs_l(RAM_TRHOLD))
             a.w(0x4EB9, *abs_l(0xC6A))                              # tasks 1-$21 off, object RAM cleared, sprites off
             a.w(0x303C, 0x009E, 0x4EB9, *abs_l(0x2ED0))             # sound commands of the game-over path ($B8C)
             a.w(0x303C, 0x00A1, 0x4EB9, *abs_l(0x2ED0))
             a.w(0x08B9, 0x0000, *abs_l(0x81CFD), 0x08B9, 0x0000, *abs_l(0x81D01))   # as $B9C-$BA4
+            a.w(0x08B9, 0x0000, *abs_l(0x81BAF))                 # drop the HUD rows saved by $2BF4 (they say TRAINING)
+            a.w(0x4EB9, *abs_l(0xC92))                              # HUD texts and scores back (no TRAINING left over)
             a.w(0x4EF9, *abs_l(0x9CA))                              # where the game-over path enters ($BCA); its bra $2624 returns to our caller
             a.L('ph_restore')                                       # palettes and text back
             a.w(0x41F9, *abs_l(0x144000), 0x43F9, *abs_l(SAVE_BGPAL), 0x323C, 0x03FF)
@@ -909,10 +1089,97 @@ def build(rom):
             for base in (0x28AC, 0x2D2C):                        # bomb blast frames 06 and 08: an X
                 for q, hx, hy in QUADS:
                     a.w((BD_SLOT + i) * 4, base + q, BD_ATTR, hx << 7, hy << 7); i += 1
+        if TRAIN:
+            assert PAUSE and MARKER
+            a.L('tr_prog')                                       # $1034 (game start clears the progress)
+            a.w(0x42B9, *abs_l(0x81D1A))                         # clr.l $81D1A (replaced): $81D1A, $81D1C
+            a.w(0x4A79, *abs_l(RAM_TRAIN)); a.bcc_s(BEQ, 'tp_x')
+            a.w(0x33F9, *abs_l(RAM_TRPOINT), *abs_l(0x81D1A))    # as the demo start ($10E2-$10E6)
+            a.w(0x33F9, *abs_l(RAM_TRPOINT), *abs_l(0x81D1C))
+            a.w(0x33FC, 1, *abs_l(RAM_TRSPAWN))
+            a.L('tp_x'); a.w(0x4E75)
+            a.L('tr_hs')                                         # $38E: high score = score if higher; never in training
+            a.w(0x2039, *abs_l(TBL), 0x4A79, *abs_l(RAM_TRAIN)); a.bcc_s(BEQ, 'th_x')
+            a.w(0x70FF)                                          # moveq #-1,d0: "higher than any score"
+            a.L('th_x'); a.w(0x4E75)
+            a.L('tr_over')                                       # $B38, the flow task's game-over sequence
+            a.w(0x33FC, 0xAAAA, *abs_l(0x81CE0))                 # (replaced)
+            a.w(0x4A79, *abs_l(RAM_TRAIN)); a.bcc_s(BNE, 'to_t'); a.w(0x4E75)
+            a.L('to_t')
+            a.w(0x4279, *abs_l(RAM_TRAIN), 0x4279, *abs_l(RAM_TRSPAWN))
+            a.w(0x4EB9, *abs_l(0xC6A))                           # as pause TITLE
+            a.w(0x303C, 0x009E, 0x4EB9, *abs_l(0x2ED0), 0x303C, 0x00A1, 0x4EB9, *abs_l(0x2ED0))
+            a.w(0x08B9, 0x0000, *abs_l(0x81CFD), 0x08B9, 0x0000, *abs_l(0x81D01))
+            a.w(0x08B9, 0x0000, *abs_l(0x81BAF))                 # drop the HUD rows saved by $2BF4 (they say TRAINING)
+            a.w(0x4EB9, *abs_l(0xC92))                           # HUD texts and scores back (no TRAINING left)
+            a.w(0x588F)                                          # addq.l #4,sp: drop our return
+            a.w(0x4EF9, *abs_l(0x9CA))                           # title, as the game-over path does
+        if TRAIN:
+            # ---- respawn points (build time, from the death rewind table $2186: groups -4,-3,-2,0,+1, else -1)
+            def rewind_groups():
+                p, groups, cur = 0x2186, [], []
+                while len(groups) < 5:
+                    w = struct.unpack('>H', rom[p:p + 2])[0]; p += 2
+                    if w == 0xFF: groups.append(cur); cur = []
+                    else: cur.append(w)
+                return groups
+            RG = rewind_groups()
+            def respawn(q):
+                for d, g in zip((-4, -3, -2, 0, 1), RG):
+                    if q in g: return q + d
+                return q - 1
+            BOSSPT = [respawn(b) for b in (0x10, 0x26, 0x39, 0x4C, 0x63)]   # boss music starts at these ($1E6A)
+            targets = sorted(set(respawn(q) for q in range(1, 0x64)))
+            TPTS, lo = [], 0
+            for bp in BOSSPT:
+                TPTS.append([t for t in targets if lo < t <= bp]); lo = bp
+            assert all(TPTS) and max(len(t) for t in TPTS) <= 12
+            STAGE_OF = []                                    # progress -> stage, by where a death would take you
+            for q in range(0x64):
+                t = respawn(q) if q > 1 else 1
+                STAGE_OF.append(next((k for k, bp in enumerate(BOSSPT) if t <= bp), 4))
+            STAGE_MUSIC = [1, 2, 5, 4, 3]                     # $1E6A: the track each stage switches to
+            a.L('tr_cnt'); a.w(*[len(t) for t in TPTS])
+            a.L('tr_pts')
+            for t in TPTS: a.w(*(t + [0] * (12 - len(t))))
+            a.L('tr_mus'); a.w(*STAGE_MUSIC)
+            a.L('tr_stg'); a.b += bytes(STAGE_OF)
+            if len(a.b) & 1: a.b += b'\x00'
+                # TRPOINT = tr_pts[stage][pidx]  (d0, d1, a0)
+            a.L('tr_pt')
+            a.w(0x41F9); a.fix.append(('l', len(a.b), 'tr_pts')); a.l(0)
+            a.w(0x3039, *abs_l(RAM_TRSTAGE), 0xC0FC, 24, 0x3239, *abs_l(RAM_TRPIDX), 0xD241, 0xD041)
+            a.w(0x33F0, 0x0000, *abs_l(RAM_TRPOINT), 0x4E75)
+            # first-spawn music ($59A8 moveq #1,d0 / move.w d0,$81D30): the training stage's track
+            a.L('tr_music')
+            a.w(0x7001, 0x4A79, *abs_l(RAM_TRAIN)); a.bcc_w(BEQ, 'tm_x')
+            a.w(0x41F9); a.fix.append(('l', len(a.b), 'tr_mus')); a.l(0)
+            a.w(0x3039, *abs_l(RAM_TRSTAGE), 0xD040, 0x3030, 0x0000)
+            a.L('tm_x')
+            a.w(0x33C0, *abs_l(0x81D30), 0x4E75)
+            # input ($5AE4 bsr $2846 / move.w (a0),d0): after a hold restart B stays off until released
+            a.L('tr_input')
+            a.w(0x4EB9, *abs_l(0x2846))
+            a.w(0x4A79, *abs_l(RAM_BLOCKB)); a.bcc_w(BEQ, 'tin_x')
+            a.w(0x0828, 0x0005, 0x0001); a.bcc_w(BNE, 'tin_h')    # B still held?
+            a.w(0x4279, *abs_l(RAM_BLOCKB)); a.bcc_w(BRA, 'tin_x')
+            a.L('tin_h'); a.w(0x08A8, 0x0005, 0x0001)              # bclr: not pressed
+            a.L('tin_x'); a.w(0x3010, 0x4E75)
+            # restart a training game from the scheduler level (regs restored, return address on the stack):
+            # everything off as for TITLE, then the game's own start sequence at $F96 without taking a credit
+            a.L('tr_restart')
+            a.w(0x33FC, 1, *abs_l(RAM_TRAIN), 0x4279, *abs_l(RAM_PAUSED))
+            a.bcc_w(BSR, 'tr_pt')
+            a.w(0x4EB9, *abs_l(0xC6A))
+            a.w(0x303C, 0x009E, 0x4EB9, *abs_l(0x2ED0), 0x303C, 0x00A1, 0x4EB9, *abs_l(0x2ED0))
+            a.w(0x08B9, 0x0000, *abs_l(0x81CFD), 0x08B9, 0x0000, *abs_l(0x81D01))
+            a.w(0x7210, 0x4EF9, *abs_l(0xF96))                     # moveq #$10,d1 (1P); its bra $2624 returns to our caller
         # strings
         for name, b in strs.items():
             a.L('str_' + name); a.b += b
         a.L('str_digits'); a.b += bytes([1, 0xFF, 2, 0xFF, 3, 0xFF, 4, 0xFF, 5, 0xFF])
+        a.L('str_pnum'); a.b += b''.join(enc('%-4d' % (i + 1))[:4] + b'\xff' for i in range(12))    # 5 bytes each
+        a.L('str_weap'); a.b += b''.join(enc(w) for w in ('RED  ', 'GREEN', 'BLUE '))            # 6 bytes each
         if len(a.b) & 1: a.b += b'\x00'
     if BOOSTER:
         assert MARKER, 'the booster runs from the marker hook ($5CA0)'
@@ -1012,7 +1279,7 @@ def build(rom):
         a.w(0x0A40, 0x0100)                                          # eori.w #$100,d0  the other bomb slot
         a.w(0x2040)                                                  # movea.l d0,a0
         a.w(0x4A68, 0x0018); a.bcc_s(BNE, 'be_x')                    # other bomb still out?
-        a.w(0x0C39, 0x0004, *abs_l(0x81CFD)); a.bcc_s(BNE, 'be_x')   # only in normal play (not dying)
+        a.w(0x1039, *abs_l(0x81CFD), 0x0200, 0x00EF, 0x0C00, 0x0004); a.bcc_s(BNE, 'be_x')   # only in normal play (not dying)
         a.w(0x0839, 0x0006, *abs_l(0x81839)); a.bcc_s(BNE, 'be_x')   # player already hit?
         a.w(0x08F9, 0x0007, *abs_l(0x81838))                         # bset #7,($81838).l: collision on
         a.L('be_x')
@@ -1151,6 +1418,12 @@ def build(rom):
             patch(rom, 0x17C, '6100 2DC2 6100 167E', jsr_nop(a.labels['irq_col'], 8), 'pause: no collisions while paused (vblank IRQ)')
             patch(rom, 0x21E, '0839 0007 0008 1CFD 660A 0839 0006 0018 0009 66F6',
                   struct.pack('>HIH', 0x4EB9, a.labels['pause_hook'], 0x6000 | (0x232 - 0x226)) + b'\x4e\x71' * 6, 'pause: Start in play (DIP pause kept)')
+        if TRAIN:
+            patch(rom, 0x1034, '42B9 0008 1D1A', struct.pack('>HI', 0x4EB9, a.labels['tr_prog']), 'training: start progress')
+            patch(rom, 0x38E, '2039 0008 19DE', struct.pack('>HI', 0x4EB9, a.labels['tr_hs']), 'training: no high score')
+            patch(rom, 0xB38, '33FC AAAA 0008 1CE0', jsr_nop(a.labels['tr_over'], 8), 'training: game over -> title (no continue / name entry)')
+            patch(rom, 0x59A8, '7001 33C0 0008 1D30', jsr_nop(a.labels['tr_music'], 8), 'training: first-spawn music = the stage track')
+            patch(rom, 0x5AE4, '6100 CD60 3010', struct.pack('>HI', 0x4EB9, a.labels['tr_input']), 'training: B off after a hold restart')
         if SCORES:
             patch(rom, 0x9B8, '6100 02D8 6100 2236', jsr_nop(a.labels['tbl_init'], 8), 'score tables: copy for the other rules')
             patch(rom, 0x26C2, '33FC 0001 0014 0002', jsr_nop(a.labels['deco_wait'], 8), 'score table: AJAX REV. styling (frame wait)')
