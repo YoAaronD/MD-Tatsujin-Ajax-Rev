@@ -317,6 +317,8 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   flame tip: $50/$43 (HP 96/64) die in 2-3 frames, $4B/$4D (176/224) burn down in ~1000-1300
   frames (the tip only touches on $50 frames: 1 hit / 6 frames there); off: no damage. 45k frames
   of normal play clean.
+- Trial 23 (playtester): the box no longer follows the flicker; it is always the long flame's core
+  (ship-$A80 to ship-$680, X +-$180), so the tip hits on every frame. BOOST_FLICKER=1 restores the old box.
 
 ## Score table and training (decided 2026-12-02, not built yet)
 - Anti-cheat: a game started from Training starts at 0, never enters the score table, asks no name,

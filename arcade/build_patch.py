@@ -42,6 +42,7 @@ SPEEDS      = (0x0D, 0x11, 0x16, 0x1D, 0x26)
 BOOSTER     = opt('BOOSTER', 1)        # the exhaust flame kills weak rammers behind the ship, damages tough ones
 BOOST_WEAK  = opt('BOOST_WEAK', 128)   # base HP (power 1) up to which a big enemy dies in the flame
 BOOST_EVERY = opt('BOOST_EVERY', 3)    # tougher ones: one hit every N frames
+BOOST_FLICKER = opt('BOOST_FLICKER', 0)  # 1: box follows the drawn flame (long/short by frame); 0: always the long one (playtester)
 BOOST_HALFW = opt('BOOST_HALFW', 0x180) # flame half width (X units, $80 = 1 px): 3 px = 6 px wide
 BASE_PCT    = opt('BASE_PCT', 10)      # extra shot damage vs big enemies/bosses, % (every shot)
 BONUS_PCT   = opt('BONUS_PCT', 35)     # extra damage in the weapon's bonus mode, % (was +25%):
@@ -1387,11 +1388,14 @@ def build(rom):
         a.w(0x3401)                                                  # move.w d1,d2
         a.w(0x3A01)                                                  # move.w d1,d5
         a.w(0x0445, 0x0400)                                          # subi.w #$400,d5  behind limit (8 px)
-        a.w(0x0839, 0x0000, *abs_l(0x81897)); a.bcc_s(BNE, 'bo_sm')  # same test as the flame draw ($5CAC)
-        a.w(0x0441, 0x0A80); a.bcc_s(BRA, 'bo_ys')                   # $50: tip 21 px behind
-        a.L('bo_sm')
-        a.w(0x0441, 0x0880)                                          # $51: tip 17 px behind
-        a.L('bo_ys')
+        if BOOST_FLICKER:
+            a.w(0x0839, 0x0000, *abs_l(0x81897)); a.bcc_s(BNE, 'bo_sm')  # same test as the flame draw ($5CAC)
+            a.w(0x0441, 0x0A80); a.bcc_s(BRA, 'bo_ys')                   # $50: tip 21 px behind
+            a.L('bo_sm')
+            a.w(0x0441, 0x0880)                                          # $51: tip 17 px behind
+            a.L('bo_ys')
+        else:
+            a.w(0x0441, 0x0A80)                                          # always the long flame: tip 21 px behind
         a.w(0x0442, 0x0680)                                          # flame base 13 px behind
         a.w(0x362E, 0x0006)                                          # move.w 6(a6),d3  ship X
         a.w(0x3803)                                                  # move.w d3,d4
