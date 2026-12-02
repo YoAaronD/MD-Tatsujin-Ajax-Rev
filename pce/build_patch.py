@@ -25,6 +25,15 @@ SHOT_ATTEN_NOISE = 7 + 6         # original 7
 GREEN_SHOT = 'own'
 GREEN_ATTEN = 6 + 8              # channel-5 layer, original 6
 
+# Music priority on the drum channels. Channels 4 and 5 carry the drum kit in every song; the effects share
+# them. Original: an effect takes the channel and the drums drop out until it ends. Ajax Rev.: an effect may
+# only start while the music is silent on that channel, and a new music note on that channel ends the effect.
+MUSIC_PRIORITY = True
+MUSIC_PRIORITY_CHANNELS = 0x30   # PSG channel bits (4 and 5)
+MUSIC_PRIORITY_MIN_VOL = 1       # music volume (0-31) at or above which an effect may not start
+
+FREE_BANK9 = 0x7F00              # 9:7EFE-7FFF is $FF padding (no references); used for new driver code
+
 # ---------------------------------------------------------------- helpers
 def phys(bank, logical):
     return bank * 0x2000 + (logical & 0x1FFF)
@@ -39,6 +48,31 @@ class Rom:
         assert old == bytes(expect), '%s at %02X:%04X: expected %s, found %s' % (note, bank, logical, bytes(expect).hex(), old.hex())
         self.d[a:a + len(new)] = bytes(new)
         self.patches.append((a, bank, logical, note))
+
+class Asm:
+    """Tiny HuC6280 assembler: emit bytes, labels, relative branches (8-bit) and absolute fixups."""
+    def __init__(self, org):
+        self.org = org; self.b = bytearray(); self.labels = {}; self.fix = []
+    @property
+    def pc(self): return self.org + len(self.b)
+    def label(self, n): self.labels[n] = self.pc
+    def db(self, *v): self.b += bytes(v)
+    def br(self, op, lab):            # op = branch opcode (or BBSx with zp: op, zp)
+        if isinstance(op, tuple): self.b += bytes(op); 
+        else: self.db(op)
+        self.fix.append(('rel', len(self.b), lab)); self.db(0)
+    def abs(self, op, lab_or_addr):
+        self.db(op)
+        if isinstance(lab_or_addr, str): self.fix.append(('abs', len(self.b), lab_or_addr)); self.db(0, 0)
+        else: self.db(lab_or_addr & 0xFF, lab_or_addr >> 8)
+    def done(self):
+        for kind, at, lab in self.fix:
+            t = self.labels[lab]
+            if kind == 'rel':
+                d = t - (self.org + at + 1); assert -128 <= d < 128, lab; self.b[at] = d & 0xFF
+            else:
+                self.b[at] = t & 0xFF; self.b[at + 1] = t >> 8
+        return bytes(self.b)
 
 def make_ips(orig, new):
     out = bytearray(b'PATCH')
@@ -94,7 +128,60 @@ def build(src):
     elif GREEN_SHOT == 'red':
         new = 0x7412 if SHOT_LAYERS == 'noise' else 0x740F
         r.patch(8, 0x5223 + 2 * 0x20, [0x38, 0x74], [new & 0xFF, new >> 8], 'green shot uses the red shot sound')
+
+    if MUSIC_PRIORITY:
+        add_music_priority(r)
     return bytes(src), bytes(r.d), r
+
+def add_music_priority(r):
+    a = Asm(FREE_BANK9)
+    BD, BE, C0 = 0xBD, 0xBE, 0xC0
+    # gate: called at effect start (8:4DC4) with X = track 6-11, A = channel bit; Y must survive.
+    a.label('gate')
+    a.db(0x5A)                                   # PHY
+    a.db(0x48)                                   # PHA
+    a.db(0x29, MUSIC_PRIORITY_CHANNELS)          # AND #mask
+    a.br(0xF0, 'g_allow')                        # BEQ allow (not a priority channel)
+    a.db(0x8A, 0x38, 0xE9, 0x06, 0xA8)           # TXA / SEC / SBC #6 / TAY   (Y = channel)
+    a.db(0x68, 0x48)                             # PLA / PHA
+    a.db(0x25, BD)                               # AND $BD (music track on?)
+    a.br(0xF0, 'g_allow')
+    a.abs(0xB9, 0x36B7)                          # LDA $36B7,Y (music volume shadow)
+    a.db(0x29, 0x1F, 0xC9, MUSIC_PRIORITY_MIN_VOL)
+    a.br(0x90, 'g_allow')                        # BCC allow (music quiet)
+    a.db(0x68, 0x7A)                             # PLA / PLY
+    a.db(0x14, BE)                               # TRB $BE   (no effect on this channel)
+    a.db(0x60)                                   # RTS
+    a.label('g_allow')
+    a.db(0x68, 0x7A)                             # PLA / PLY
+    a.db(0x04, BE)                               # TSB $BE   (original)
+    a.abs(0x1C, 0x36BE)                          # TRB $36BE (original)
+    a.db(0x60)
+    # keyon: replaces 8:4F40-4F4A (music note on). Original: BBS7 $BD,skip / LDY $C0 / LDA $515F,Y / TRB $36C1
+    a.label('keyon')
+    a.br((0xFF, BD), 'k_ret')                    # BBS7 $BD (effect pass): nothing
+    a.db(0xA4, C0)                               # LDY $C0
+    a.abs(0xB9, 0x515F)                          # LDA $515F,Y
+    a.abs(0x1C, 0x36C1)                          # TRB $36C1 (original)
+    a.db(0x29, MUSIC_PRIORITY_CHANNELS)
+    a.br(0xF0, 'k_ret')
+    a.db(0x25, BE)                               # AND $BE: effect on this channel?
+    a.br(0xF0, 'k_ret')
+    a.db(0x14, BE)                               # TRB $BE    end the effect
+    a.abs(0x1C, 0x36BE)                          # TRB $36BE
+    a.db(0xDA)                                   # PHX (note value, used after return)
+    a.abs(0xB9, 0x36B1)                          # LDA $36B1,Y (music waveform)
+    a.abs(0x20, 0x5026)                          # JSR $5026 (load waveform into the selected channel)
+    a.db(0xFA)                                   # PLX
+    a.label('k_ret')
+    a.db(0x60)
+    code = a.done()
+    assert len(code) <= 0x100
+    r.patch(9, FREE_BANK9, b'\xFF' * len(code), code, 'music priority code')
+    g, k = a.labels['gate'], a.labels['keyon']
+    r.patch(8, 0x4DC4, [0x04, 0xBE, 0x1C, 0xBE, 0x36], [0x20, g & 0xFF, g >> 8, 0xEA, 0xEA], 'effect start -> gate')
+    r.patch(8, 0x4F40, [0xFF, 0xBD, 0x08, 0xA4, 0xC0, 0xB9, 0x5F, 0x51, 0x1C, 0xC1, 0x36],
+            [0x20, k & 0xFF, k >> 8, 0x80, 0x06, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA], 'music note on -> keyon')
 
 def main():
     src = open(sys.argv[1], 'rb').read()

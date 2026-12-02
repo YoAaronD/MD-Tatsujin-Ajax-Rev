@@ -61,11 +61,29 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - Other effects: $19 (hits/explosions, tracks 10+11), $21 (track 11). Death/big effects ($23, $28, $29) take
   all six channels.
 
+### Music priority (MUSIC_PRIORITY, in trials E/F)
+- Every song (ids 1-10) puts melody/harmony on channels 0-2, bass on 3, and the drum kit on 4 and 5
+  (ch4: snare noise $15 decaying, kick 130->92 Hz sweep, hat noise $1C; ch5: tom 207->146 Hz sweep, hat
+  noise $17). So any effect on 4/5 cuts drums; moving effects to one channel is not enough.
+- Hook `8:4DC4` (effect start, X = track, A = channel bit) -> gate `9:7F00`: on channels 4/5 the effect only
+  takes the channel if the music track there is off or at volume 0 (`$36B7,c`); otherwise its bit stays clear.
+- Hook `8:4F40` (note on, both passes) -> keyon `9:7F27`: on a music note for channel 4/5 with an effect
+  active, clear the effect (`$BE`, `$36BE`) and reload the music waveform (`$36B1,c` via `$5026`); the note
+  then writes frequency, volume and balance as usual.
+- Measured (stage 1, green full power, 1650 frames): music frames on ch4/5 lost to effects 822 (orig) ->
+  440 (trial D) -> 0. Explosions $19 still heard 9/9, hits $21 17/21, shots mostly drop to the gaps.
+- New code lives in `9:7F00-7F47` (padding $FF before; the driver always maps bank 9 at $6000).
+
 ## Player
 - `$54` lives. `$56` bombs (refilled from `$4B` on respawn). `$57` = respawn grace: the collision test
   `1:4AEB` skips the death while it is nonzero (poke `$57` = 1 for invincible test runs).
 - Death: `1:4B19` stops all sound, sets player sprite `$2200` = $32, `$2230` = $68. Respawn `1:57F9`.
-- Button II = shot (auto repeat every 5 frames when held), I = bomb.
+- Button II = shot (auto repeat every 5 frames when held), I = bomb. Pad: `$05` held, `$0F` new (low nibble
+  I=1, II=2, Select=4, Run=8; high nibble directions). Select is only read on the title ($EA37) and for the
+  soft reset (Select pressed while Run held, `$E126`).
+- Controls decided: focus / bomb / rapid from left to right = III / II / I. 3-button pads (Avenue Pad 3 switch
+  on SEL) give III as Select; 6-button pads (Avenue Pad 6) report III on the extra read. Support both; the
+  soft reset must not fire from focus. Playtester tests on real hardware (EverDrive, 3- and 6-button pads).
 
 ## Tools
 - `tools/dis6280.py`: HuC6280 disassembler. `--cov` mode disassembles what pcesim executed, at the logical
@@ -84,6 +102,9 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - Trial D "green like red": green plays the red shot's (trial B) sound. CRC32 `F9663BB6`.
 - With C or D, channel 4 is still taken about 40% of the time in stage 1 by enemy hit/explosion effects
   ($19 on channels 4+5, $21 on 5) at about 22.
+- Playtester on D-era mix: explosions switch audibly between drums and effect on the shared channel.
+- Trial E (green like red + music priority) CRC32 `C0A2736B`; trial F (green own + music priority, current
+  default) CRC32 `F3C21306`.
 - Nothing above has been heard on real hardware or a reference emulator yet.
 
 ## Open decisions
