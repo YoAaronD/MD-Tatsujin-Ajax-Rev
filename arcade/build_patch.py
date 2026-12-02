@@ -55,6 +55,7 @@ BOMB_GUARD  = opt('BOMB_GUARD', 1)     # invincible from launch to the end of th
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x48) # bomb object lifetime; original $40 (64). +12.5% like the MD (48 -> 54)
 HITBOX      = opt('HITBOX', 1)         # 14 px disc instead of the 22x23 px box (bullets and bodies)
 HIT_RADIUS  = opt('HIT_RADIUS', 0x0380) # disc radius in position units (8.8; 1.0 = 2 screen px): 7 px
+MENU        = opt('MENU', 1)           # title menu on the push-start screen: GAME START / OPTIONS
 MARKER      = opt('MARKER', 1)         # hitbox marker (style A): weapon-coloured core in a dome
 MARKER_SLOT = 240                      # FCU sprite slot, never used by the game (NOTES.md); higher slots are drawn in front, the ship is 229
 MARKER_TILE = 0x3F00                   # 20 blank sprite tiles at the end of the sprite ROMs (5 frames x 2x2)
@@ -88,6 +89,12 @@ RAM_FCNT  = 0x83C02   # word: frames until the next auto shot
 RAM_DROPIDX = 0x83C04 # word: position in CHIP_PATTERN (P-chip carriers so far, mod 5)
 RAM_BONUSACC = 0x83C06 # word: bonus damage accumulator (100 = one extra hit)
 RAM_BOOSTCNT = 0x83C08 # word: booster frame counter (0 .. BOOST_EVERY-1)
+RAM_MENU     = 0x83C10 # word: title menu page (0 closed, 1 main, 2 options)
+RAM_CUR      = 0x83C12 # word: menu cursor
+RAM_PREVIN   = 0x83C14 # word: last frame's menu inputs (edge detection)
+RAM_RULES    = 0x83C16 # word: 0 = AJAX REV., 1 = ORIGINAL         (settings: 0 = default,
+RAM_HIDE     = 0x83C18 # word: 0 = HITBOX SHOW, 1 = HIDE             kept until power-off)
+RAM_SPEED    = 0x83C1A # word: SHIP SPEED - 3 (-2 .. +2)
 
 ORIG_CRC = {'b65_11.7k': 0x1A62379A, 'b65_10.7l': 0xAFF5195D,
             'b65_04.20c': 0x8C6FF461, 'b65_03.20b': 0x58B1350B, 'b65_02.20ab': 0x1DD55161, 'b65_01.20a': 0xE974937F}
@@ -126,6 +133,7 @@ class Asm:
 
 BRA, BSR, BEQ, BNE, BGT, BCC, BCS = 0x60, 0x61, 0x67, 0x66, 0x6E, 0x64, 0x65
 BHI, BLS = 0x62, 0x63
+BPL, BGE, BLE = 0x6A, 0x6C, 0x6F
 def abs_l(a): return [(a >> 16) & 0xFFFF, a & 0xFFFF]
 def rgb15(r, g, b): return (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10)   # palette word xBBBBBGGGGGRRRRR
 
@@ -200,6 +208,7 @@ def build(rom):
     if FOCUS:
         # --- hook A ($5B34, player control): read the input word; button 1 = focus, button 3 = rapid
         a.L('focus_in')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'o_focus_in')                  # RULES: ORIGINAL
         a.w(0x3010)                                  # move.w (a0),d0      (replaced)
         a.w(0x7218)                                  # moveq  #24,d1       (replaced)
         a.w(0x4279, *abs_l(RAM_FOCUS))               # clr.w  (RAM_FOCUS).l
@@ -225,6 +234,7 @@ def build(rom):
         a.w(0x4E75)                                  # rts (keeps CCR)
         # --- hook B ($5BB2, ship speed): fixed speed while focusing
         a.L('focus_speed')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'o_focus_speed')
         a.w(0x4A79, *abs_l(RAM_FOCUS))               # tst.w  (RAM_FOCUS).l
         a.bcc_s(BEQ, 'fs_norm')
         a.w(0x0640, FOCUS_SPEED)                     # addi.w #SPEED,d0
@@ -244,6 +254,7 @@ def build(rom):
         PDESC = 0x81838
         RR = HIT_RADIUS * HIT_RADIUS
         a.L('hb_boxbox')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'orig_1af0')
         if BOMB_SCREEN:
             a.bcc_w(BSR, 'hb_bomb'); a.bcc_s(BNE, 'hb_bb_nb')         # a5 = a bomb: on screen = hit
             a.w(0x4E75)
@@ -266,6 +277,7 @@ def build(rom):
         a.L('hb_ret')
         a.w(0x4E75)
         a.L('hb_point')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'orig_1b36')
         if BOMB_SCREEN:
             a.bcc_w(BSR, 'hb_bomb'); a.bcc_s(BNE, 'hb_pt_nb')
             a.w(0x4E75)
@@ -370,6 +382,7 @@ def build(rom):
         PALADDR = 0x146000 + MARKER_PAL * 32
         a.L('mk_draw')
         a.w(0x4EB9, *abs_l(0x2262))                                  # jsr $2262: the ship, as before
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'mk_orig')      # ORIGINAL: nothing else (no extra load)
         a.w(0x48E7, 0xC0C0)                                          # movem.l d0-d1/a0-a1,-(sp)
         a.w(0x41F9, *abs_l(0xC0004))                                 # lea ($C0004).l,a0
         a.w(0x317C, MARKER_SLOT * 4, 0xFFFE)                         # move.w #slot*4,-2(a0)
@@ -390,6 +403,9 @@ def build(rom):
         a.w(0x0C41, 0x0050); a.bcc_s(BCS, 'mk_vis')                  # cmpi.w #$50,d1
         a.w(0x08C0, 0x000F)                                          # bset #15,d0: invisible
         a.L('mk_vis')
+        a.w(0x4A79, *abs_l(RAM_HIDE)); a.bcc_s(BEQ, 'mk_show')       # OPTIONS: HITBOX HIDE
+        a.w(0x08C0, 0x000F)
+        a.L('mk_show')
         a.w(0x3080)                                                  # move.w d0,(a0)     tile
         a.w(0x30BC, 0x6000 | (2 << 6) | MARKER_PAL)                  # attr: priority 6, size LUT 2 (2x2), palette
         a.w(0x302E, 0x0004); a.w(0x0440, 0x0400); a.w(0x3080)        # hw x = +4 - 8 px
@@ -405,9 +421,19 @@ def build(rom):
         a.L('mk_pal')
         a.w(0x30D9)                                                  # move.w (a1)+,(a0)+
         a.w(0x51C9); a.fix.append(('w2', len(a.b), 'mk_pal')); a.w(0)
+        if MENU:
+            # OPTIONS: SHIP SPEED, forced every frame (S chips never change it under these rules)
+            a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BNE, 'mk_nospd')  # ORIGINAL: S chips as before
+            a.w(0x3239, *abs_l(RAM_SPEED))                           # move.w (speed).l,d1  -2..+2
+            a.w(0x5441, 0xD241)                                      # addq.w #2,d1; add.w d1,d1
+            a.w(0x43F9); a.fix.append(('l', len(a.b), 'spdtab')); a.l(0)  # lea spdtab,a1
+            a.w(0x3231, 0x1000)                                      # move.w 0(a1,d1.w),d1
+            a.w(0x3D41, 0x0010, 0x3D41, 0x0034)                      # speed +$10 and level +$34
+            a.L('mk_nospd')
         a.w(0x4CDF, 0x0303)                                          # movem.l (sp)+,d0-d1/a0-a1
         if BOOSTER:
             a.w(0x4EB9); a.fix.append(('l', len(a.b), 'booster')); a.l(0)  # jsr booster
+        a.L('mk_orig')
         a.w(0x302E, 0x001E)                                          # move.w 30(a6),d0   (replaced)
         a.w(0x4E75)
         # death ($51CC: moveq #1,d1; bsr.w $2318 clears the two flame sprites): clear the marker too,
@@ -421,6 +447,216 @@ def build(rom):
         for w in ('red', 'green', 'blue'):
             cols = dict(MK_FIXED); cols.update(MK_WEAPON[w])
             a.w(*(rgb15(*cols[k]) if k in cols else 0 for k in range(16)))
+    # ---- RULES: ORIGINAL. Every hook runs the instructions it replaced (o_*), or the original copy.
+    a.L('o_rts'); a.w(0x4E75)
+    a.L('o_focus_in'); a.w(0x3010, 0x7218, 0x0800, 0x0004, 0x4E75)
+    a.L('o_focus_speed'); a.w(0xD06E, 0x0034, 0x3D40, 0x0010, 0x4E75)
+    a.L('o_bomb_tick'); a.w(0x322E, 0x001A, 0x526E, 0x001A, 0x4E75)
+    a.L('o_bonus'); a.w(0x0055, 0x4400, 0x526E, 0x0012, 0x4E75)
+    a.L('o_bosshp'); a.w(0x3D71, 0x0000, 0x001C, 0x4E75)
+    if CHIPS_PER_LEVEL != 5:
+        # chips per level at run time: $6AF8 lea/moveq #5,d1 ; $68C8 cmpi.w #4,($81D2C) ; $51E8 lea/cmpi.w #5,(a0)
+        def n_to_d0(n_ajax, n_orig):       # d0 untouched callers: use flags only via the cmpi
+            pass
+        a.L('cp_6af8')
+        a.w(0x41F9, *abs_l(0x81D2C), 0x7200 | CHIPS_PER_LEVEL)
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BEQ, 'cp_6af8x'); a.w(0x7205)
+        a.L('cp_6af8x'); a.w(0x4E75)
+        a.L('cp_68c8')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BNE, 'cp_68c8o')
+        a.w(0x0C79, CHIPS_PER_LEVEL - 1, *abs_l(0x81D2C), 0x4E75)
+        a.L('cp_68c8o'); a.w(0x0C79, 0x0004, *abs_l(0x81D2C), 0x4E75)
+        a.L('cp_51e8')
+        a.w(0x41F9, *abs_l(0x81D2C))
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BNE, 'cp_51e8o')
+        a.w(0x0C50, CHIPS_PER_LEVEL, 0x4E75)
+        a.L('cp_51e8o'); a.w(0x0C50, 0x0005, 0x4E75)
+    if SHIP_SPEED:
+        a.L('sc_6ade')                     # S chip: $6ADE move.w 52(a5),d0 / cmpi.w #$21,d0 / bcc bonus
+        a.w(0x302D, 0x0034)
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BNE, 'sc_o')
+        a.w(0x0C40, 0x0000, 0x4E75)        # always the bonus
+        a.L('sc_o'); a.w(0x0C40, 0x0021, 0x4E75)
+    if BOMB_GUARD:
+        a.L('bg_6714')                     # frame 24 of the bomb: collision back on (ORIGINAL only)
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BEQ, 'bg_x')
+        a.w(0x08ED, 0x0007, 0x0018)
+        a.L('bg_x'); a.w(0x4E75)
+    if MENU:
+        assert MARKER, 'SHIP SPEED and HITBOX run from the marker hook'
+        a.L('spdtab'); a.w(*SPEEDS)
+        # ---- title menu. The push-start screen ($EEE sets it up, then $F5A runs every frame)
+        # reads Start at $F66: move.w ($81B7E).l,d0 / andi.w #$60,d0 / beq (nothing). The move is
+        # replaced by jsr menu_tick, which returns d0 = the Start bits the original should see:
+        # $20 when GAME START is chosen, $40 (2P start) passes through, otherwise 0.
+        # Text: VRAM offset $3000 + col*$40 + (39 - row), long = attr $70pp << 16 | char ($2BB2).
+        def enc(t): return bytes([0x2D if ch == ' ' else 0x26 if ch == '.' else 0x28 if ch == '-' else
+                                 int(ch) if ch.isdigit() else ord(ch) - 55 for ch in t]) + b'\xff'
+        def voff(col, row): return 0x3000 + col * 0x40 + (39 - row)
+        strs = {}
+        def S(name, t):
+            strs[name] = enc(t)
+        GREY_A, ORANGE_A = 0x7030, 0x702F
+        MAIN = ['GAME START', 'OPTIONS']
+        MAIN_ROW, OPT_ROW = 21, 20
+        OPTS = ['RULES', 'HITBOX', 'SHIP SPEED', 'EXIT']
+        for i, t in enumerate(MAIN): S('m%d' % i, t)
+        for i, t in enumerate(OPTS): S('o%d' % i, t)
+        S('sub', 'AJAX REV.'); S('blank', ' ' * 30)
+        S('v_ajax', 'AJAX REV.'); S('v_orig', 'ORIGINAL '); S('v_show', 'SHOW'); S('v_hide', 'HIDE')
+        def lea_a0(name): a.w(0x41F9); a.fix.append(('l', len(a.b), 'str_' + name)); a.l(0)
+        def pr(name, col, row, attr=None):                      # attr None: d5 already set
+            lea_a0(name)
+            a.w(0x383C, voff(col, row))                         # move.w #off,d4
+            if attr is not None: a.w(0x3A3C, attr)              # move.w #attr,d5
+            a.bcc_w(BSR, 'mn_pr')
+        def sel_attr(i):                                        # d5 = orange if CUR == i else grey
+            a.w(0x3A3C, GREY_A, 0x0C79, i, *abs_l(RAM_CUR)); a.w(0x6604, 0x3A3C, ORANGE_A)
+        a.L('menu_tick')
+        a.w(0x48E7, 0x7EC0)                                     # movem.l d1-d6/a0-a1,-(sp)
+        a.w(0x3439, *abs_l(0x81B82), 0x0242, 0x007F)            # d2 = P1 (0 up 1 down 2 left 3 right 4 A 5 B 6 C)
+        a.w(0x3039, *abs_l(0x81B7E), 0x0240, 0x0060)            # d0 = Start bits ($20 1P, $40 2P)
+        a.w(0x3200, 0xE749, 0x8441)                             # d1 = d0 << 3; or.w d1,d2  ($100 1P start)
+        a.w(0x3602)                                             # move.w d2,d3
+        a.w(0x3239, *abs_l(RAM_PREVIN), 0x4641, 0xC641)         # d3 &= ~prev: just pressed
+        a.w(0x33C2, *abs_l(RAM_PREVIN))
+        a.w(0x4A79, *abs_l(RAM_MENU)); a.bcc_w(BNE, 'mt_open')
+        pr('sub', 19, 17, GREY_A)                               # "AJAX REV." under the logo
+        a.w(0x0803, 0x0008); a.bcc_s(BEQ, 'mt_pass')            # 1P Start pressed: open the menu
+        a.w(0x33FC, 1, *abs_l(RAM_MENU), 0x4279, *abs_l(RAM_CUR))
+        a.bcc_w(BSR, 'mn_main'); a.w(0x7000); a.bcc_w(BRA, 'mt_x')
+        a.L('mt_pass')
+        a.w(0x0240, 0x0040); a.bcc_w(BRA, 'mt_x')               # 2P start: as before
+        a.L('mt_open')
+        a.w(0x7000)                                             # moveq #0,d0
+        a.w(0x0C79, 2, *abs_l(RAM_MENU)); a.bcc_w(BEQ, 'mt_opt')
+        # main page
+        a.w(0x0803, 0x0005); a.bcc_s(BEQ, 'mm_nb')              # B: close, back to PLEASE PUSH
+        a.w(0x4279, *abs_l(RAM_MENU)); a.bcc_w(BSR, 'mn_restore'); a.w(0x7000); a.bcc_w(BRA, 'mt_x')  # $2BB2 leaves $FF in d0
+        a.L('mm_nb')
+        a.w(0x0803, 0x0000); a.bcc_s(BEQ, 'mm_nu')
+        a.w(0x5379, *abs_l(RAM_CUR)); a.bcc_s(BPL, 'mm_rd')
+        a.w(0x33FC, len(MAIN) - 1, *abs_l(RAM_CUR)); a.bcc_s(BRA, 'mm_rd')
+        a.L('mm_nu')
+        a.w(0x0803, 0x0001); a.bcc_s(BEQ, 'mm_nd')
+        a.w(0x5279, *abs_l(RAM_CUR), 0x0C79, len(MAIN), *abs_l(RAM_CUR)); a.bcc_s(BCS, 'mm_rd')
+        a.w(0x4279, *abs_l(RAM_CUR))
+        a.L('mm_rd')
+        a.bcc_w(BSR, 'mn_main'); a.bcc_w(BRA, 'mt_x')
+        a.L('mm_nd')
+        a.w(0x0243, 0x0110); a.bcc_w(BEQ, 'mt_x')               # A or 1P Start: confirm
+        a.w(0x0C79, MAIN.index('GAME START'), *abs_l(RAM_CUR)); a.bcc_s(BNE, 'mm_ng')
+        a.w(0x303C, MARKER_SLOT * 4, 0x7200, 0x4EB9, *abs_l(0x2318))  # marker sprite off (ORIGINAL never draws it)
+        a.w(0x4279, *abs_l(RAM_MENU), 0x7020); a.bcc_w(BRA, 'mt_x')   # the game starts as before
+        a.L('mm_ng')
+        a.w(0x33FC, 2, *abs_l(RAM_MENU), 0x4279, *abs_l(RAM_CUR))      # OPTIONS
+        a.bcc_w(BSR, 'mn_opts'); a.bcc_w(BRA, 'mt_x')
+        # options page
+        a.L('mt_opt')
+        a.w(0x0803, 0x0005); a.bcc_w(BNE, 'mo_back')            # B: back
+        a.w(0x0803, 0x0000); a.bcc_s(BEQ, 'mo_nu')
+        a.w(0x5379, *abs_l(RAM_CUR)); a.bcc_w(BPL, 'mo_rd')
+        a.w(0x33FC, len(OPTS) - 1, *abs_l(RAM_CUR)); a.bcc_w(BRA, 'mo_rd')
+        a.L('mo_nu')
+        a.w(0x0803, 0x0001); a.bcc_s(BEQ, 'mo_nd')
+        a.w(0x5279, *abs_l(RAM_CUR), 0x0C79, len(OPTS), *abs_l(RAM_CUR)); a.bcc_w(BCS, 'mo_rd')
+        a.w(0x4279, *abs_l(RAM_CUR))
+        a.L('mo_rd')
+        a.bcc_w(BSR, 'mn_opts'); a.bcc_w(BRA, 'mt_x')
+        a.L('mo_nd')
+        a.w(0x7801)                                             # moveq #1,d4: +1
+        a.w(0x0803, 0x0003); a.bcc_s(BNE, 'mo_chg')             # right
+        a.w(0x0803, 0x0002); a.bcc_s(BEQ, 'mo_na')              # left: -1
+        a.w(0x78FF); a.bcc_s(BRA, 'mo_chg')
+        a.L('mo_na')
+        a.w(0x0243, 0x0110); a.bcc_w(BEQ, 'mt_x')               # A / Start
+        a.w(0x0C79, OPTS.index('EXIT'), *abs_l(RAM_CUR)); a.bcc_w(BEQ, 'mo_back')
+        a.L('mo_chg')                                           # change the value on the cursor row by d4
+        a.w(0x3239, *abs_l(RAM_CUR))                            # move.w cur,d1
+        a.w(0x0C41, OPTS.index('RULES')); a.bcc_s(BNE, 'mc_1')
+        a.w(0x0A79, 1, *abs_l(RAM_RULES)); a.bcc_w(BRA, 'mo_rd')
+        a.L('mc_1')
+        a.w(0x0C41, OPTS.index('HITBOX')); a.bcc_s(BNE, 'mc_2')
+        a.w(0x0A79, 1, *abs_l(RAM_HIDE)); a.bcc_w(BRA, 'mo_rd')
+        a.L('mc_2')
+        a.w(0x0C41, OPTS.index('SHIP SPEED')); a.bcc_w(BNE, 'mo_rd2')
+        a.w(0xD979, *abs_l(RAM_SPEED))                          # add.w d4,(speed).l
+        a.w(0x0C79, 2, *abs_l(RAM_SPEED)); a.bcc_s(BLE, 'mc_lo')
+        a.w(0x33FC, 0xFFFE, *abs_l(RAM_SPEED))                  # 6 -> 1
+        a.L('mc_lo')
+        a.w(0x0C79, 0xFFFE, *abs_l(RAM_SPEED)); a.bcc_w(BGE, 'mo_rd2')
+        a.w(0x33FC, 2, *abs_l(RAM_SPEED))                       # 0 -> 5
+        a.L('mo_rd2')
+        a.bcc_w(BRA, 'mo_rd')
+        a.L('mo_back')
+        a.w(0x33FC, 1, *abs_l(RAM_MENU), 0x33FC, MAIN.index('OPTIONS'), *abs_l(RAM_CUR))
+        a.bcc_w(BSR, 'mn_main')
+        a.L('mt_x')
+        a.w(0x4CDF, 0x037E)                                     # movem.l (sp)+,d1-d6/a0-a1
+        a.w(0x4E75)
+        # -- draw helpers (d4 offset, d5 attr, a0 string; d6 scratch)
+        # $F46-$F59 reprints ONLY ONE PLAYER / ONE OR TWO PLAYER every frame: skipped while the menu
+        # is open ($F42 and $F5A are branch targets from elsewhere; $F46-$F59 is not)
+        a.L('mn_who')
+        a.w(0x4A79, *abs_l(RAM_MENU)); a.bcc_s(BNE, 'mw_x')
+        a.w(0x7013, 0x0C79, 0x0002, *abs_l(0x81B80)); a.bcc_s(BCS, 'mw_1')
+        a.w(0x7014)
+        a.L('mw_1')
+        a.w(0x4EB9, *abs_l(0x2BB2))
+        a.L('mw_x')
+        a.w(0x4BF9, *abs_l(0x81B80), 0x4E75)                    # lea ($81B80).l,a5 (as $F48)
+        a.L('mn_pr')
+        a.w(0x3C05, 0x4846)                                     # move.w d5,d6; swap d6
+        a.L('mn_prl')
+        a.w(0x4246, 0x1C18, 0x0C06, 0x00FF); a.bcc_s(BEQ, 'mn_prx')
+        a.w(0x33C4, *abs_l(0x100002), 0x23C6, *abs_l(0x100004), 0x0644, 0x0040)
+        a.bcc_s(BRA, 'mn_prl')
+        a.L('mn_prx')
+        a.w(0x4E75)
+        a.L('mn_clear')                                         # rows 19-31: the push / extend text
+        for row in range(19, 32): pr('blank', 0, row, GREY_A)
+        a.w(0x4E75)
+        a.L('mn_main')
+        a.bcc_w(BSR, 'mn_clear')
+        for i, t in enumerate(MAIN):
+            sel_attr(i); pr('m%d' % i, (30 - len(t)) // 2, MAIN_ROW + 2 * i)
+        a.w(0x4E75)
+        a.L('mn_opts')
+        a.bcc_w(BSR, 'mn_clear')
+        for i, t in enumerate(OPTS):
+            row = OPT_ROW + 2 * i
+            sel_attr(i); pr('o%d' % i, 5, row)
+            if t == 'RULES':
+                a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BNE, 'mv_ro')
+                pr('v_ajax', 17, row); a.bcc_s(BRA, 'mv_rx')
+                a.L('mv_ro'); pr('v_orig', 17, row)
+                a.L('mv_rx')
+            if t == 'HITBOX':
+                a.w(0x4A79, *abs_l(RAM_HIDE)); a.bcc_s(BNE, 'mv_hh')
+                pr('v_show', 17, row); a.bcc_s(BRA, 'mv_hx')
+                a.L('mv_hh'); pr('v_hide', 17, row)
+                a.L('mv_hx')
+            if t == 'SHIP SPEED':
+                a.w(0x41F9); a.fix.append(('l', len(a.b), 'str_digits')); a.l(0)
+                a.w(0x3C39, *abs_l(RAM_SPEED), 0x5446, 0xDC46, 0xD0C6)  # a0 += (speed+2)*2
+                a.w(0x383C, voff(17, row)); a.bcc_w(BSR, 'mn_pr')
+        a.w(0x4E75)
+        a.L('mn_restore')                                       # the original push-start text ($F0C-$F56)
+        a.bcc_w(BSR, 'mn_clear')
+        a.w(0x3039, *abs_l(0x81B7A), 0x0240, 0x000C, 0x0C40, 0x000C); a.bcc_s(BEQ, 'mr_ne')
+        a.w(0xE258, 0xD07C, 0x0016, 0x3F00, 0x4EB9, *abs_l(0x2BB2))
+        a.w(0x301F, 0x5240, 0x4EB9, *abs_l(0x2BB2), 0x7015, 0x4EB9, *abs_l(0x2BB2))
+        a.L('mr_ne')
+        a.w(0x7011, 0x4EB9, *abs_l(0x2BB2), 0x7012, 0x4EB9, *abs_l(0x2BB2))
+        a.w(0x7013, 0x0C79, 0x0002, *abs_l(0x81B80)); a.bcc_s(BCS, 'mr_1')
+        a.w(0x7014)
+        a.L('mr_1')
+        a.w(0x4EB9, *abs_l(0x2BB2), 0x4E75)
+        # strings
+        for name, b in strs.items():
+            a.L('str_' + name); a.b += b
+        a.L('str_digits'); a.b += bytes([1, 0xFF, 2, 0xFF, 3, 0xFF, 4, 0xFF, 5, 0xFF])
+        if len(a.b) & 1: a.b += b'\x00'
     if BOOSTER:
         assert MARKER, 'the booster runs from the marker hook ($5CA0)'
         # Booster flame (MD ruleset): called once per frame from the ship draw ($5CA0, a6 = player).
@@ -432,6 +668,7 @@ def build(rom):
         #     added to this frame's damage, normal death), tougher: 1 hit every BOOST_EVERY frames
         #   small list $807F8 (12 x $40, desc & $F800 = $9000, on screen): killed as the bomb does
         a.L('booster')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'o_rts')
         a.w(0x48E7, 0xFF84)                                          # movem.l d0-d7/a0/a5,-(sp)
         a.w(0x3016)                                                  # move.w (a6),d0  ship tile
         a.w(0x0C40, 0x0050); a.bcc_w(BCC, 'bo_x')                    # not shown (explosion, respawn)
@@ -506,6 +743,10 @@ def build(rom):
         # stay a real instruction (trial 10 hooked over it: the CPU ran half a jsr there, a
         # bchg that flipped the player's collision bit every 2 frames).
         a.L('bomb_end')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BEQ, 'be_ajax')
+        a.w(0x0C41, 0x0040); a.bcc_s(BCC, 'be_o_end'); a.w(0x4E75)  # ORIGINAL: $40 frames
+        a.L('be_o_end'); a.w(0x426E, 0x0018, 0x44FC, 0x0000, 0x4E75)  # clr.w 24(a6); C clear
+        a.L('be_ajax')
         a.w(0x0C41, BOMB_FRAMES); a.bcc_s(BCC, 'be_end')             # cmpi.w #frames,d1 (replaced)
         a.w(0x4E75)                                                  # C set: still running ($6632 bcs)
         a.L('be_end')
@@ -523,6 +764,7 @@ def build(rom):
         # every frame a bomb is out ($6624, the bomb routine): cancel every enemy bullet
         # (24 x 32-byte list at $81538; active = $8000, bit 6 = destroyed, as the blast does at $19BA)
         a.L('bomb_tick')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'o_bomb_tick')
         a.w(0x41F9, *abs_l(0x81538))                                 # lea ($81538).l,a0
         a.w(0x7217)                                                  # moveq #23,d1
         a.L('bt_loop')
@@ -539,6 +781,7 @@ def build(rom):
         # addq.w #1,18(a6) adds one hit to the enemy's damage this frame, +$2A). Each hit adds
         # BASE_PCT (or BONUS_PCT in the weapon's bonus mode) to an accumulator; every 100 = 1 extra hit.
         a.L('bonus')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'o_bonus')
         a.w(0x0055, 0x4400)                                          # ori.w #$4400,(a5) (replaced)
         a.w(0x526E, 0x0012)                                          # addq.w #1,18(a6)  (replaced)
         a.w(0x3F00)                                                  # move.w d0,-(sp)
@@ -562,6 +805,7 @@ def build(rom):
         # enemy spawn ($85EA: move.w 0(a1,d0.w),28(a6) = HP for the current weapon; d0 = weapon ror 2,
         # 4 = blue; type in 32(a6)). The power scaling 2:3:4 happens later at $82A8, on top of this.
         a.L('bosshp')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'o_bosshp')
         a.w(0x3D71, 0x0000, 0x001C)                                  # (replaced)
         a.w(0x0C40, 0x0004); a.bcc_s(BNE, 'bh_r')                    # blue?
         a.w(0x48E7, 0xC000)                                          # movem.l d0-d1,-(sp)
@@ -586,6 +830,7 @@ def build(rom):
         # here; the original routine runs from a copy, then the rules adjust 25(a6).
         pmask = sum(1 << i for i, ch in enumerate(CHIP_PATTERN) if ch == '1')
         a.L('drop')
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'orig_6ef8')
         a.bcc_w(BSR, 'orig_6ef8')                                    # the original draw
         a.w(0x48E7, 0x6000)                                          # movem.l d1-d2,-(sp)
         a.w(0x102E, 0x0019)                                          # move.b 25(a6),d0
@@ -621,23 +866,36 @@ def build(rom):
         patch(rom, 0x5B34, '3010 7218 0800 0004', jsr_nop(a.labels['focus_in'], 8), 'focus: input')
         patch(rom, 0x5BB2, 'D06E 0034 3D40 0010', jsr_nop(a.labels['focus_speed'], 8), 'focus: speed')
     if HITBOX:
-        patch(rom, 0x1AF0, '302D FFEE 906E FFEE', struct.pack('>HI', 0x4EF9, a.labels['hb_boxbox']) + b'\x4e\x71', 'hitbox: box-box test entry')
-        patch(rom, 0x1B36, '302D FFEE 906E FFEE', struct.pack('>HI', 0x4EF9, a.labels['hb_point']) + b'\x4e\x71', 'hitbox: point-in-box test entry')
+        # Only the player and bomb collision calls go through the wrappers; the shot loops ($183C,
+        # $18C2: hundreds of tests a frame) keep calling the stock routines, so ORIGINAL rules cost
+        # nothing there (an entry hook at $1AF0 cost one slowdown frame per ~40k vs the real board).
+        # bsr.w reaches +-32 KB: two jmp stubs sit in the 12 bytes the title-menu patch freed at $F4E.
+        assert MENU, 'the hitbox call stubs live in the title-menu patch at $F4E'
+        for site, tgt, stub in ((0x191E, 0x1B36, 0xF54), (0x1946, 0x1AF0, 0xF4E), (0x1992, 0x1B36, 0xF54),
+                                (0x19B4, 0x1B36, 0xF54), (0x19EA, 0x1B36, 0xF54), (0x1A1C, 0x1AF0, 0xF4E),
+                                (0x1A48, 0x1AF0, 0xF4E), (0x1A76, 0x1B36, 0xF54), (0x1A98, 0x1B36, 0xF54),
+                                (0x1AD2, 0x1AF0, 0xF4E)):
+            patch(rom, site, '6100 %04X' % ((tgt - site - 2) & 0xFFFF), struct.pack('>Hh', 0x6100, stub - site - 2),
+                  'hitbox: player/bomb test -> wrapper')
     if MARKER:
         patch(rom, 0x5CA0, '6100 C5C0 302E 001E', struct.pack('>HI', 0x4EB9, a.labels['mk_draw']) + b'\x4e\x71', 'hitbox marker: after the ship sprite')
         patch(rom, 0x51CC, '7201 6100 D148', struct.pack('>HI', 0x4EB9, a.labels['mk_death']), 'hitbox marker: cleared when the ship explodes')
     if CHIPS_PER_LEVEL != 5:
         assert 1 <= CHIPS_PER_LEVEL <= 7
-        patch(rom, 0x6AFE, '7205', struct.pack('>H', 0x7200 | CHIPS_PER_LEVEL), 'P chips per level (chip handler)')
-        patch(rom, 0x68CA, '0004', struct.pack('>H', CHIPS_PER_LEVEL - 1), 'P item: "next chip levels up" sprite when chips == per-level - 1')
-        patch(rom, 0x51EE, '0C50 0005', struct.pack('>HH', 0x0C50, CHIPS_PER_LEVEL), 'P chips per level (death: full counter cleared)')
+        patch(rom, 0x6AF8, '41F9 0008 1D2C 7205', jsr_nop(a.labels['cp_6af8'], 8), 'P chips per level (chip handler)')
+        patch(rom, 0x68C8, '0C79 0004 0008 1D2C', jsr_nop(a.labels['cp_68c8'], 8), 'P item: "next chip levels up" sprite when chips == per-level - 1')
+        patch(rom, 0x51E8, '41F9 0008 1D2C 0C50 0005', jsr_nop(a.labels['cp_51e8'], 10), 'P chips per level (death: full counter cleared)')
+    if MENU:
+        patch(rom, 0xF46, '7013 4BF9 0008 1B80 0C55 0002 6502 7014 6100 1C5A',
+              struct.pack('>HIH', 0x4EB9, a.labels['mn_who'], 0x600C) +
+            (struct.pack('>HIHI', 0x4EF9, a.labels['hb_boxbox'], 0x4EF9, a.labels['hb_point']) if HITBOX else b'\x4e\x71' * 6),
+            'title menu: no ONE PLAYER line over it (+ hitbox jmp stubs at $F4E/$F54)')
+        patch(rom, 0xF66, '3039 0008 1B7E', struct.pack('>HI', 0x4EB9, a.labels['menu_tick']), 'title menu: push-start screen reads Start')
     if SHIP_SPEED:
-        sp = SPEEDS[SHIP_SPEED - 1]
-        patch(rom, 0x5E30, '000D', struct.pack('>H', sp), 'ship speed (player template +$10)')
-        patch(rom, 0x5E54, '000D', struct.pack('>H', sp), 'ship speed level (player template +$34)')
-        patch(rom, 0x6AE2, '0C40 0021', struct.pack('>HH', 0x0C40, 0), 'S chip: always the 5000 bonus')
+        # the speed itself is forced every frame from the marker hook (OPTIONS: SHIP SPEED)
+        patch(rom, 0x6ADE, '302D 0034 0C40 0021', jsr_nop(a.labels['sc_6ade'], 8), 'S chip: always the 5000 bonus')
     if BOMB_GUARD:
-        patch(rom, 0x6714, '08ED 0007 0018', b'\x4e\x71' * 3, 'bomb: player collision stays off after the launch')
+        patch(rom, 0x6714, '08ED 0007 0018', struct.pack('>HI', 0x4EB9, a.labels['bg_6714']), 'bomb: player collision stays off after the launch')
         # $662C cmpi.w #$40,d1 / $6630 bcs $6640 / $6632 clr.w 24(a6) -> jsr bomb_end / bcs $6640 / nop
         patch(rom, 0x662C, '0C41 0040 650E 426E 0018', struct.pack('>HIHH', 0x4EB9, a.labels['bomb_end'], 0x650C, 0x4E71), 'bomb: lifetime test + collision back on when it ends')
         patch(rom, 0x6624, '322E 001A 526E 001A', struct.pack('>HI', 0x4EB9, a.labels['bomb_tick']) + b'\x4e\x71', 'bomb: cancel enemy bullets every frame')
