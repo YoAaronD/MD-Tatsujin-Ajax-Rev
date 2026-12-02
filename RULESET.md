@@ -76,5 +76,5 @@ hit-count measurement once made blue look strongest when it was the weakest.
 ## Release identity
 
 Name **Tatsujin Ajax Rev.**; the ruleset shows as **AJAX REV.** in menus. The name may still change,
-so each build keeps it in one setting. The playtester writes the feature descriptions; READMEs and
+so each build keeps it in one setting. The playtester writes the feature descriptions (the README's "Why play it" and change list);
 patchers carry no feature list.
