@@ -102,11 +102,16 @@ def load_chips(src, want):
         assert zlib.crc32(d) == ORIG_CRC[n], '%s: not the original chip (CRC %08X)' % (n, zlib.crc32(d))
     return chips
 
-def marker_tiles(c):
+def marker_tiles(c, use_png=True):
     """Hitbox marker, style A (mock-up approved 2026-12-01), drawn in hardware orientation:
     3 sprites of 2x2 tiles at MARKER_TILE (level / slight bank / full bank). The screen's x axis
     is the hardware y axis, so banking narrows the dome along hardware y: 14 / 12 / 10 px.
     Colours (palette MARKER_PAL): 1 core hi, 2 core lo, 3 rim, 4 outline, 5 inner ring."""
+    png = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art', 'marker.png')
+    if use_png and os.path.exists(png):
+        import marker_png
+        marker_png.png_to_tiles(png, c, MARKER_TILE)
+        return
     import math
     for stage, hw in enumerate((7.0, 6.0, 5.0)):
         for y in range(16):
