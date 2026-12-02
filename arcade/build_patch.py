@@ -54,15 +54,21 @@ MARKER      = opt('MARKER', 1)         # hitbox marker (style A): weapon-coloure
 MARKER_SLOT = 240                      # FCU sprite slot, never used by the game (NOTES.md); higher slots are drawn in front, the ship is 229
 MARKER_TILE = 0x3F00                   # 20 blank sprite tiles at the end of the sprite ROMs (5 frames x 2x2)
 MARKER_PAL  = 63                       # sprite palette, never used by the game
-# marker palette (art/marker.png slots). Weapon slots: 1 core light, 2 core mid, 6 core centre,
-# 7 core edge. Fixed: 3 rim, 4 outline, 5 inner sparkles. Red = the playtester's art (2026-12-01);
-# green and blue derived from the ship's own palettes (proposal).
+# marker palette (art/marker.png slots, playtester's art 2026-12-01). Every slot follows the weapon
+# so the marker matches the ship's own palette swap (red ship / green ship / blue ship):
+#   1 core light, 2 core mid, 5 core speckle, 6 core centre, 7 core edge,
+#   8 dark rim shade, 9 / 10 rim greys (the ship's greys), 3 rim light, 4 outline (same for all).
+# Red = the art as drawn; green and blue: core from the shot colours, greys and speckle from the
+# ship's green / blue palettes (proposal).
 MK_WEAPON = {
-    'red':   {1: (255, 206, 99), 2: (247, 107, 0), 6: (248, 244, 0), 7: (134, 43, 10)},
-    'green': {1: (189, 255, 107), 2: (24, 231, 49), 6: (232, 255, 160), 7: (8, 112, 8)},
-    'blue':  {1: (165, 255, 255), 2: (0, 181, 255), 6: (224, 255, 255), 7: (0, 48, 152)},
+    'red':   {1: (255, 206, 99), 2: (247, 107, 0), 5: (152, 32, 0), 6: (248, 244, 0), 7: (134, 43, 10),
+              8: (48, 64, 48), 9: (112, 128, 112), 10: (72, 88, 72)},
+    'green': {1: (189, 255, 107), 2: (24, 231, 49), 5: (8, 112, 8), 6: (232, 255, 160), 7: (8, 112, 8),
+              8: (64, 64, 64), 9: (128, 128, 128), 10: (88, 88, 88)},
+    'blue':  {1: (165, 255, 255), 2: (0, 181, 255), 5: (0, 48, 152), 6: (224, 255, 255), 7: (0, 48, 152),
+              8: (64, 64, 64), 9: (128, 128, 128), 10: (88, 88, 88)},
 }
-MK_FIXED = {3: (255, 231, 231), 4: (0, 0, 0), 5: (4, 231, 241)}
+MK_FIXED = {3: (255, 231, 231), 4: (0, 0, 0)}
 # New code lives above the original 256 KB: the forked MiSTer core maps Truxton's program
 # window as 512 KB ($000000-$07FFFF). Not covered by any of the game's checksums.
 CODE_ORG    = opt('CODE_ORG', 0x40000)
@@ -381,14 +387,17 @@ def build(rom):
         a.w(0x30BC, 0x6000 | (2 << 6) | MARKER_PAL)                  # attr: priority 6, size LUT 2 (2x2), palette
         a.w(0x302E, 0x0004); a.w(0x0440, 0x0400); a.w(0x3080)        # hw x = +4 - 8 px
         a.w(0x302E, 0x0006); a.w(0x0440, 0x0400); a.w(0x3080)        # hw y = +6 - 8 px
-        # palette: weapon colours (+$22 = 0/8/$10 = byte offset of 4 words: slots 1, 2, 6, 7),
-        # then the fixed slots 3 rim, 4 outline, 5 inner sparkles
+        # palette: slots 1-15 from a 16-word block per weapon (+$22 = 0/8/$10 -> x4 = 0/32/64 bytes)
         a.w(0x43F9); a.fix.append(('l', len(a.b), 'mk_cols')); a.l(0)  # lea (mk_cols).l,a1
         a.w(0x322E, 0x0022)                                          # move.w 34(a6),d1
-        a.w(0x23F1, 0x1000, *abs_l(PALADDR + 2))                     # move.l 0(a1,d1.w),(pal+2).l   slots 1-2
-        a.w(0x23F1, 0x1004, *abs_l(PALADDR + 12))                    # move.l 4(a1,d1.w),(pal+12).l  slots 6-7
-        a.w(0x23FC, *abs_l((rgb15(*MK_FIXED[3]) << 16) | rgb15(*MK_FIXED[4])), *abs_l(PALADDR + 6))
-        a.w(0x33FC, rgb15(*MK_FIXED[5]), *abs_l(PALADDR + 10))
+        a.w(0xE549)                                                  # lsl.w #2,d1
+        a.w(0xD2C1)                                                  # adda.w d1,a1
+        a.w(0x5489)                                                  # addq.l #2,a1  (skip slot 0)
+        a.w(0x41F9, *abs_l(PALADDR + 2))                             # lea (pal+2).l,a0
+        a.w(0x720E)                                                  # moveq #14,d1
+        a.L('mk_pal')
+        a.w(0x30D9)                                                  # move.w (a1)+,(a0)+
+        a.w(0x51C9); a.fix.append(('w2', len(a.b), 'mk_pal')); a.w(0)
         a.w(0x4CDF, 0x0303)                                          # movem.l (sp)+,d0-d1/a0-a1
         a.w(0x302E, 0x001E)                                          # move.w 30(a6),d0   (replaced)
         a.w(0x4E75)
@@ -399,9 +408,10 @@ def build(rom):
         a.w(0x303C, MARKER_SLOT * 4); a.w(0x7200)                    # move.w #slot*4,d0; moveq #0,d1
         a.w(0x4EB9, *abs_l(0x2318))                                  # jsr $2318: one sprite off screen
         a.w(0x4E75)
-        a.L('mk_cols')                                               # slots 1, 2, 6, 7 per weapon
+        a.L('mk_cols')                                               # 16 words per weapon: slots 0-15
         for w in ('red', 'green', 'blue'):
-            a.w(*(rgb15(*MK_WEAPON[w][k]) for k in (1, 2, 6, 7)))
+            cols = dict(MK_FIXED); cols.update(MK_WEAPON[w])
+            a.w(*(rgb15(*cols[k]) if k in cols else 0 for k in range(16)))
     if BOMB_GUARD:
         # launch ($65DA bclr #7,24(a5)) turns the player's collision off; originally $6714 turns it
         # back on 24 frames in. Now it stays off until the bomb object ends ($6632).
