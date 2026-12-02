@@ -521,7 +521,7 @@ def build(rom):
         a.w(0x3239, *abs_l(RAM_PREVIN), 0x4641, 0xC641)         # d3 &= ~prev: just pressed
         a.w(0x33C2, *abs_l(RAM_PREVIN))
         a.w(0x4A79, *abs_l(RAM_MENU)); a.bcc_w(BNE, 'mt_open')
-        pr('sub', 19, 17, GREY_A)                               # "AJAX REV." under the logo
+        pr('sub', 18, 14, GREY_A)                               # "AJAX REV." tucked under the logo's right edge
         a.w(0x0803, 0x0008); a.bcc_s(BEQ, 'mt_pass')            # 1P Start pressed: open the menu
         a.w(0x33FC, 1, *abs_l(RAM_MENU), 0x4279, *abs_l(RAM_CUR))
         a.bcc_w(BSR, 'mn_main'); a.w(0x7000); a.bcc_w(BRA, 'mt_x')
