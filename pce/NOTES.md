@@ -176,6 +176,35 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   weapon -> chips +1; third chip -> power +1; P carriers P,S,P,P,S; held bomb repeats 94 frames (84 ORIGINAL);
   with RAM_RULES = 1 every pickup matches the original ROM frame for frame.
 
+## Hitbox
+- Original: player box offsets -7..+7 (14x14, `$2800/$2860/$28C0/$2920` slot 0) centred on the ship position;
+  boxes are built in `1:4EAD` (L `$2980`, T `$29E0`, R `$2A40`, B `$2AA0`, screen coords after the scroll
+  `$1E/$1F`); the enemy's box goes to zero page in `1:4D54` (L `$32`, T `$35`, R `$29`, B `$2C`). `1:4AEB`
+  tests box against box (strict), then `1:4B15`: `$57` = 0 -> death `4B19`, else the contact path `4B2C`.
+  The only death site.
+- Enemy bullet `A1C3`: 8x8 round sprite, 4x4 box at its centre (some others 4x4 / 4x16). Bullet sweep on the
+  original: 324 bullet-centre positions kill (18x18). Every one of them overlaps ship pixels; 534 positions
+  overlap the ship's sprite without killing. Display lag: sprites show the positions of 2 frames earlier (SAT
+  written from the current positions, DMA at the next vblank); at real hits (186 in play) the last frame drawn
+  before the explosion showed the bullet touching the ship in 179, a 1-2 px gap in 7.
+- Ajax Rev. (HITBOX_DISC, decided with the playtester: 14 px disc, 2 px below the old box centre): hook `1:4B15`
+  -> bank 5. Centre = player box L+7, T+7+2. Point = bullet centre if the enemy box is <= 5 px each way, else the
+  nearest point of the enemy box. Disc = 14 rows of min/max dx ((dx+.5)^2+(dy+.5)^2 <= 49), the same pixels as the
+  marker's disc. Miss -> return from 4AEB (no contact at all).
+- Marker: sprite entry 5 (always zero in play: only the HUD copy `0:FAD2` wrote it, now shortened to entries
+  0-4). The sprite renderer `0:F8F2` now starts at entry 5 (`F8F9` MAWR $0814) and calls a fixed-bank stub
+  (`0:FFCC`, maps bank $0E at MPR6) that writes the marker entry: y = `$24A0` + 58, x = position - scroll + 24,
+  pattern $0C00 (VRAM $0C00-$0FFF never written in 39k frames; loaded once per power-on, flag `$36FA` = $A5),
+  palette = weapon (`$59`: the ship's own palettes 0/1/2, same layout; 12/13 are the animated flame), in front
+  of the BG. Marker art = arcade/art/marker.png level frame, colours mapped to the ship palette (MK_MAP).
+  Hidden unless the ship handler is $588D, under ORIGINAL rules, or with HITBOX HIDE (`$36FB`).
+  Code + pattern in bank $0E's $FF tail padding (`$1D6E0`, never executed).
+- Checks (pcesim, bullet with velocity zeroed and the pad released): 156 hits, all inside the drawn marker's
+  disc, no miss inside it; zone x -7..+6, y -5..+8 around the ship position (centred on the sprite, 2 px down).
+  ORIGINAL rules: the original 324. Marker hidden while the ship slot is empty or respawning; shown for the
+  first frame of an explosion (draw order). The ship doesn't bank on PCE: no oval.
+- RAM scratch `$36FC-$36FE` (disc test).
+
 ## Damage (for the weapon bonus modes and blue vs bosses; not hooked yet)
 - Enemy HP: 16-bit `$2380,X` (lo) / `$23B0,X` (hi); dies when negative (-> `$22C0/$22F0` handler, `JMP $5123`).
 - Red/green shots `1:4C41`: shot objects (slots 4-$12) hit enemy X: HP -= shot `$2380,Y` + 1 (CLC/SBC);
@@ -193,6 +222,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- Hitbox trial `tatsujin ajax rev (hitbox).pce` CRC32 `040F94CA` (release `8778C3F3` + HITBOX_DISC).
 - Release candidate `tatsujin ajax rev.pce` CRC32 `8778C3F3` (Gunhed sound + controls). Trials, one change each:
   3 chips per level `1F82CE81`, own weapon is a P chip `341EE32A`, fixed ship speed `B9C23FA0`,
   carrier drops `C18EC6DF`, bomb 89 frames `2E074E89`.

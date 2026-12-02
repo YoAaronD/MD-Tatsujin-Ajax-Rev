@@ -57,6 +57,7 @@ static PsgLog *plog; static int plog_n, plog_cap;
 static int plog_on = 0;
 typedef struct { uint32_t frame; uint16_t addr, pc; uint8_t val, bank; } WLog;
 static WLog wlog[65536]; static int wlog_n; static uint16_t wlo = 1, whi = 0;
+static WLog vlog[65536]; static int vlog_n; static uint16_t vlo = 1, vhi = 0;
 /* audio */
 #define SRATE 44100
 static int16_t abuf[SRATE * 2 * 2]; static int an; static double atime;
@@ -80,7 +81,7 @@ static void vdc_w(int a, uint8_t v) {
     int r = S.ar;
     if (r == 2) {
         if (a == 2) S.wlatch = v;
-        else { S.vram[S.reg[0] & 0x7FFF] = S.wlatch | v << 8; S.reg[0] += incs[(S.reg[5] >> 11) & 3]; }
+        else { uint16_t va = S.reg[0] & 0x7FFF; if (va >= vlo && va <= vhi && vlog_n < 65536) { WLog *e = &vlog[vlog_n++]; e->frame = (uint32_t)S.frame; e->addr = va; e->pc = S.pc; e->val = v; e->bank = S.mpr[S.pc >> 13]; } S.vram[va] = S.wlatch | v << 8; S.reg[0] += incs[(S.reg[5] >> 11) & 3]; }
         return;
     }
     if (a == 2) S.reg[r] = (S.reg[r] & 0xFF00) | v; else S.reg[r] = (S.reg[r] & 0x00FF) | v << 8;
@@ -102,6 +103,7 @@ static uint8_t vdc_r(int a) {
 }
 
 static uint8_t linebuf_pri[FB_W];
+static int dbg_layers = 3;   /* bit0 BG, bit1 sprites (debug rendering only) */
 static void render_line(int ly) {
     if (ly < 0 || ly >= FB_H) return;
     uint16_t *out = FBUF + ly * FB_W;
@@ -109,7 +111,7 @@ static void render_line(int ly) {
     uint16_t bgc = S.cram[0];
     for (int x = 0; x < w; x++) { out[x] = bgc; linebuf_pri[x] = 0; }
     int cr = S.reg[5];
-    if (cr & 0x80) {
+    if ((cr & 0x80) && (dbg_layers & 1)) {
         int mw = S.reg[9]; int tw = 32 << ((mw >> 4) & 3); if (tw > 128) tw = 128; int th = (mw & 0x40) ? 64 : 32;
         int y = S.yscroll & (th * 8 - 1), bx = S.reg[7] & 0x3FF;
         for (int x = 0; x < w; x++) {
@@ -122,7 +124,7 @@ static void render_line(int ly) {
             if (c) { out[x] = S.cram[pal * 16 + c]; linebuf_pri[x] = 1; }
         }
     }
-    if (cr & 0x40) {
+    if ((cr & 0x40) && (dbg_layers & 2)) {
         /* draw from lowest priority (63) to highest (0) */
         int dy_line = ly + 64;
         static const int hs[4] = {16, 32, 64, 64};
@@ -597,6 +599,7 @@ uint16_t *pce_regs(void) { return S.reg; }
 uint16_t *pce_fb(void) { return FBUF; }
 int pce_fb_w(void) { return fb_w; }
 int pce_fb_h(void) { return fb_h; }
+void pce_set_layers(int l) { dbg_layers = l; }
 void pce_set_pad(int p) { S.pad = p; }
 void pce_set_pad_type(int six) { S.pad6 = six; S.pad6_ext = 0; }
 uint8_t *pce_rom(void) { return ROM; }
@@ -619,6 +622,9 @@ void pce_plog_enable(int on) { plog_on = on; if (!on) plog_n = 0; }
 int pce_plog_n(void) { return plog_n; }
 PsgLog *pce_plog(void) { return plog; }
 void pce_plog_clear(void) { plog_n = 0; }
+void pce_vlog_set(int lo, int hi) { vlo = lo; vhi = hi; vlog_n = 0; }
+int pce_vlog_n(void) { return vlog_n; }
+WLog *pce_vlog(void) { return vlog; }
 int pce_wlog_n(void) { return wlog_n; }
 WLog *pce_wlog(void) { return wlog; }
 void pce_wlog_set(int lo, int hi) { wlo = lo; whi = hi; wlog_n = 0; }

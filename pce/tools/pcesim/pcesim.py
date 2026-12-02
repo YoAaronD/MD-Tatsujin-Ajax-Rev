@@ -130,6 +130,13 @@ class PCE:
     def watch(self, lo, hi):
         """Log writes to RAM offsets lo..hi (offset = logical - $2000 with MPR1 = $F8)."""
         self.L.pce_wlog_set(lo, hi)
+    def vwatch(self, lo, hi):
+        """Log VRAM word writes in lo..hi (through the VDC data port)."""
+        self.L.pce_vlog_set(lo, hi)
+    def vwrites(self):
+        self.L.pce_vlog.restype = ctypes.POINTER(WLog)
+        n = self.L.pce_vlog_n(); w = self.L.pce_vlog()
+        return [(w[i].frame, w[i].addr, w[i].val, w[i].pc, w[i].bank) for i in range(n)]
     def writes(self):
         n = self.L.pce_wlog_n(); w = self.L.pce_wlog()
         return [(w[i].frame, w[i].addr, w[i].val, w[i].pc, w[i].bank) for i in range(n)]

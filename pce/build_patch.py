@@ -6,7 +6,7 @@
 Every setting sits at the top. Every patch lists its address, the original bytes it expects (asserted) and a note.
 Reverse-engineering notes: pce/NOTES.md.
 """
-import sys, zlib
+import sys, zlib, os
 
 # ---------------------------------------------------------------- settings
 NAME = 'Tatsujin Ajax Rev.'
@@ -68,6 +68,19 @@ SHIP_SPEED_DEFAULT = 3           # 1-5 = speed levels 0-4 (MD 13/17/22/29/38); 3
 CARRIER_PATTERN = '10110'        # P-chip carriers in turn: 1 = P chip, 0 = S chip (5000 under FIXED_SPEED); '' = original
 RAM_CARRIER = 0x36F9             # position in CARRIER_PATTERN
 BOMB_FRAMES = 89                 # original 79 ($4F); MD/arcade rule +12.5%
+
+# Hitbox: 14 px disc (the marker's disc), centred HITBOX_DY px below the original box centre, tested against an
+# enemy bullet's centre (boxes <= 5 px) or the nearest point of a bigger enemy's box. The original box test runs
+# first. Marker: arcade art (level frame) in sprite entry 5, ship palette (= weapon), pattern at VRAM $0C00.
+HITBOX_DISC = True
+HITBOX_DY = 2
+RAM_HITBOX_HIDE = 0x36FB         # HITBOX option: 0 = SHOW, 1 = HIDE (marker only)
+RAM_MK_LOADED = 0x36FA           # $A5 once the marker pattern is in VRAM
+MARKER_PNG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'arcade', 'art', 'marker.png')
+MK_VRAM = 0x0C00
+MK_PAT_BANK, MK_PAT_OFF = 0x0E, 0x16E0   # marker pattern (128 bytes) in bank $0E's $FF tail padding (never executed)                 # $0C00-$0FFF never written by the game (39k frames, title/demo/play)
+# arcade marker index -> ship palette index (0 red / 1 green / 2 blue share this layout; 12/13 = animated flame)
+MK_MAP = {1: 5, 2: 4, 3: 15, 4: 14, 5: 3, 6: 6, 7: 2, 8: 7, 9: 8, 10: 7}
 
 FREE_BANK9 = 0x7F00
 FREE_BANK5 = 0xDDE0              # 5:BDDE-BFFF $FF padding; banks 1-5 sit at $4000-$DFFF whenever gameplay code runs
@@ -173,6 +186,8 @@ def build(src):
     if NEW_CONTROLS:
         add_controls(r)
     add_gameplay_rules(r)
+    if HITBOX_DISC:
+        add_hitbox(r)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
     if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST or SILENT_SHOTS:
@@ -383,6 +398,7 @@ def add_gameplay_rules(r):
     code = a.done()
     assert a.org + len(code) <= 0xE000, hex(a.org + len(code))
     r.patch(5, FREE_BANK5, b'\xFF' * len(code), code, 'gameplay rules code (bank 5)')
+    r.bank5_pc = FREE_BANK5 + len(code)
     L = a.labels
     def jsr(bank, addr, orig, label, note, pad=0):
         t = L[label]; r.patch(bank, addr, orig, [0x20, t & 0xFF, t >> 8] + [0xEA] * pad, note)
@@ -402,6 +418,119 @@ def add_gameplay_rules(r):
     # the controls hook already points 1:58CD at the fixed-bank speed helper; repoint it here
     cur = bytes(r.d[phys(1, 0x58CD):phys(1, 0x58CD) + 3])
     r.patch(1, 0x58CD, cur, [0x20, t & 0xFF, t >> 8], 'movement speed -> focus / fixed speed')
+
+def marker_pattern():
+    from PIL import Image
+    im = Image.open(MARKER_PNG)
+    assert im.mode == 'P' and im.size == (80, 16), 'marker.png: 80x16 indexed expected'
+    px = im.load()
+    planes = [[0] * 16 for _ in range(4)]
+    for y in range(16):
+        for x in range(16):
+            i = px[x, y]
+            c = MK_MAP[i] if i else 0
+            for b in range(4):
+                if c >> b & 1: planes[b][y] |= 0x8000 >> x
+    words = [w for pl in planes for w in pl]
+    return bytes(b for w in words for b in (w & 0xFF, w >> 8))
+
+def disc_tables():
+    lo, hi = [], []
+    for dy in range(-7, 7):
+        xs = [dx for dx in range(-8, 8) if (dx + 0.5) ** 2 + (dy + 0.5) ** 2 <= 49]
+        lo.append((min(xs) + 0x80) & 0xFF); hi.append((max(xs) + 0x80) & 0xFF)
+    return lo, hi
+
+def add_hitbox(r):
+    # ---- disc test, bank 5 (gameplay banks mapped at 1:4B15)
+    a = Asm(r.bank5_pc)
+    T0, T1, T2 = 0x36FC, 0x36FD, 0x36FE          # scratch (never written by the game)
+    a.label('disc')
+    a.abs(0xAD, RAM_RULES); a.br(0xD0, 'd_orig')
+    # centre: cx = player L + 7, cy = player T + 7 + DY
+    a.abs(0xAD, 0x2980); a.db(0x18, 0x69, 7); a.abs(0x8D, T0)
+    a.abs(0xAD, 0x29E0); a.db(0x18, 0x69, 7 + HITBOX_DY); a.abs(0x8D, T1)
+    # small box (bullet)? enemy box: L $32, T $35, R $29, B $2C
+    a.db(0x38, 0xA5, 0x29, 0xE5, 0x32, 0xC9, 6); a.br(0xB0, 'd_big')
+    a.db(0x38, 0xA5, 0x2C, 0xE5, 0x35, 0xC9, 6); a.br(0xB0, 'd_big')
+    a.db(0x18, 0xA5, 0x32, 0x65, 0x29, 0x6A); a.abs(0x8D, T2)        # px = (L+R)/2
+    a.db(0x18, 0xA5, 0x35, 0x65, 0x2C, 0x6A); a.br(0x80, 'd_have')     # py = (T+B)/2
+    a.label('d_big')                                                   # nearest point of the box
+    a.abs(0xAD, T0); a.db(0xC5, 0x32); a.br(0xB0, 'd_x1'); a.db(0xA5, 0x32)
+    a.label('d_x1'); a.db(0xC5, 0x29); a.br(0x90, 'd_x2'); a.db(0xA5, 0x29)
+    a.label('d_x2'); a.abs(0x8D, T2)
+    a.abs(0xAD, T1); a.db(0xC5, 0x35); a.br(0xB0, 'd_y1'); a.db(0xA5, 0x35)
+    a.label('d_y1'); a.db(0xC5, 0x2C); a.br(0x90, 'd_have'); a.db(0xA5, 0x2C)
+    a.label('d_have')                                                  # A = py
+    a.db(0x38); a.abs(0xED, T1)                                        # dy = py - cy
+    a.db(0x18, 0x69, 7, 0xC9, 14); a.br(0xB0, 'd_miss')                # dy + 7 in 0..13
+    a.db(0xDA, 0xAA)                                                   # PHX / TAX
+    a.abs(0xAD, T2); a.db(0x38); a.abs(0xED, T0); a.db(0x49, 0x80)     # dx (+$80)
+    a.abs(0xDD, 'dlo'); a.br(0x90, 'd_missx')
+    a.abs(0xDD, 'dhi'); a.br(0xF0, 'd_hit'); a.br(0xB0, 'd_missx')
+    a.label('d_hit'); a.db(0xFA)                                       # PLX
+    a.label('d_orig')
+    a.db(0xA5, 0x57); a.br(0xD0, 'd_inv'); a.db(0x60)                  # death path (4B19)
+    a.label('d_inv'); a.db(0x68, 0x68); a.abs(0x4C, 0x4B2C)           # invincible: original contact path
+    a.label('d_missx'); a.db(0xFA)
+    a.label('d_miss'); a.db(0x68, 0x68, 0x60)                          # no contact: return from 4AEB
+    lo, hi = disc_tables()
+    a.label('dlo'); a.db(*lo)
+    a.label('dhi'); a.db(*hi)
+    code = a.done()
+    assert a.org + len(code) <= 0xE000, 'bank 5 full: %X' % (a.org + len(code))
+    r.patch(5, a.org, b'\xFF' * len(code), code, 'hitbox disc code (bank 5)')
+    L = a.labels
+    t = L['disc']; r.patch(1, 0x4B15, [0xA5, 0x57, 0xD0, 0x13], [0x20, t & 0xFF, t >> 8, 0xEA], 'player hit -> disc test')
+    # ---- marker sprite entry 5: code + pattern in bank $0E's padding, run from the fixed-bank stub with
+    # bank $0E mapped at MPR6 ($C000)
+    VDC_AR, VDC_L, VDC_H = 0x0000, 0x0002, 0x0003
+    a = Asm(0xC000 + MK_PAT_OFF)
+    a.label('mk')
+    a.abs(0xAD, RAM_MK_LOADED); a.db(0xC9, 0xA5); a.br(0xF0, 'mk_ld')
+    a.db(0xA9, 0x00, 0x85, 0x03); a.abs(0x8D, VDC_AR)                 # MAWR = MK_VRAM
+    a.db(0xA9, MK_VRAM & 0xFF); a.abs(0x8D, VDC_L); a.db(0xA9, MK_VRAM >> 8); a.abs(0x8D, VDC_H)
+    a.db(0xA9, 0x02, 0x85, 0x03); a.abs(0x8D, VDC_AR)
+    a.db(0xE3); a.fix.append(('abs', len(a.b), 'mkpat')); a.db(0, 0, VDC_L & 0xFF, VDC_L >> 8, 0x80, 0x00)  # TIA mkpat,$0002,128
+    a.db(0xA9, 0xA5); a.abs(0x8D, RAM_MK_LOADED)
+    a.db(0xA9, 0x00, 0x85, 0x03); a.abs(0x8D, VDC_AR)                 # MAWR back to entry 5
+    a.db(0xA9, 0x14); a.abs(0x8D, VDC_L); a.db(0xA9, 0x08); a.abs(0x8D, VDC_H)
+    a.db(0xA9, 0x02, 0x85, 0x03); a.abs(0x8D, VDC_AR)
+    a.label('mk_ld')
+    a.abs(0xAD, RAM_RULES); a.abs(0x0D, RAM_HITBOX_HIDE); a.br(0xD0, 'mk_off')
+    a.abs(0xAD, 0x2230); a.db(0xC9, 0x58); a.br(0xD0, 'mk_off')       # ship flying (handler $588D)
+    a.abs(0xAD, 0x2200); a.db(0xC9, 0x8D); a.br(0xD0, 'mk_off')
+    a.abs(0xAD, 0x24D0); a.db(0xC9, 0x01); a.br(0xD0, 'mk_off')
+    a.abs(0xAD, 0x24A0); a.db(0x18, 0x69, 64 - 8 + HITBOX_DY); a.abs(0x8D, VDC_L)   # y (screen + 64)
+    a.db(0xA9, 0x00, 0x69, 0x00); a.abs(0x8D, VDC_H)
+    a.abs(0xAD, 0x2410); a.db(0x38, 0xE5, 0x1E); a.abs(0x8D, T0)
+    a.abs(0xAD, 0x2440); a.db(0xE5, 0x1F); a.abs(0x8D, T1)
+    a.abs(0xAD, T0); a.db(0x18, 0x69, 32 - 8); a.abs(0x8D, VDC_L)    # x (screen + 32)
+    a.abs(0xAD, T1); a.db(0x69, 0x00, 0x29, 0x03); a.abs(0x8D, VDC_H)
+    a.db(0xA9, (MK_VRAM >> 5) & 0xFF); a.abs(0x8D, VDC_L); a.db(0xA9, MK_VRAM >> 13); a.abs(0x8D, VDC_H)  # pattern
+    a.db(0xA5, 0x59, 0x29, 0x0F, 0x09, 0x80); a.abs(0x8D, VDC_L)      # palette = weapon, in front of BG
+    a.db(0xA9, 0x00); a.abs(0x8D, VDC_H); a.db(0x60)
+    a.label('mk_off')
+    a.db(0xA2, 0x08)                                                   # 4 zero words
+    a.label('mk_z'); a.abs(0x9C, VDC_L); a.db(0xCA); a.br(0xD0, 'mk_z'); a.db(0x60)
+    a.label('mkpat'); a.b += marker_pattern()
+    code = a.done()
+    assert len(code) <= 2336
+    r.patch(MK_PAT_BANK, a.org, b'\xFF' * len(code), code, 'hitbox marker code + pattern (bank $0E padding)')
+    L = a.labels
+    # ---- fixed-bank stub at the sprite renderer: start writes at entry 5 and write the marker first
+    s5 = Asm(0xFFCC)
+    s5.db(0x43, 0x40, 0x48)                     # TMA #$40 / PHA
+    s5.db(0xA9, MK_PAT_BANK, 0x53, 0x40)        # LDA #$0E / TAM #$40
+    s5.abs(0x20, L['mk'])
+    s5.db(0x68, 0x53, 0x40)                     # PLA / TAM #$40
+    s5.db(0xA9, 0x3A, 0x85, 0x2B, 0x60)         # original: LDA #$3A / STA $2B
+    sc = s5.done()
+    assert 0xFFCC + len(sc) <= 0xFFE0, hex(0xFFCC + len(sc))
+    r.patch(0, 0xFFCC, b'\xFF' * len(sc), sc, 'marker stub (maps bank 5)')
+    r.patch(0, 0xF8F9, [0xA9, 0x18], [0xA9, 0x14], 'sprite renderer starts at entry 5')
+    r.patch(0, 0xF90A, [0xA9, 0x3A, 0x85, 0x2B], [0x20, 0xCC, 0xFF, 0xEA], 'renderer -> marker stub')
+    r.patch(0, 0xFAD2, [0xE3, 0x41, 0xFC, 0x02, 0x00, 0x30, 0x00], [0xE3, 0x41, 0xFC, 0x02, 0x00, 0x28, 0x00], 'HUD copy: entries 0-4 only')
 
 def add_music_priority(r):
     a = Asm(FREE_BANK9)
