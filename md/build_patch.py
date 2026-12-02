@@ -53,6 +53,7 @@ CHIP_PATTERN = opt('CHIP_PATTERN', '10110')  # with CHIP_DROP_HALF: which P-chip
 CHIP_GAP_ITEM = opt('CHIP_GAP_ITEM', 12)    # with CHIP_DROP_HALF: what the skipped P-chip carriers drop instead (0 = nothing, 12 = speed chip)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 0)  # most P chips kept in stock once maxed; 0 = no cap (playtester: no reason to cap; was 6)
+MENU_BUTTONS = opt('MENU_BUTTONS', False)  # trial; menus: A or C confirm like Start; B goes back (pause: resume). Off = Start only
 SPEED_OPTION = opt('SPEED_OPTION', True)  # Redux: Options SHIP SPEED 1-5 sets a fixed ship speed; S chips are point items (5000)
 SPEED_LEVELS = (0x0D, 0x11, 0x16, 0x1D, 0x26)   # 13 17 22 29 38: the original's five speed levels
 SPEED_DEFAULT = opt('SPEED_DEFAULT', 3)    # level shown as the default (1-5)
@@ -768,6 +769,20 @@ def wait1():                           # moveq #0,d0 / jsr $2D94   (one vblank)
     a.w(0x7000); jsr(0x2D94)
 def edges():                           # d1 = buttons pressed this frame ($FF0059 & ~$FF005B)
     a.w(0x1239); a.l(0xFF0059); a.w(0x1439); a.l(0xFF005B); a.w(0x4602, 0xC202)   # move.b / move.b / not.b d2 / and.b d2,d1
+    if MENU_BUTTONS:                   # Sega standard: A (bit 4) or C (bit 6) count as Start (bit 7)
+        a.w(0x1401, 0x0202, 0x0050, 0x6704, 0x08C1, 0x0007)   # move.b d1,d2 / andi.b #$50,d2 / beq.s +4 / bset #7,d1
+def cancel(lab):                       # B pressed this frame (after edges) -> lab
+    if MENU_BUTTONS:
+        a.w(0x0801, 0x0005); a.bcc_w(BNE, lab)                # btst #5,d1 / bne.w lab
+def go_diff(waited=True):              # wait until A, C and Start are all up, then the difficulty screen: it records
+    lab = 'gd_rel%d' % len(a.b)        # every input change (the ending code), so a held button would spoil the first entry
+    if MENU_BUTTONS:
+        a.L(lab); wait1()
+        a.w(0x1039); a.l(0xFF0059); a.w(0x0200, 0x00D0); a.bcc_s(BNE, lab)   # move.b pad,d0 / andi.b #$D0 / bne
+    elif waited:                       # Start-only build: the original wait (title menu path only)
+        a.L(lab); wait1()
+        a.w(0x0839, 0x0007); a.l(0xFF0059); a.bcc_s(BNE, lab)
+    a.jmp(0x924)
 def beep(): a.w(0x7020); jsr(0x3466)  # moveq #32,d0 / jsr $3466   (the game's cursor sound)
 
 a.L('MENU')
@@ -805,9 +820,7 @@ a.bcc_s(BNE, 'mn_n0')
 a.w(0x4239); a.l(RAM_TRAIN)                          # clr.b (TRAIN)  normal game
 for r in range(4):                                   # clear the menu rows, then the original difficulty screen
     lea_a0('mclr%d' % r); jsr(0x8062)
-a.L('mn_rel'); wait1()                               # wait for Start to be released: the difficulty screen records
-a.w(0x0839, 0x0007); a.l(0xFF0059); a.bcc_s(BNE, 'mn_rel')   # every input change (the ending code), so a held
-a.jmp(0x924)                                         # Start would spoil the first entry
+go_diff()
 a.L('mn_n0')
 a.w(0x0C00, 0x0003); a.bcc_w(BEQ, 'OPTIONS')         # OPTIONS
 a.w(0x0C00, 0x0001); a.bcc_w(BEQ, 'TRAINING')        # TRAINING
@@ -840,7 +853,7 @@ lea_a0('OPTPTR'); a.w(0x2070, 0x0000)
 jsr(0x8062)
 a.w(0x5203, 0x0C03, N_OPT); a.bcc_s(BCS, 'op_dl')
 a.L('op_loop')
-wait1(); edges()
+wait1(); edges(); cancel('tr_exit')
 a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'op_nu')
 a.w(0x5339); a.l(RAM_OPTSEL); a.bcc_s(0x6A, 'op_mv')
 a.w(0x13FC, N_OPT - 1); a.l(RAM_OPTSEL); a.bcc_s(BRA, 'op_mv')
@@ -902,7 +915,7 @@ jsr(0x8062)
 a.L('tr_nx')
 a.w(0x5203, 0x0C03, 0x0007); a.bcc_w(BCS, 'tr_dl')
 a.L('tr_loop')
-wait1(); edges()
+wait1(); edges(); cancel('tr_exit')
 a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'tr_nu')                       # Up
 a.w(0x5339); a.l(RAM_TRSEL); a.bcc_s(0x6A, 'tr_mv')
 a.w(0x13FC, 0x0006); a.l(RAM_TRSEL); a.bcc_s(BRA, 'tr_mv')
@@ -914,9 +927,9 @@ a.w(0x4239); a.l(RAM_TRSEL)
 a.L('tr_mv'); beep(); a.bcc_w(BRA, 'tr_draw')
 a.L('tr_nd')
 a.w(0x0801, 0x0007); a.bcc_w(BNE, 'tr_start')                    # Start
-a.w(0x0201, 0x000C); a.bcc_s(BEQ, 'tr_loop')                     # Left / Right
+a.w(0x0201, 0x000C); (a.bcc_w if MENU_BUTTONS else a.bcc_s)(BEQ, 'tr_loop')                     # Left / Right
 a.w(0x7000, 0x1039); a.l(RAM_TRSEL)
-a.w(0x0C00, 0x0005); a.bcc_s(BCC, 'tr_loop')                     # START / EXIT rows: no value
+a.w(0x0C00, 0x0005); (a.bcc_w if MENU_BUTTONS else a.bcc_s)(BCC, 'tr_loop')                     # START / EXIT rows: no value
 a.w(0x3600, 0xE543); lea_a0('TRVADDR'); a.w(0x2270, 0x3000)      # a1 = TRVADDR[row]
 a.w(0x0C00, 0x0001); a.bcc_s(BNE, 'tr_mx')
 a.w(0x7000, 0x1039); a.l(RAM_TRSTG); lea_a0('TRPCOUNT'); a.w(0x1430, 0x0000)   # d2 = point count
@@ -938,7 +951,7 @@ a.L('tr_start')
 a.w(0x0C39, 0x0006); a.l(RAM_TRSEL); a.bcc_w(BEQ, 'tr_exit')
 a.w(0x13FC, 0x0001); a.l(RAM_TRAIN)                              # training start
 tr_clear_restore()
-a.jmp(0x924)                                                     # difficulty screen, then the game
+go_diff(waited=False)                                            # difficulty screen, then the game
 a.L('tr_exit')
 tr_clear_restore()
 beep(); a.bcc_w(BRA, 'mn_draw')
@@ -998,7 +1011,7 @@ a.w(0x0C39, len(MU_TRACKS)); a.l(RAM_MUTRK); a.bcc_s(BCS, 'mu_np'); a.w(0x4239);
 a.L('mu_np')
 mu_play(); a.bcc_w(BRA, 'mu_draw')
 a.L('mu_in')
-edges()
+edges(); cancel('mu_exit')
 a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'mu_nu')
 a.w(0x5339); a.l(RAM_MUSEL); a.bcc_s(0x6A, 'mu_mv')
 a.w(0x13FC, 0x0005); a.l(RAM_MUSEL); a.bcc_s(BRA, 'mu_mv')
@@ -1251,7 +1264,7 @@ a.L('pm_t0'); a.w(0xC0FC, PM_ROWS * PM_COLS * 2)              # mulu #400,d0
 a.w(0x43F9); a.fix.append(('l', len(a.b), 'PMFRAMES')); a.l(0); a.w(0xD3C0)   # lea frames,a1 / adda.l d0,a1
 ints_off(); pm_cells('frame'); ints_on()
 a.L('pm_loop')
-wait1(); edges()
+wait1(); edges(); cancel('pm_bres')
 a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'pm_nu')
 a.w(0x5339); a.l(RAM_PMSEL); a.bcc_s(0x6A, 'pm_mv')
 a.w(0x13FC, 0x0003); a.l(RAM_PMSEL); a.bcc_s(BRA, 'pm_mv')
@@ -1271,6 +1284,9 @@ a.w(0x0801, 0x0007); a.bcc_w(BEQ, 'pm_loop')                  # Start
 a.w(0x4A00); a.bcc_s(BEQ, 'pm_resume')
 a.w(0x0C00, 0x0002); a.bcc_w(BEQ, 'pm_restart')
 a.bcc_w(BRA, 'pm_title')
+if MENU_BUTTONS:                                              # (the code above ends in bra pm_title)
+    a.L('pm_bres')                                            # B = resume; B is the bomb, so ignore it until released
+    a.w(0x13FC, 0x0001); a.l(RAM_BLOCKB)
 a.L('pm_resume')                                              # countdown 2, 1 with big digits, then play
 for dig in '21':
     ints_off()

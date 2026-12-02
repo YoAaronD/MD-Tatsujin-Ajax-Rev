@@ -450,3 +450,16 @@
 - P-chip stock cap removed (CHIP_STORE_CAP=0, playtester: "no reason to cap"). Stock grows as in the original;
   the HUD column shows at most 10. With no cap, an own-colour weapon item always becomes a P chip. Checked in
   mdsim: maxed red with 12 stocked -> P chip -> 13. Release F8C15FA5.
+
+## Menu buttons (MENU_BUTTONS, trial `tatsujin ajax rev (menu buttons).bin`, 8FB666BF)
+- Sega standard, as in Phantasy Star III / Shining Force / M2's Fantasy Zone: A or C confirm, B cancels.
+  Pad byte: A bit 4, B bit 5, C bit 6, Start bit 7. `edges()` folds A/C into the Start bit, so every
+  "Start" check in the menus takes them; `cancel(lab)` sends B to EXIT (Options, Training), the music
+  player's exit (stops the track) and the pause menu's RESUME. The title menu ignores B.
+- Pause B: sets RAM_BLOCKB first, so the held B can't fire a bomb on resume (BOMBIN clears it on release).
+- GAME START and Training START wait until A, C and Start are all up before $924: the difficulty screen
+  records every input change for the secret codes. The difficulty screen itself stays Start only.
+- MENU_BUTTONS=0 builds the release byte for byte (F8C15FA5).
+- mdsim (/tmp/mbtest.py): A opens Options, C toggles, B back; C opens Training, B back; A plays, B stops and
+  exits Music; A on GAME START and C on Training START reach a game; pause B resumes with B held 150 frames and
+  no bomb, the next B press bombs; A on RESUME resumes.
