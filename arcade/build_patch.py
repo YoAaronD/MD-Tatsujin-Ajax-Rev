@@ -25,8 +25,10 @@ def opt(name, default):
     if v is None: return default
     return type(default)(int(v, 0)) if isinstance(default, int) else v
 
-NAME        = opt('NAME', 'Tatsujin Ajax Rev. (trial)')   # .mra title; release name kept in one place
-FILE_STEM   = opt('FILE_STEM', 'tatsujin ajax rev trial')
+RELEASE     = opt('RELEASE', 0)        # 1: release names (scripts/release.sh); 0: trial build
+NAME        = opt('NAME', 'Tatsujin Ajax Rev.' if RELEASE else 'Tatsujin Ajax Rev. (trial)')   # .mra title (MiSTer menu)
+FILE_STEM   = opt('FILE_STEM', 'tatsujin ajax rev' if RELEASE else 'tatsujin ajax rev trial')
+MRA_FILE    = opt('MRA_FILE', 'Tatsujin Ajax Rev.mra' if RELEASE else NAME + '.mra')
 RBF         = opt('RBF', 'zerowing_ajaxrev')   # forked core's RBF name (512 KB Truxton program window)
 # Controls under AJAX REV. rules (cabinet buttons 1/2/3 = MiSTer A/B/C):
 #   button 1 = focus shot (auto fire, fixed slow speed), button 2 = bomb, button 3 = rapid shot
@@ -1709,7 +1711,7 @@ def main():
     il_n = bytes(b for q in zip(*(gnew[n] for n in gnames)) for b in q)
     for at, data in diff_runs(il_o, il_n, maxlen=1024):
         gextra.append((GFX2_BASE + at, data))
-    open(os.path.join(out, NAME + '.mra'), 'w').write(mra(orig, new, gextra))
+    open(os.path.join(out, MRA_FILE), 'w').write(mra(orig, new, gextra))
     for at, note, _n in HOOKS: print('%06X  %s' % (at, note))
     print('b65_11.7k %08X   b65_10.7l %08X   program (512 KB) %08X' % (zlib.crc32(ev), zlib.crc32(od), zlib.crc32(new)))
 
