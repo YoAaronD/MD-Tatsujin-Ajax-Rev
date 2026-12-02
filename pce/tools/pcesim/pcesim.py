@@ -11,13 +11,14 @@
     st = p.save_state(); p.load_state(st)
     p.psg_log(True); p.run(60); log = p.psg_events()
 
-Buttons: U D L R, 1 (button I), 2 (button II), s (Select), S (Run).
+Buttons: U D L R, 1 (button I), 2 (button II), s (Select), S (Run); 3-6 (buttons III-VI, 6-button pad only:
+p.pad_type(6)). A 3-button pad (Avenue Pad 3 switched to SEL) is just 's' for button III.
 """
 import ctypes, os, subprocess, struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, 'libpcesim.so')
-BUTTONS = {'U': 1, 'R': 2, 'D': 4, 'L': 8, '1': 16, '2': 32, 's': 64, 'S': 128}
+BUTTONS = {'U': 1, 'R': 2, 'D': 4, 'L': 8, '1': 16, '2': 32, 's': 64, 'S': 128, '3': 256, '4': 512, '5': 1024, '6': 2048}
 
 def build():
     src = os.path.join(HERE, 'pce.c')
@@ -62,6 +63,9 @@ class PCE:
         for ch in buttons: v |= BUTTONS[ch]
         self.L.pce_set_pad(v)
 
+    def pad_type(self, buttons):
+        self.L.pce_set_pad_type(1 if buttons == 6 else 0)
+
     def run(self, n=1, pad=None, every=None):
         if pad is not None: self.set_pad(pad)
         for i in range(n):
@@ -95,6 +99,8 @@ class PCE:
     def save_state(self):
         n = self.L.pce_state_size(); b = (ctypes.c_uint8 * n)(); self.L.pce_save(b); return bytes(b)
     def load_state(self, st):
+        if len(st) != self.L.pce_state_size():
+            raise ValueError('save state from a different pcesim build (%d bytes, expected %d)' % (len(st), self.L.pce_state_size()))
         b = (ctypes.c_uint8 * len(st)).from_buffer_copy(st); self.L.pce_load_state(b)
 
     # --- instrumentation ---

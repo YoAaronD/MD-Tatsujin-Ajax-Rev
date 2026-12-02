@@ -25,7 +25,7 @@ typedef struct {
     /* timer */
     uint8_t t_reload, t_cnt, t_on;
     /* joypad */
-    uint8_t joy_sel, joy_clr; uint8_t pad; uint8_t region_jp;
+    uint8_t joy_sel, joy_clr; uint16_t pad; uint8_t region_jp; uint8_t pad6, pad6_ext;
     /* VDC */
     uint16_t vram[0x8000]; uint16_t reg[32]; uint8_t ar; uint8_t st;
     uint8_t wlatch; uint16_t rbuf; uint16_t sat[256];
@@ -238,7 +238,8 @@ static uint8_t io_r(uint16_t off) {
     if (off < 0x1400) {
         uint8_t n;
         if (S.joy_clr) n = 0;
-        else if (S.joy_sel) n = (~((S.pad & 1) | (S.pad & 8) >> 2 | (S.pad & 2) << 1 | (S.pad & 4) << 1)) & 15; /* U R D L */
+        else if (S.pad6 && S.pad6_ext) n = S.joy_sel ? 0 : (~(S.pad >> 8)) & 15;   /* Avenue Pad 6: III IV V VI */
+        else if (S.joy_sel) n = (~S.pad) & 15; /* bit0 Up, bit1 Right, bit2 Down, bit3 Left */
         else n = (~(S.pad >> 4)) & 15; /* I II SEL RUN */
         return n | 0x30 | (S.region_jp ? 0x40 : 0) | 0x80;
     }
@@ -269,7 +270,7 @@ static void io_w(uint16_t off, uint8_t v) {
         else { int on = v & 1; if (on && !S.t_on) { S.t_cnt = S.t_reload; S.timer_acc = 0; } S.t_on = on; }
         return;
     }
-    if (off < 0x1400) { S.joy_sel = v & 1; S.joy_clr = (v >> 1) & 1; return; }
+    if (off < 0x1400) { int clr = (v >> 1) & 1; if (clr && !S.joy_clr && S.pad6) S.pad6_ext ^= 1; S.joy_sel = v & 1; S.joy_clr = clr; return; }
     if (off < 0x1800) {
         int a = off & 3;
         if (a == 2) S.irq_mask = v & 7;
@@ -597,6 +598,7 @@ uint16_t *pce_fb(void) { return FBUF; }
 int pce_fb_w(void) { return fb_w; }
 int pce_fb_h(void) { return fb_h; }
 void pce_set_pad(int p) { S.pad = p; }
+void pce_set_pad_type(int six) { S.pad6 = six; S.pad6_ext = 0; }
 uint8_t *pce_rom(void) { return ROM; }
 uint32_t *pce_trace(int *i) { *i = trace_i; return trace; }
 void pce_bp_set(int i, int pc) { bpc[i] = pc; if (i + 1 > nbpc) nbpc = i + 1; }

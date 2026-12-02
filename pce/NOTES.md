@@ -134,6 +134,21 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   on SEL) give III as Select; 6-button pads (Avenue Pad 6) report III on the extra read. Support both; the
   soft reset must not fire from focus. Playtester tests on real hardware (EverDrive, 3- and 6-button pads).
 
+## Controls (NEW_CONTROLS; trial K)
+- Pad routine `0:E0F0` -> new code `0:FF20` (in the $FF padding before the vectors) with helpers at `0:E0F3`
+  (the rest of the old routine). Two read cycles per frame (each with a CLR pulse); a cycle whose directions read
+  0000 is the Avenue Pad 6 extended read (III-VI in the low nibble, active low).
+- Physical -> game: I (rapid) -> game II (shot, the original's held auto fire every 5 frames); II -> game I (bomb);
+  III or Select -> game II plus focus flag `$36F1`. Select and Run still reach the game (title uses Select).
+- Focus speed hook `1:58CD` (ORA $5E / TAY) -> `0:E117`: with focus held the velocity index ignores `$5E`, so the
+  ship moves at speed level 0. Speed tables `1:59A5` (X) and `1:5A65` (Y), 16 entries x 2 bytes per level,
+  level = `$5E` / $20 (0-5): Y speeds 512 640 819 1170 1575 1890 (1/256 px), the MD 13/17/22/29/38 ladder.
+- Soft reset: original fired on a Select tap while Run held (`$E126`). Now Run + Select must be held 60 frames.
+- Not yet: weapon bonus modes, bomb repeat timing check.
+- pcesim: 6-button pad (`pad_type(6)`, buttons '3'-'6'); D-pad bits fixed (were scrambled: R and L swapped with
+  D); save states now refuse to load into a different build. Earlier random-movement tests used the scrambled
+  directions (no effect on the sound results).
+
 ## Tools
 - `tools/dis6280.py`: HuC6280 disassembler. `--cov` mode disassembles what pcesim executed, at the logical
   address it ran at (`out/full.dis`, regenerate from `pcesim.coverage()`).

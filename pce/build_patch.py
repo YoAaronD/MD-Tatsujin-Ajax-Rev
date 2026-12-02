@@ -51,7 +51,15 @@ PRIORITY = {0x1D: 1, 0x1E: 1, 0x1F: 1, 0x20: 1,   # shots (blue start, blue hum,
 # switches in and out. False = the music's channel-5 part plays whenever no effect is sounding.
 MUTE_MUSIC_CH5 = False           # True in trial G
 
-FREE_BANK9 = 0x7F00              # 9:7EFE-7FFF is $FF padding (no references); used for new driver code
+# Controls: focus / bomb / rapid = III / II / I (same layout as MD and arcade). III comes from a 6-button pad
+# (Avenue Pad 6, read on the alternate cycle) or from Select (3-button pad switched to SEL, or any pad's Select).
+# Rapid = the original held shot (auto every 5 frames). Focus = the same shot with the ship at speed level 0
+# (the original start speed, MD "13"). Soft reset = hold Run + Select for SOFT_RESET_FRAMES (not a tap).
+NEW_CONTROLS = True
+SOFT_RESET_FRAMES = 60
+
+FREE_BANK9 = 0x7F00
+FREE_BANK0 = 0xFF20              # 0:FF19-FFDF is $FF padding before the vectors              # 9:7EFE-7FFF is $FF padding (no references); used for new driver code
 
 # ---------------------------------------------------------------- helpers
 def phys(bank, logical):
@@ -150,6 +158,8 @@ def build(src):
 
     if MUSIC_PRIORITY:
         add_music_priority(r)
+    if NEW_CONTROLS:
+        add_controls(r)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
     if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST or SILENT_SHOTS:
@@ -222,6 +232,73 @@ def add_effect_channel_code(r):
     if MUTE_MUSIC_CH5:
         m = a.labels['mvol']
         r.patch(8, 0x4E82, [0x38, 0xFD, 0x69, 0x36, 0x10, 0x01, 0x62], [0x20, m & 0xFF, m >> 8] + [0xEA] * 4, 'music volume -> mvol')
+
+def add_controls(r):
+    FOCUS, RCNT, T1D, T1B, T2D, T2B = 0x36F1, 0x36F2, 0x36F3, 0x36F4, 0x36F5, 0x36F6
+    JOY = 0x1000
+    h = Asm(0xE0F3)                              # 0:E0F3-E134: rest of the original pad routine, now unused
+    a = h
+    h.label('cyc')                               # one pad read cycle (CLR pulse): X = directions, A = buttons
+    h.db(0xA9, 0x01); a.abs(0x8D, JOY); a.db(0xA9, 0x03); a.abs(0x8D, JOY); a.db(0xA9, 0x01); a.abs(0x8D, JOY)
+    h.db(0x48, 0x68, 0xEA)
+    h.abs(0xAD, JOY); a.db(0x29, 0x0F, 0xAA)
+    h.abs(0x9C, JOY); a.db(0x48, 0x68, 0xEA)
+    h.abs(0xAD, JOY); a.db(0x29, 0x0F)
+    h.db(0x60)
+    # focus speed: replaces 1:58CD ORA $5E / TAY
+    h.label('speed')
+    h.db(0x48); a.abs(0xAD, FOCUS); a.br(0xF0, 'sp_norm')
+    h.db(0x68, 0xA8, 0x60)                       # PLA / TAY / RTS  (speed level 0)
+    h.label('sp_norm')
+    h.db(0x68, 0x05, 0x5E, 0xA8, 0x60)           # PLA / ORA $5E / TAY / RTS
+    hcode = h.done()
+    assert h.org + len(hcode) <= 0xE135, hex(h.org + len(hcode))
+    CYC, SPEED = h.labels['cyc'], h.labels['speed']
+    a = Asm(FREE_BANK0)
+    a.label('pad')
+    a.db(0xA5, 0x05, 0x85, 0x0A)                 # LDA $05 / STA $0A (previous)
+    a.abs(0x20, CYC); a.abs(0x8E, T1D); a.abs(0x8D, T1B)
+    a.abs(0x20, CYC); a.abs(0x8E, T2D); a.abs(0x8D, T2B)
+    a.db(0xA0, 0x0F)                             # LDY #$0F (no extended read)
+    a.abs(0xAD, T1D); a.br(0xD0, 'c1')           # cycle 1 directions == 0 -> extended
+    a.abs(0xAC, T1B); a.abs(0xAE, T2D); a.abs(0xAD, T2B); a.br(0x80, 'got')
+    a.label('c1')
+    a.abs(0xAD, T2D); a.br(0xD0, 'c2')
+    a.abs(0xAC, T2B); a.abs(0xAE, T1D); a.abs(0xAD, T1B); a.br(0x80, 'got')
+    a.label('c2')
+    a.abs(0xAE, T2D); a.abs(0xAD, T2B)
+    a.label('got')                               # X = dirs, A = buttons, Y = extended (all active low)
+    a.db(0x49, 0x0F, 0x29, 0x0F); a.abs(0x8D, T1B)   # physical buttons, active high: I II Sel Run
+    a.db(0x98, 0x49, 0x0F, 0x29, 0x01); a.abs(0x8D, FOCUS)   # III
+    a.abs(0xAD, T1B); a.db(0x29, 0x04); a.br(0xF0, 'nosel')
+    a.db(0xA9, 0x01); a.abs(0x8D, FOCUS)         # Select = III
+    a.label('nosel')
+    a.abs(0xAD, T1B); a.db(0x29, 0x0C); a.abs(0x8D, T2B)     # game: Select, Run pass through
+    a.abs(0xAD, T1B); a.db(0x29, 0x02); a.br(0xF0, 'nob')
+    a.db(0xA9, 0x01); a.abs(0x0C, T2B)           # II (bomb) -> game I
+    a.label('nob')
+    a.abs(0xAD, T1B); a.db(0x29, 0x01); a.abs(0x0D, FOCUS); a.br(0xF0, 'nos')
+    a.db(0xA9, 0x02); a.abs(0x0C, T2B)           # I (rapid) or focus -> game II (shot)
+    a.label('nos')
+    a.db(0x8A, 0x49, 0x0F, 0x29, 0x0F, 0x0A, 0x0A, 0x0A, 0x0A)   # directions -> high nibble
+    a.abs(0x0D, T2B); a.db(0x85, 0x05)           # ORA game buttons / STA $05
+    a.db(0x45, 0x0A, 0x25, 0x05, 0x85, 0x0F)     # newly pressed -> $0F
+    a.abs(0xAD, T1B); a.db(0x29, 0x0C, 0xC9, 0x0C); a.br(0xD0, 'norst')
+    a.abs(0xEE, RCNT); a.abs(0xAD, RCNT); a.db(0xC9, SOFT_RESET_FRAMES); a.br(0x90, 'done')
+    a.abs(0x4C, 0xE00B)                          # soft reset
+    a.label('norst')
+    a.abs(0x9C, RCNT)
+    a.label('done')
+    a.abs(0x4C, 0xE135)                          # back into the vblank handler
+    code = a.done()
+    assert a.org + len(code) <= 0xFFE0, hex(a.org + len(code))
+    r.patch(0, FREE_BANK0, b'\xFF' * len(code), code, 'controls code')
+    p = a.labels['pad']
+    orig = bytes(r.d[phys(0, 0xE0F0):phys(0, 0xE135)])
+    assert orig[:3] == bytes([0xA9, 0x01, 0x8D]) and orig[-3:] == bytes([0x4C, 0x0B, 0xE0]), 'pad routine moved?'
+    r.patch(0, 0xE0F0, orig[:3 + len(hcode)], bytes([0x4C, p & 0xFF, p >> 8]) + hcode, 'pad read -> new controls; helpers')
+    sp = SPEED
+    r.patch(1, 0x58CD, [0x05, 0x5E, 0xA8], [0x20, sp & 0xFF, sp >> 8], 'movement speed -> focus')
 
 def add_music_priority(r):
     a = Asm(FREE_BANK9)
