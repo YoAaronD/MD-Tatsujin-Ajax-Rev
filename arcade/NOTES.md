@@ -481,5 +481,23 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   before track 1 at the first spawn), $1E 34.5 s (name entry, $454), $21 14 s ($492A, name entry start),
   $1B 2.5 s ($51E2, death), $1D 2.5 s ($B08, game over), $20 2 s; $08-$27 short effects; $07, $28-$3F silent.
   $9E / $A1 / $A2 / $C0+n = control (stop / fade), not measured yet.
-- Track names to use (official, from the PC Engine pack listing seen so far): "Brave Man" (game start),
-  "Far Away" (stage 1), "Crisis" (boss), "Sally" (stage 2). The rest still to look up.
+- Official names (PC Engine pack / OST): $1C Brave Man, $01 Far Away, $02 Sally, $05 Hope (stage 3),
+  $04 Friend (stage 4), $03 Unknown (stage 5), $06 Crisis, likely $1D Recollection. The player uses the MD's
+  functional labels for parity. $21 is the continue screen ($4922, called from game over at $BB6, logo + countdown).
+
+## Trial 22: music player
+- MAIN gains MUSIC (page 4, rows 20-28): TRACK / MODE / PLAY / STOP / EXIT. Left/right change TRACK and MODE;
+  A or Start on TRACK / MODE / PLAY plays, on STOP stops, on EXIT (or B anywhere) stops and goes back.
+- Play: ints off, a copy of $2F28 (queue = $FE all-off, rest cleared), the track at $81B98. Direct queue writes,
+  because the push-start screen is attract for $2ED0 (DIP attract sound off drops everything, otherwise ids < $0A).
+- With a credit in, the push-start screen keeps cycling title / demo / score table behind the menu. While page 4
+  is open: $2ED2 jsr mu_gate drops every attract command (returns from $2ED0), and $2F28 (called on the cycle's
+  screen changes, $E4C / $1058) does nothing. Both pass through unchanged on every other page and in play.
+- Loops measured from the 8 kHz MAME WAVs by waveform cross-correlation (3 s reference, r 0.94-0.99, same result
+  from 4 reference points): 01 50.03 s, 02 61.88, 03 57.93, 04 53.32, 05 42.13, 06 36.86. No intro detected.
+  One-shots (first to last sound): 1B 2.34, 1D 2.38, 21 13.58, 1E 34.23, 1C 15.80. ALL length = 2 loops or
+  end + 1.5 s, in frames at 57.61 Hz (mu_lens); RAM $83C3C track, $83C3E ALL, $83C40 playing, $83C42 count.
+- MAME checks: menu -> MUSIC -> STAGE 1 plays and runs unbroken across the demo cycle's screen changes
+  (queue log: nothing else queued); ALL from NAME ENTRY (count poked) -> LAUNCH -> wraps to STAGE 1 at the
+  measured lengths; B stops ($FE) and the demo's own sounds resume on the main page. RULES = ORIGINAL vs stock
+  truxton: identical for 60,000 frames including the sound queue words.

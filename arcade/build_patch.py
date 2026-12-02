@@ -59,6 +59,7 @@ RANKHUD     = opt('RANKHUD', 1)        # AJAX REV.: round-stage and RANK nn top 
 TRAIN       = opt('TRAIN', 1)          # TRAINING: start at any respawn point; no score entry / high score / ending
 SCORES      = opt('SCORES', 1)         # separate AJAX REV. / ORIGINAL score tables; the AJAX REV. one restyled
 PAUSE       = opt('PAUSE', 1)          # Start in play: pause menu (AJAX REV.) / plain pause (ORIGINAL)
+MUSIC       = opt('MUSIC', 1)          # MUSIC page in the title menu: every track, ONE / ALL, through the game's queue
 MENU        = opt('MENU', 1)           # title menu on the push-start screen: GAME START / OPTIONS
 MARKER      = opt('MARKER', 1)         # hitbox marker (style A): weapon-coloured core in a dome
 MARKER_SLOT = 240                      # FCU sprite slot, never used by the game (NOTES.md); higher slots are drawn in front, the ship is 229
@@ -117,6 +118,10 @@ RAM_TRPIDX   = 0x83C34 # word: menu: point index in the stage
 RAM_TRHOLD   = 0x83C36 # word: A+B+C+Start held frames (restart)
 RAM_BLOCKB   = 0x83C38 # word: after a restart, B is ignored until released
 RAM_RKON     = 0x83C3A # word: 1 while the rank HUD text is on screen
+RAM_MUTRK    = 0x83C3C # word: music player: selected / playing track index
+RAM_MUALL    = 0x83C3E # word: music player: 0 ONE, 1 ALL
+RAM_MUPLAY   = 0x83C40 # word: 1 while a track started from the player plays
+RAM_MUCNT    = 0x83C42 # word: frames since that track started (ALL advances at its length)
 HOLD_FR      = 115     # training restart: A+B+C+Start held this long (2 s at 57.6 Hz)
 TBL          = 0x819DE # the game's table: top score, 20 scores, 20 names, 20 areas ($94C)
 TBL_LEN      = 0x16C   # bytes ($819DE-$81B49)
@@ -124,6 +129,14 @@ TBL_STORE    = 0x81D8C # the other rules' table ($81D8A-$81F8F: never touched, M
 SAVE_BGPAL   = 0x82800 # $800 bytes: background palettes while paused
 SAVE_SPPAL   = 0x83000 # $800 bytes: sprite palettes
 SAVE_TEXT    = 0x83800 # text rows under the pause menu: 8 rows x 30 longs = 960 bytes (to $83BC0)
+
+# music player: (sound command, name, ALL length in frames at 57.61 Hz). Looping tracks: 2 loops; one-shots:
+# last note + 1.5 s. Measured from MAME WAVs (loop = exact repeat of the waveform, NOTES.md).
+MU_TRACKS = [(0x01, 'STAGE 1', 50.030), (0x02, 'STAGE 2', 61.879), (0x05, 'STAGE 3', 42.130),
+             (0x04, 'STAGE 4', 53.321), (0x03, 'STAGE 5', 57.929), (0x06, 'BOSS', 36.864),
+             (0x1B, 'MISS', -2.34), (0x1D, 'GAME OVER', -2.38), (0x21, 'CONTINUE', -13.58),
+             (0x1E, 'NAME ENTRY', -34.23), (0x1C, 'LAUNCH', -15.80)]
+def mu_len(sec): return round((2 * sec if sec > 0 else -sec + 1.5) * 57.61)
 
 ORIG_CRC = {'b65_11.7k': 0x1A62379A, 'b65_10.7l': 0xAFF5195D,
             'b65_04.20c': 0x8C6FF461, 'b65_03.20b': 0x58B1350B, 'b65_02.20ab': 0x1DD55161, 'b65_01.20a': 0xE974937F}
@@ -536,7 +549,8 @@ def build(rom):
         def S(name, t):
             strs[name] = enc(t)
         GREY_A, ORANGE_A = 0x7030, 0x702F
-        MAIN = ['GAME START', 'TRAINING', 'OPTIONS'] if TRAIN else ['GAME START', 'OPTIONS']
+        MAIN = ['GAME START'] + ['TRAINING'] * TRAIN + ['MUSIC'] * MUSIC + ['OPTIONS']
+        MUROWS = ['TRACK', 'MODE', 'PLAY', 'STOP', 'EXIT']; MU_ROW = 20
         MAIN_ROW, OPT_ROW = 21, 20
         OPTS = ['RULES', 'HITBOX', 'SHIP SPEED', 'EXIT']
         for i, t in enumerate(MAIN): S('m%d' % i, t)
@@ -545,6 +559,8 @@ def build(rom):
         for i, t in enumerate(['STAGE', 'POINT', 'WEAPON', 'POWER', 'RULES', 'START']): S('tr%d' % i, t)
         S('boss', 'BOSS'); S('rs2', 'RESTART 2'); S('rs1', 'RESTART 1'); S('rsb', ' ' * 9)
         S('rank', 'RANK')
+        for i, t in enumerate(MUROWS): S('mu%d' % i, t)
+        S('v_one', 'ONE'); S('v_all', 'ALL')
         S('trn', ' TRAINING '); S('blank8', ' ' * 8)
         S('ajx', 'AJAX REV. '); S('tpl', 'TOP PLAYERS')
         S('p0', 'RESUME'); S('p1', 'RESTART' if TRAIN else 'TITLE'); S('p2', 'TITLE'); S('d2', '2'); S('d1', '1')
@@ -576,6 +592,8 @@ def build(rom):
         a.w(0x0C79, 2, *abs_l(RAM_MENU)); a.bcc_w(BEQ, 'mt_opt')
         if TRAIN:
             a.w(0x0C79, 3, *abs_l(RAM_MENU)); a.bcc_w(BEQ, 'mt_tr')
+        if MUSIC:
+            a.w(0x0C79, 4, *abs_l(RAM_MENU)); a.bcc_w(BEQ, 'mt_mu')
         # main page
         a.w(0x0803, 0x0005); a.bcc_s(BEQ, 'mm_nb')              # B: close, back to PLEASE PUSH
         a.w(0x4279, *abs_l(RAM_MENU)); a.bcc_w(BSR, 'mn_restore'); a.w(0x7000); a.bcc_w(BRA, 'mt_x')  # $2BB2 leaves $FF in d0
@@ -600,6 +618,11 @@ def build(rom):
             a.w(0x33FC, 3, *abs_l(RAM_MENU), 0x4279, *abs_l(RAM_CUR))
             a.bcc_w(BSR, 'mn_tr'); a.bcc_w(BRA, 'mt_x')
             a.L('mm_nt')
+        if MUSIC:
+            a.w(0x0C79, MAIN.index('MUSIC'), *abs_l(RAM_CUR)); a.bcc_w(BNE, 'mm_nm')
+            a.w(0x33FC, 4, *abs_l(RAM_MENU), 0x4279, *abs_l(RAM_CUR))
+            a.bcc_w(BSR, 'mn_mu'); a.bcc_w(BRA, 'mt_x')
+            a.L('mm_nm')
         a.w(0x33FC, 2, *abs_l(RAM_MENU), 0x4279, *abs_l(RAM_CUR))      # OPTIONS
         a.bcc_w(BSR, 'mn_opts'); a.bcc_w(BRA, 'mt_x')
         # options page
@@ -715,6 +738,86 @@ def build(rom):
             a.w(0x33FC, 1, *abs_l(RAM_TRAIN), 0x4279, *abs_l(RAM_BLOCKB))
             a.w(0x303C, MARKER_SLOT * 4, 0x7200, 0x4EB9, *abs_l(0x2318))
             a.w(0x4279, *abs_l(RAM_MENU), 0x7020); a.bcc_w(BRA, 'mt_x')
+        if MUSIC:
+            # music player page. The push-start screen is "attract" for $2ED0 (state bit 7), which drops
+            # music there when the attract-sound DIP is off, so commands go into the queue directly:
+            # $2F28 puts $FE (all sound off) at the head and clears the rest, the track goes behind it.
+            NMU = len(MU_TRACKS)
+            a.L('mt_mu')
+            a.w(0x4A79, *abs_l(RAM_MUPLAY)); a.bcc_s(BEQ, 'mu_in')          # ALL: next track at the length
+            a.w(0x4A79, *abs_l(RAM_MUALL)); a.bcc_s(BEQ, 'mu_in')
+            a.w(0x5279, *abs_l(RAM_MUCNT))
+            a.w(0x3239, *abs_l(RAM_MUTRK), 0xD241)
+            a.w(0x41F9); a.fix.append(('l', len(a.b), 'mu_lens')); a.l(0)
+            a.w(0x3230, 0x1000, 0xB279, *abs_l(RAM_MUCNT)); a.bcc_s(BHI, 'mu_in')   # length > count: not yet
+            a.w(0x5279, *abs_l(RAM_MUTRK), 0x0C79, NMU, *abs_l(RAM_MUTRK)); a.bcc_s(BCS, 'mu_nw')
+            a.w(0x4279, *abs_l(RAM_MUTRK))
+            a.L('mu_nw')
+            a.bcc_w(BSR, 'mu_play'); a.bcc_w(BRA, 'mu_rd')
+            a.L('mu_in')
+            a.w(0x0803, 0x0005); a.bcc_w(BNE, 'mu_back')            # B: back (stops the music)
+            a.w(0x0803, 0x0000); a.bcc_s(BEQ, 'mu_nu')
+            a.w(0x5379, *abs_l(RAM_CUR)); a.bcc_w(BPL, 'mu_rd')
+            a.w(0x33FC, len(MUROWS) - 1, *abs_l(RAM_CUR)); a.bcc_w(BRA, 'mu_rd')
+            a.L('mu_nu')
+            a.w(0x0803, 0x0001); a.bcc_s(BEQ, 'mu_nd')
+            a.w(0x5279, *abs_l(RAM_CUR), 0x0C79, len(MUROWS), *abs_l(RAM_CUR)); a.bcc_w(BCS, 'mu_rd')
+            a.w(0x4279, *abs_l(RAM_CUR)); a.bcc_w(BRA, 'mu_rd')
+            a.L('mu_nd')
+            a.w(0x7801)
+            a.w(0x0803, 0x0003); a.bcc_s(BNE, 'mu_chg')             # right
+            a.w(0x0803, 0x0002); a.bcc_s(BEQ, 'mu_na')              # left
+            a.w(0x78FF); a.bcc_s(BRA, 'mu_chg')
+            a.L('mu_na')
+            a.w(0x0243, 0x0110); a.bcc_w(BEQ, 'mt_x')               # A / Start
+            a.w(0x0C79, MUROWS.index('STOP'), *abs_l(RAM_CUR)); a.bcc_s(BNE, 'mu_ns')
+            a.bcc_w(BSR, 'mu_stop'); a.bcc_w(BRA, 'mu_rd')
+            a.L('mu_ns')
+            a.w(0x0C79, MUROWS.index('EXIT'), *abs_l(RAM_CUR)); a.bcc_w(BEQ, 'mu_back')
+            a.bcc_w(BSR, 'mu_play'); a.bcc_w(BRA, 'mu_rd')          # TRACK / MODE / PLAY: play
+            a.L('mu_chg')
+            a.w(0x0C79, MUROWS.index('TRACK'), *abs_l(RAM_CUR)); a.bcc_s(BNE, 'mu_c1')
+            a.w(0xD979, *abs_l(RAM_MUTRK))
+            a.w(0x0C79, NMU - 1, *abs_l(RAM_MUTRK)); a.bcc_s(BLE, 'mu_c0')
+            a.w(0x4279, *abs_l(RAM_MUTRK))
+            a.L('mu_c0')
+            a.w(0x4A79, *abs_l(RAM_MUTRK)); a.bcc_s(BGE, 'mu_rd')
+            a.w(0x33FC, NMU - 1, *abs_l(RAM_MUTRK)); a.bcc_s(BRA, 'mu_rd')
+            a.L('mu_c1')
+            a.w(0x0C79, MUROWS.index('MODE'), *abs_l(RAM_CUR)); a.bcc_w(BNE, 'mt_x')
+            a.w(0x0A79, 1, *abs_l(RAM_MUALL))
+            a.L('mu_rd')
+            a.bcc_w(BSR, 'mn_mu'); a.w(0x7000); a.bcc_w(BRA, 'mt_x')
+            a.L('mu_back')
+            a.bcc_w(BSR, 'mu_stop')
+            a.w(0x33FC, 1, *abs_l(RAM_MENU), 0x33FC, MAIN.index('MUSIC'), *abs_l(RAM_CUR))
+            a.bcc_w(BSR, 'mn_main'); a.w(0x7000); a.bcc_w(BRA, 'mt_x')
+            a.L('mu_play')                                          # play track MUTRK (d0/d1/a0 used)
+            a.w(0x40E7, 0x007C, 0x0700)                             # move sr,-(sp); ori #$700,sr
+            a.bcc_w(BSR, 'mu_fe')                                   # queue = $FE, rest cleared
+            a.w(0x3239, *abs_l(RAM_MUTRK), 0x7000)
+            a.w(0x41F9); a.fix.append(('l', len(a.b), 'mu_ids')); a.l(0)
+            a.w(0x1030, 0x1000, 0x33C0, *abs_l(0x81B98))            # move.b 0(a0,d1.w),d0; move.w d0,($81B98)
+            a.w(0x46DF)                                             # move (sp)+,sr
+            a.w(0x33FC, 1, *abs_l(RAM_MUPLAY), 0x4279, *abs_l(RAM_MUCNT), 0x4E75)
+            a.L('mu_stop')
+            a.w(0x40E7, 0x007C, 0x0700); a.bcc_w(BSR, 'mu_fe'); a.w(0x46DF)
+            a.w(0x4279, *abs_l(RAM_MUPLAY), 0x4E75)
+            a.L('mu_fe'); a.b += bytes(rom[0x2F28:0x2F40])         # the game's "all sound off" ($2F28), d0/a0
+            # With a credit in, the push-start screen still cycles title / demo / scores behind the menu.
+            # While the MUSIC page is open that cycle must not touch the sound: $2ED0 drops every attract
+            # command, and the game's own calls of $2F28 (screen changes, $E4C / $1058) do nothing.
+            a.L('mu_gate')                                          # at $2ED2: Z=1 queue as in play,
+            a.w(0x0839, 0x0007, *abs_l(0x81CFD)); a.bcc_s(BEQ, 'mg_r')   # Z=0 attract checks as before
+            a.w(0x0C79, 4, *abs_l(RAM_MENU)); a.bcc_s(BNE, 'mg_r')
+            a.w(0x588F)                                             # addq.l #4,sp: return from $2ED0 itself
+            a.L('mg_r')
+            a.w(0x4E75)
+            a.L('mu_off')                                           # at $2F28
+            a.w(0x0C79, 4, *abs_l(RAM_MENU)); a.bcc_s(BEQ, 'mo_r')
+            a.w(0x33FC, 0x00FE, *abs_l(0x81B96), 0x4EF9, *abs_l(0x2F30))
+            a.L('mo_r')
+            a.w(0x4E75)
         a.L('mt_x')
         a.w(0x4CDF, 0x037E)                                     # movem.l (sp)+,d1-d6/a0-a1
         a.w(0x4E75)
@@ -808,6 +911,22 @@ def build(rom):
                     pr('v_ajax', 17, row); a.bcc_w(BRA, 'mtr_x')
                     a.L('mtr_o'); pr('v_orig', 17, row)
                     a.L('mtr_x')
+            a.w(0x4E75)
+        if MUSIC:
+            a.L('mn_mu')
+            a.bcc_w(BSR, 'mn_clear')
+            for i, t in enumerate(MUROWS):
+                row = MU_ROW + 2 * i
+                sel_attr(i); pr('mu%d' % i, 5, row)
+                if t == 'TRACK':
+                    a.w(0x41F9); a.fix.append(('l', len(a.b), 'str_mtrk')); a.l(0)
+                    a.w(0x3C39, *abs_l(RAM_MUTRK), 0xCCFC, 11, 0xD0C6)     # a0 += track * 11
+                    a.w(0x383C, voff(17, row)); a.bcc_w(BSR, 'mn_pr')
+                if t == 'MODE':
+                    a.w(0x4A79, *abs_l(RAM_MUALL)); a.bcc_s(BNE, 'mv_ma')
+                    pr('v_one', 17, row); a.bcc_s(BRA, 'mv_mx')
+                    a.L('mv_ma'); pr('v_all', 17, row)
+                    a.L('mv_mx')
             a.w(0x4E75)
         a.L('mn_restore')                                       # the original push-start text ($F0C-$F56)
         a.bcc_w(BSR, 'mn_clear')
@@ -1226,6 +1345,12 @@ def build(rom):
         a.L('str_digits'); a.b += bytes([1, 0xFF, 2, 0xFF, 3, 0xFF, 4, 0xFF, 5, 0xFF])
         a.L('str_pnum'); a.b += b''.join(enc('%-4d' % (i + 1))[:4] + b'\xff' for i in range(12))    # 5 bytes each
         a.L('str_weap'); a.b += b''.join(enc(w) for w in ('RED  ', 'GREEN', 'BLUE '))            # 6 bytes each
+        if MUSIC:
+            a.L('str_mtrk'); a.b += b''.join(enc('%-10s' % t[1]) for t in MU_TRACKS)              # 11 bytes each
+            a.L('mu_ids'); a.b += bytes(t[0] for t in MU_TRACKS)
+            if len(a.b) & 1: a.b += b'\x00'
+            a.L('mu_lens')
+            for t in MU_TRACKS: assert mu_len(t[2]) < 0x8000; a.w(mu_len(t[2]))
         if len(a.b) & 1: a.b += b'\x00'
     if BOOSTER:
         assert MARKER, 'the booster runs from the marker hook ($5CA0)'
@@ -1460,6 +1585,11 @@ def build(rom):
               struct.pack('>HIH', 0x4EB9, a.labels['mn_who'], 0x600C) +
             (struct.pack('>HIHI', 0x4EF9, a.labels['hb_boxbox'], 0x4EF9, a.labels['hb_point']) if HITBOX else b'\x4e\x71' * 6),
             'title menu: no ONE PLAYER line over it (+ hitbox jmp stubs at $F4E/$F54)')
+        if MUSIC:
+            patch(rom, 0x2ED2, '0839 0007 0008 1CFD 6714', struct.pack('>HIHH', 0x4EB9, a.labels['mu_gate'], 0x6716, 0x4E71),
+                  'music player: no demo sounds while the MUSIC page is open')
+            patch(rom, 0x2F28, '33FC 00FE 0008 1B96', struct.pack('>HIH', 0x4EF9, a.labels['mu_off'], 0x4E71),
+                  'music player: the demo cycle does not stop the track')
         if PAUSE:
             patch(rom, 0x17C, '6100 2DC2 6100 167E', jsr_nop(a.labels['irq_col'], 8), 'pause: no collisions while paused (vblank IRQ)')
             patch(rom, 0x21E, '0839 0007 0008 1CFD 660A 0839 0006 0018 0009 66F6',
