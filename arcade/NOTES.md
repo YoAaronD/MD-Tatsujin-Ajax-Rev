@@ -419,8 +419,10 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   palette 62 = bomb palette 34 at 18%. Background palettes 13-15 and sprite palette 62 are empty on
   these screens; stages load their own palettes.
 - Font pixels use palette entries 1-6 only; the new text palettes keep the original brightness steps.
-- Known: the attract table scrolls in from below and the X sprites sit at their final place during the
-  slide (about a second).
+- The attract table slides in by scrolling text layer 3: $81B92 (copied to the hardware by the vblank
+  IRQ with the other layers' scroll words at $81B86) runs $8400 -> $E400, 8 px a frame. The X sprites
+  use x - (scroll - $E400) in 16 bits (layer and sprite x both wrap at 512 px), so they slide with it
+  (trial 19; trial 18 left them at the final place during the slide).
 - MAME checks: attract table and name entry screenshots; RULES toggle swaps the 364 bytes exactly and
   toggling back restores them; after the table the continue screen / title have their own colours;
   ORIGINAL still identical to stock truxton for 59,000 frames.

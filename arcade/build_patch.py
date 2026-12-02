@@ -870,10 +870,16 @@ def build(rom):
             a.L('dc_spr')
             a.w(0x45F9); a.fix.append(('l', len(a.b), 'bd_tab')); a.l(0)   # lea bd_tab,a2
             a.w(0x7E07)                                          # moveq #7,d7
+            # follow the text layer: the attract table slides in by scrolling layer 3 ($81B92, copied to
+            # the hardware by the vblank IRQ) from $8400 to its normal $E400. Sprite x and the layer
+            # both wrap at 512 px, so x - (scroll - $E400) in 16 bits tracks it.
+            a.w(0x3C39, *abs_l(0x81B92), 0x0446, 0xE400)         # d6 = scroll - normal
             a.L('dc_sl')
             a.w(0x41F9, *abs_l(0xC0004), 0x315A, 0xFFFE)         # move.w (a2)+,-2(a0): slot*4
             a.L('dc_w'); a.w(0x0839, 0x0000, *abs_l(0xC0001)); a.bcc_s(BNE, 'dc_w')
-            a.w(0x309A, 0x309A, 0x309A, 0x309A)                  # tile, attr, x, y
+            a.w(0x309A, 0x309A)                                  # tile, attr
+            a.w(0x301A, 0x9046, 0x3080)                          # x - d6
+            a.w(0x309A)                                          # y
             a.w(0x51CF); a.fix.append(('w2', len(a.b), 'dc_sl')); a.w(0)
             a.w(0x4E75)
             a.L('dc_off')
