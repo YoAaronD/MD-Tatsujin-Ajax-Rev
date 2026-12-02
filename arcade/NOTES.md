@@ -229,3 +229,27 @@ death; seconds at 57.61 Hz. Stage bosses on the Japanese board are the $82A8 obj
   gives the 5000 bonus, as the own-colour weapon did.
 - MAME check (30k frames, red, rapid): P carriers gave P S P P S P S P P S; red items -> P chip while red,
   stayed red while green; speed stayed 22 through every S chip.
+
+## Weapon bonus, blue boss HP, bomb (trial build 8)
+- Player shots vs big enemies ($1800-$187E): list at $80D78 (60 shots, 20 for green), each hit
+  `addq.w #1,18(a6)` on the enemy descriptor (= +$2A, damage this frame). Small enemies die on any
+  hit. Hook $1842: +1 hit per BONUS_N (4) hits: red/blue while focusing, green while not.
+- Enemy HP at spawn: $85EA `move.w 0(a1,d0.w),28(a6)` (d0 = weapon ror 2, blue = 4; type in +$20).
+  Boss types are the MD's: $52 S1, $4F S2, $56 S3, $53 S4, $57 S5 (confirmed by logging every big
+  enemy through a loop). Blue: their HP x BLUE_BOSS_HP (85) / 100 before the 2:3:4 power scaling.
+- Bomb: objects $80AE0/$80BE0 (256 bytes), descriptor +$18 live from the launch ($65FC). Launch
+  clears the player's collision bit (player +$18 bit 15, $65DA); the original turns it back on at
+  frame 24 ($6714), when the blast starts. Bomb collisions ($18EC-$19C4, a5 = bomb descriptor,
+  alternate bombs by frame parity): small enemies killed, big enemies take HP/64 per frame (HP/256
+  with a flag, min 1) in +$2A, enemy bullets (24 x 32 bytes at $81538, active = $8000) destroyed.
+- BOMB_SCREEN: the hitbox wrappers treat a bomb descriptor in a5 with the blast running (+2 >= $18)
+  as hitting every object on screen (Y < $A000, X < $7800): same damage, whole screen.
+- BOMB_GUARD: $6714 nopped; at the bomb's end ($6632) collision goes back on (unless the other bomb
+  is still out, the player is hit, or the game isn't in normal play, $81CFD = 4); every frame a bomb
+  is out ($6624) all enemy bullets are destroyed.
+- Game state $81CFD: $80/$A0 title/attract, $02 stage start, $04 playing, $44 dying, $00 game over.
+- Bomb graphics: 4 quadrant sprites in slots 117-120, palette 34, tiles $22FC (2x2) ... $2608 (10x10)
+  while it grows, then 4 blast frames of 12x12 tiles per quadrant ($266C, $28AC, $2AEC, $2D2C).
+- MAME check: bomb at a busy stage 2 moment: bullets gone from the launch frame, wall turrets on
+  both sides destroyed by the blast, player collision off from launch to the end.
+- Free RAM moved to $83C00 (the task stacks reach down to $81F92).

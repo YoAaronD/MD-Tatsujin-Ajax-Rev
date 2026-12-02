@@ -39,8 +39,14 @@ CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 3)   # P chips per power level; origina
 SHIP_SPEED  = opt('SHIP_SPEED', 3)     # 1-5 = the original's levels 13/17/22/29/38; the ship stays at it all game
                                        # and every S chip gives the 5000 bonus (MD SHIP SPEED option, default 3)
 SPEEDS      = (0x0D, 0x11, 0x16, 0x1D, 0x26)
+BONUS_N     = opt('BONUS_N', 4)        # weapon bonus mode: +1 hit per N hits (4 = +25%, 0 = off):
+                                       #   red and blue while focusing (A), green on rapid (C)
+BLUE_BOSS_HP = opt('BLUE_BOSS_HP', 85) # bosses' HP against blue, % of the original (100 = off)
+BOSS_TYPES  = (0x52, 0x4F, 0x56, 0x53, 0x57)   # stage 1-5 bosses (object +$20), same IDs as the MD
 DROPS       = opt('DROPS', 1)          # MD item drops: 3 of 5 P-chip carriers drop a P chip, the other 2 a speed
 CHIP_PATTERN = '10110'                 #   chip (= 5000); an own-colour weapon item becomes a P chip
+BOMB_SCREEN = opt('BOMB_SCREEN', 1)    # bomb blast hits every enemy and bullet on screen (same damage)
+BOMB_GUARD  = opt('BOMB_GUARD', 1)     # invincible from launch to the end of the bomb, bullets cancelled throughout
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x48) # bomb object lifetime; original $40 (64). +12.5% like the MD (48 -> 54)
 HITBOX      = opt('HITBOX', 1)         # 14 px disc instead of the 22x23 px box (bullets and bodies)
 HIT_RADIUS  = opt('HIT_RADIUS', 0x0380) # disc radius in position units (8.8; 1.0 = 2 screen px): 7 px
@@ -63,10 +69,13 @@ CODE_ORG    = opt('CODE_ORG', 0x40000)
 CODE_END    = opt('CODE_END', 0x80000)
 PROG_SIZE   = 0x80000
 
-# new RAM (unreferenced by the game, zero through two loops of play: NOTES.md)
-RAM_FOCUS = 0x81F00   # word: 1 while focus (button 1) is held this frame
-RAM_FCNT  = 0x81F02   # word: frames until the next auto shot
-RAM_DROPIDX = 0x81F04 # word: position in CHIP_PATTERN (P-chip carriers so far, mod 5)
+# new RAM: $82800-$83FFF is never written by the game (zero through two loops of play, and the
+# reset stack at $84000 is not used once the task system runs). $81F00 was too close to the task
+# stacks ($81F92 up). NOTES.md.
+RAM_FOCUS = 0x83C00   # word: 1 while focus (button 1) is held this frame
+RAM_FCNT  = 0x83C02   # word: frames until the next auto shot
+RAM_DROPIDX = 0x83C04 # word: position in CHIP_PATTERN (P-chip carriers so far, mod 5)
+RAM_BONUSACC = 0x83C06 # word: hits since the last bonus hit
 
 ORIG_CRC = {'b65_11.7k': 0x1A62379A, 'b65_10.7l': 0xAFF5195D,
             'b65_04.20c': 0x8C6FF461, 'b65_03.20b': 0x58B1350B, 'b65_02.20ab': 0x1DD55161, 'b65_01.20a': 0xE974937F}
@@ -90,6 +99,9 @@ class Asm:
     def done(self):
         for kind, at, lab in self.fix:
             disp = self.labels[lab] - (self.org + at + 2)
+            if kind == 'w2':
+                disp = self.labels[lab] - (self.org + at)
+                self.b[at:at + 2] = struct.pack('>h', disp); continue
             if kind == 'l':
                 self.b[at:at + 4] = struct.pack('>I', self.labels[lab]); continue
             if kind == 's':
@@ -219,6 +231,10 @@ def build(rom):
         PDESC = 0x81838
         RR = HIT_RADIUS * HIT_RADIUS
         a.L('hb_boxbox')
+        if BOMB_SCREEN:
+            a.bcc_w(BSR, 'hb_bomb'); a.bcc_s(BNE, 'hb_bb_nb')         # a5 = a bomb: on screen = hit
+            a.w(0x4E75)
+            a.L('hb_bb_nb')
         a.w(0xBBFC, *abs_l(PDESC)); a.bcc_s(BEQ, 'hb_bb_p5')      # cmpa.l #PDESC,a5
         a.w(0xBDFC, *abs_l(PDESC)); a.bcc_s(BEQ, 'hb_bb_p6')      # cmpa.l #PDESC,a6
         a.bcc_w(BRA, 'orig_1af0')
@@ -237,6 +253,10 @@ def build(rom):
         a.L('hb_ret')
         a.w(0x4E75)
         a.L('hb_point')
+        if BOMB_SCREEN:
+            a.bcc_w(BSR, 'hb_bomb'); a.bcc_s(BNE, 'hb_pt_nb')
+            a.w(0x4E75)
+            a.L('hb_pt_nb')
         a.w(0xBBFC, *abs_l(PDESC)); a.bcc_w(BNE, 'orig_1b36')       # only the bullet path (a5 = player)
         a.bcc_w(BSR, 'orig_1b36'); a.bcc_s(BCC, 'hb_ret2')
         a.w(0x48E7, 0x3880)
@@ -245,6 +265,32 @@ def build(rom):
         a.w(0x4CDF, 0x011C)
         a.L('hb_ret2')
         a.w(0x4E75)
+        if BOMB_SCREEN:
+            # Z clear if a5 is not a bomb descriptor ($80AF8 / $80BF8, bomb objects +$18; the
+            # callers only test an active blast). Z set if it is: then C = other object on screen.
+            a.L('hb_bomb')
+            a.w(0xBBFC, *abs_l(0x80AF8)); a.bcc_s(BEQ, 'hb_bomb_y')
+            a.w(0xBBFC, *abs_l(0x80BF8)); a.bcc_s(BEQ, 'hb_bomb_y')
+            a.w(0x4E75)                                              # Z clear: not a bomb
+            a.L('hb_bomb_y')
+            # the descriptor is live from the launch ($65FC); the blast starts 24 frames in
+            # (bomb +$1A = descriptor +2): before that the bomb keeps its own small box
+            a.w(0x0C6D, 0x0018, 0x0002); a.bcc_s(BCC, 'hb_bomb_bl')  # cmpi.w #$18,2(a5)
+            a.w(0x023C, 0x00FB)                                      # andi #$FB,ccr: Z clear = original test
+            a.w(0x4E75)
+            a.L('hb_bomb_bl')
+            a.w(0x48E7, 0x8000)                                      # movem.l d0,-(sp)
+            a.w(0x302E, 0xFFEC)                                      # move.w -20(a6),d0  Y
+            a.w(0x0C40, 0xA000); a.bcc_s(BCC, 'hb_bomb_off')         # above the top (or wrapped)?
+            a.w(0x302E, 0xFFEE)                                      # move.w -18(a6),d0  X
+            a.w(0x0C40, 0x7800); a.bcc_s(BCC, 'hb_bomb_off')
+            a.w(0x4CDF, 0x0001)                                      # movem.l (sp)+,d0
+            a.w(0x003C, 0x0005)                                      # ori #$05,ccr: Z and C set = hit
+            a.w(0x4E75)
+            a.L('hb_bomb_off')
+            a.w(0x4CDF, 0x0001)
+            a.w(0x44FC, 0x0004)                                      # move #$04,ccr: Z set, C clear = miss
+            a.w(0x4E75)
         # disc vs box: distance from the ship centre to the nearest point of the other box
         a.L('hb_disc_box')
         a.w(0x3439, *abs_l(PDESC - 0x12))                            # move.w (player X).l,d2
@@ -356,6 +402,74 @@ def build(rom):
         a.L('mk_cols')                                               # slots 1, 2, 6, 7 per weapon
         for w in ('red', 'green', 'blue'):
             a.w(*(rgb15(*MK_WEAPON[w][k]) for k in (1, 2, 6, 7)))
+    if BOMB_GUARD:
+        # launch ($65DA bclr #7,24(a5)) turns the player's collision off; originally $6714 turns it
+        # back on 24 frames in. Now it stays off until the bomb object ends ($6632).
+        a.L('bomb_end')
+        a.w(0x426E, 0x0018)                                          # clr.w 24(a6) (replaced)
+        a.w(0x200E)                                                  # move.l a6,d0
+        a.w(0x0A40, 0x0100)                                          # eori.w #$100,d0  the other bomb slot
+        a.w(0x2040)                                                  # movea.l d0,a0
+        a.w(0x4A68, 0x0018); a.bcc_s(BNE, 'be_x')                    # other bomb still out?
+        a.w(0x0C39, 0x0004, *abs_l(0x81CFD)); a.bcc_s(BNE, 'be_x')   # only in normal play (not dying)
+        a.w(0x0839, 0x0006, *abs_l(0x81839)); a.bcc_s(BNE, 'be_x')   # player already hit?
+        a.w(0x08F9, 0x0007, *abs_l(0x81838))                         # bset #7,($81838).l: collision on
+        a.L('be_x')
+        a.w(0x302E, 0x001E)                                          # move.w 30(a6),d0 (replaced)
+        a.w(0x4E75)
+        # every frame a bomb is out ($6624, the bomb routine): cancel every enemy bullet
+        # (24 x 32-byte list at $81538; active = $8000, bit 6 = destroyed, as the blast does at $19BA)
+        a.L('bomb_tick')
+        a.w(0x41F9, *abs_l(0x81538))                                 # lea ($81538).l,a0
+        a.w(0x7217)                                                  # moveq #23,d1
+        a.L('bt_loop')
+        a.w(0x0C50, 0x8000); a.bcc_s(BNE, 'bt_next')                 # cmpi.w #$8000,(a0)
+        a.w(0x08D0, 0x0006)                                          # bset #6,(a0)
+        a.L('bt_next')
+        a.w(0x41E8, 0x0020)                                          # lea 32(a0),a0
+        a.w(0x51C9); a.fix.append(('w2', len(a.b), 'bt_loop')); a.w(0) # dbf d1,bt_loop
+        a.w(0x322E, 0x001A)                                          # move.w 26(a6),d1 (replaced)
+        a.w(0x526E, 0x001A)                                          # addq.w #1,26(a6) (replaced)
+        a.w(0x4E75)
+    if BONUS_N:
+        # player shot hits a big enemy or boss ($1842: ori.w #$4400,(a5) marks the shot,
+        # addq.w #1,18(a6) adds one hit to the enemy's damage this frame, +$2A)
+        a.L('bonus')
+        a.w(0x0055, 0x4400)                                          # ori.w #$4400,(a5) (replaced)
+        a.w(0x526E, 0x0012)                                          # addq.w #1,18(a6)  (replaced)
+        a.w(0x0C79, 0x0008, *abs_l(0x81842)); a.bcc_s(BNE, 'bn_foc')  # green?
+        a.w(0x4A79, *abs_l(RAM_FOCUS)); a.bcc_s(BNE, 'bn_r')         # green: bonus when not focusing
+        a.bcc_s(BRA, 'bn_add')
+        a.L('bn_foc')
+        a.w(0x4A79, *abs_l(RAM_FOCUS)); a.bcc_s(BEQ, 'bn_r')         # red / blue: bonus when focusing
+        a.L('bn_add')
+        a.w(0x5279, *abs_l(RAM_BONUSACC))                            # addq.w #1,(acc).l
+        a.w(0x0C79, BONUS_N, *abs_l(RAM_BONUSACC)); a.bcc_s(BCS, 'bn_r')
+        a.w(0x4279, *abs_l(RAM_BONUSACC))                            # clr.w (acc).l
+        a.w(0x526E, 0x0012)                                          # one extra hit
+        a.L('bn_r')
+        a.w(0x4E75)
+    if BLUE_BOSS_HP != 100:
+        # enemy spawn ($85EA: move.w 0(a1,d0.w),28(a6) = HP for the current weapon; d0 = weapon ror 2,
+        # 4 = blue; type in 32(a6)). The power scaling 2:3:4 happens later at $82A8, on top of this.
+        a.L('bosshp')
+        a.w(0x3D71, 0x0000, 0x001C)                                  # (replaced)
+        a.w(0x0C40, 0x0004); a.bcc_s(BNE, 'bh_r')                    # blue?
+        a.w(0x48E7, 0xC000)                                          # movem.l d0-d1,-(sp)
+        a.w(0x302E, 0x0020)                                          # move.w 32(a6),d0  type
+        for t in BOSS_TYPES:
+            a.w(0x0C40, t); a.bcc_s(BEQ, 'bh_boss')
+        a.bcc_s(BRA, 'bh_x')
+        a.L('bh_boss')
+        a.w(0x7200)                                                  # moveq #0,d1 (divu takes 32 bits)
+        a.w(0x322E, 0x001C)                                          # move.w 28(a6),d1
+        a.w(0xC2FC, BLUE_BOSS_HP)                                    # mulu #pct,d1
+        a.w(0x82FC, 100)                                             # divu #100,d1
+        a.w(0x3D41, 0x001C)                                          # move.w d1,28(a6)
+        a.L('bh_x')
+        a.w(0x4CDF, 0x0003)                                          # movem.l (sp)+,d0-d1
+        a.L('bh_r')
+        a.w(0x4E75)
     if DROPS:
         # $6EF8 gives a carrier the next item of the 60-entry rotation ($6F1A) in 25(a6) (8 bomb,
         # 9 red, 10 green, 11 blue, 12 speed, 13 P chip, 2 = 1UP). Called when a carrier spawns
@@ -413,6 +527,14 @@ def build(rom):
         patch(rom, 0x5E30, '000D', struct.pack('>H', sp), 'ship speed (player template +$10)')
         patch(rom, 0x5E54, '000D', struct.pack('>H', sp), 'ship speed level (player template +$34)')
         patch(rom, 0x6AE2, '0C40 0021', struct.pack('>HH', 0x0C40, 0), 'S chip: always the 5000 bonus')
+    if BOMB_GUARD:
+        patch(rom, 0x6714, '08ED 0007 0018', b'\x4e\x71' * 3, 'bomb: player collision stays off after the launch')
+        patch(rom, 0x6632, '426E 0018 302E 001E', struct.pack('>HI', 0x4EB9, a.labels['bomb_end']) + b'\x4e\x71', 'bomb: collision back on when it ends')
+        patch(rom, 0x6624, '322E 001A 526E 001A', struct.pack('>HI', 0x4EB9, a.labels['bomb_tick']) + b'\x4e\x71', 'bomb: cancel enemy bullets every frame')
+    if BONUS_N:
+        patch(rom, 0x1842, '0055 4400 526E 0012', struct.pack('>HI', 0x4EB9, a.labels['bonus']) + b'\x4e\x71', 'weapon bonus: shot hits a big enemy')
+    if BLUE_BOSS_HP != 100:
+        patch(rom, 0x85EA, '3D71 0000 001C', struct.pack('>HI', 0x4EB9, a.labels['bosshp']), 'bosses vs blue: HP %')
     if DROPS:
         patch(rom, 0x6EF8, '2079 0008 18B2', struct.pack('>HI', 0x4EF9, a.labels['drop']), 'item drops: next carrier item')
     if BOMB_FRAMES != 0x40:

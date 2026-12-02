@@ -14,7 +14,7 @@ playtester, **todo** = not started, **n/a** = not needed on that platform, **?**
 | Layout | A focus shot, B bomb, C rapid shot | Modern focus/rapid split; same layout on every platform | done | trial (cab buttons 1/2/3) | todo |
 | Focus shot (A) | Auto fire at rapid's rate; ship moves at a fixed slow speed 13 (the original start speed) whatever the speed level | Precise dodging without giving up speed chips | done | trial | todo |
 | Rapid shot (C) | Auto fire every 5 frames, full speed | Nobody wants to mash; the arcade original repeats a held shot only every 25 frames | done (MD original) | trial | todo |
-| Weapon bonus modes | +25% damage (one extra hit per 4) in one mode per weapon: red focus, green rapid, blue focus | DoDonPachi logic: spread wants a slow ship, a narrow shot a fast one; blue's lock-on makes speed matter less (playtester's call) | done | todo | todo |
+| Weapon bonus modes | +25% damage (one extra hit per 4) in one mode per weapon: red focus, green rapid, blue focus | DoDonPachi logic: spread wants a slow ship, a narrow shot a fast one; blue's lock-on makes speed matter less (playtester's call) | done | trial (measuring) | todo |
 | Bomb | Unchanged; repeats every 40 frames while held (arcade: 49) | | done | n/a | todo |
 
 Rejected or off: blue -20% while focusing (built on a bad measurement), "speed down" (hold Down while
@@ -32,8 +32,9 @@ collecting S; focus replaced it), a last-life power boost.
 | Useless carrier items | a weapon item of your own colour becomes a P chip while a P chip is still usable; otherwise the game's 5000 bonus. (Turning useless S and P chips into bombs was tried: far too many bombs) | 5000 bonus | done | trial | todo |
 | Bombs at start | 3 | 3 | done | n/a (already 3) | todo |
 | Bomb blast | 54 frames | 48 | done | trial (arcade original 64 frames -> 72, the same +12.5%) | todo |
+| Bomb coverage (arcade request) | the blast hits everything on screen with its normal damage; invincible from launch to the end; all enemy bullets cancelled for the whole bomb | blast area only; invincible for the first 24 frames | n/a (MD bomb already covers the screen) | trial | ? |
 | Booster | the exhaust flame destroys weak enemies behind the ship and damages tougher ones | none | done | todo | todo |
-| Bosses vs blue | 85% of their original HP against blue | 100% | done | todo (re-measure) | todo |
+| Bosses vs blue | 85% of their original HP against blue | 100% | done | trial (measuring) | todo |
 
 ## Balance target
 
