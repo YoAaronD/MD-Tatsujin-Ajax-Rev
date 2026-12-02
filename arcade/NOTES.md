@@ -253,3 +253,22 @@ death; seconds at 57.61 Hz. Stage bosses on the Japanese board are the $82A8 obj
 - MAME check: bomb at a busy stage 2 moment: bullets gone from the launch frame, wall turrets on
   both sides destroyed by the blast, player collision off from launch to the end.
 - Free RAM moved to $83C00 (the task stacks reach down to $81F92).
+
+## Boss kill times, trial 8 (bonus modes + blue boss HP 85%)
+Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 frames; blue with a
+2 s sweep). Frames per boss 1-5, total seconds at 57.61 Hz:
+
+| Mode | Boss 1 | 2 | 3 | 4 | 5 | Total | MD (Ajax Rev.) |
+|---|---|---|---|---|---|---|---|
+| Green rapid (bonus) | 352 | 660 | 610 | 604 | 1202 | **59.5 s** | 38.3 s |
+| Red focus (bonus) | 355 | 734 | 1022 | 672 | 1289 | **70.7 s** | 51.6 s |
+| Green focus | 443 | 825 | 764 | 758 | 1457 | **73.7 s** | 47.7 s |
+| Red rapid | 470 | 951 | 1315 | 857 | 1657 | **91.1 s** | 63.8 s |
+| Blue focus (bonus) | 582 | 858 | 989 | 993 | 3434 | **119.0 s** | 61.5 s |
+| Blue rapid | 721 | 1071 | 1274 | 1242 | 3943 | **143.2 s** | 74.6 s |
+
+- Green and red land in the MD's order. Blue is last as intended but further behind than on the MD
+  (blue focus 2.0x green rapid; MD 1.6x), and blue focus is slower than red rapid (on the MD it is
+  faster). Boss 5 alone is ~60% of blue's total: likely streams losing lock-on there. To check
+  before tuning blue further.
+- Blue boss HP is 85% (boss 1: 8192 -> 6962 at power 1 scale, as logged).
