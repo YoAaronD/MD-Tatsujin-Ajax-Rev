@@ -19,6 +19,12 @@ SHOT_LAYERS = 'noise'
 SHOT_ATTEN_TONE = 4 + 0          # original 4 (each step = 1.5 dB quieter)
 SHOT_ATTEN_NOISE = 7 + 6         # original 7
 
+# Green shot (effect $20): two copies of a 16-frame zap (ch4 attn 3, ch5 attn 6, detuned and 8 semitones lower),
+# restarted every 5 frames, so only the first 5 frames (one buzzing note) are ever heard. Loudest effect in the game.
+# 'own' = keep its sound on channel 5 only (frees channel 4), 'red' = use the red shot's sound, 'both' = original.
+GREEN_SHOT = 'own'
+GREEN_ATTEN = 6 + 8              # channel-5 layer, original 6
+
 # ---------------------------------------------------------------- helpers
 def phys(bank, logical):
     return bank * 0x2000 + (logical & 0x1FFF)
@@ -78,6 +84,16 @@ def build(src):
     if SHOT_LAYERS == 'noise':
         # skip the first (track 10) entry of the shot's track list at $740F
         r.patch(8, 0x5223 + 2 * 0x1F, [0x0F, 0x74], [0x12, 0x74], 'shot: noise layer only (frees channel 4)')
+
+    # --- green shot ($20). List at 9:$7438: (10, $743E) (11, $7458). Track 11 sets F2 06 then jumps (F8) into
+    # track 10's data after its F2 03, so it keeps its own volume.
+    if GREEN_SHOT in ('own', 'both'):
+        r.patch(9, 0x7458 + 2, [0xF2, 0x06], [0xF2, GREEN_ATTEN], 'green shot channel-5 layer volume')
+    if GREEN_SHOT == 'own':
+        r.patch(8, 0x5223 + 2 * 0x20, [0x38, 0x74], [0x3B, 0x74], 'green shot: channel-5 layer only (frees channel 4)')
+    elif GREEN_SHOT == 'red':
+        new = 0x7412 if SHOT_LAYERS == 'noise' else 0x740F
+        r.patch(8, 0x5223 + 2 * 0x20, [0x38, 0x74], [new & 0xFF, new >> 8], 'green shot uses the red shot sound')
     return bytes(src), bytes(r.d), r
 
 def main():

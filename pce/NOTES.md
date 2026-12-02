@@ -51,6 +51,13 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - Stage 1 music layout: channels 0-2 melody/harmony (290-660 Hz), channel 3 bass, channel 4 drums (noise) plus
   fills, channel 5 fills and some noise. The shot never takes the melody or bass; it is too loud and it mutes
   the drums.
+- Weapons: `$59` = weapon (0 red `1:5CFD`, 1 green `1:5D87`, 2 blue `1:5E5D`, dispatch `1:58AF`), `$5D` = power level.
+  Shot sounds: red $1F, green $20, blue $1D when the beam starts plus $1E (track 11) requested every frame while
+  it is held, so blue holds channel 5 constantly (vol ~25).
+- **Green $20** (list `9:7438`): track 10 `9:743E` = F2 03, envelope $0B, a 16-frame descending zap; track 11
+  `9:7458` = F2 06, transpose -8, detune, then jumps into track 10's data (a detuned copy). Restarted every
+  5 frames, so only its first 5 frames (one buzzing note) are heard. Measured 27.7 / 24.6 of 31, holding
+  channels 4 and 5 for 89% of the time. Loudest effect in the game.
 - Other effects: $19 (hits/explosions, tracks 10+11), $21 (track 11). Death/big effects ($23, $28, $29) take
   all six channels.
 
@@ -71,6 +78,12 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - Trial A "soft shot": both shot layers 8 steps (12 dB) quieter. CRC32 `D06AF58B`.
 - Trial B "drums back" (current default): shot keeps only its noise layer, 6 steps (9 dB) quieter; channel 4
   stays with the music. CRC32 `D79C08F8`.
+- Playtester on trial B: better, mix still off. Green is the real test: it drowns everything.
+- Trial C "green own" (default): green keeps only its channel-5 copy, 8 steps quieter (24.6 -> 17.2); channel 4
+  back to the music except during other effects. CRC32 `CA065BDB`.
+- Trial D "green like red": green plays the red shot's (trial B) sound. CRC32 `F9663BB6`.
+- With C or D, channel 4 is still taken about 40% of the time in stage 1 by enemy hit/explosion effects
+  ($19 on channels 4+5, $21 on 5) at about 22.
 - Nothing above has been heard on real hardware or a reference emulator yet.
 
 ## Open decisions
