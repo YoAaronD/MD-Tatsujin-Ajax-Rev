@@ -205,6 +205,39 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   first frame of an explosion (draw order). The ship doesn't bank on PCE: no oval.
 - RAM scratch `$36FC-$36FE` (disc test).
 
+## Title screen and options (original)
+- Title routine `0:E9A6`: loads the screen (`$E70F`), credit digit (`$EC93`, BAT $06DD = row 27), song $29, then waits
+  at `E9E1-E9F7` for Run (`$0F` & 8) or 10 s (`$29` frames x `$2A`) -> `$2B` = 1 (attract demo, `$A5` = 1). At `E9F8`
+  it clears BAT rows 15-16 (PUSH RUN BUTTON). Start: `EA37` Select held -> hidden Options (`1:4000`, back to
+  the title), else `DEC $50` (credits), `JMP $E16D` (15 frames).
+- Hidden Options (`1:45C9`, Select held + Run): LEVEL `$4C` 0-3 (EASY / NORMAL / HARD / EXPART, default 1),
+  EXTEND `$48` 0-7 (first / every, BCD x100 at `1:4575` / `1:4595`: 20K/300K 30K/250K 50K/200K 70K/200K
+  90K/250K 100K/300K 300K/100K 500K/50K, default 3), RAPID `$46`, EXIT. With `$44` set, a 10-row debug version.
+- Bank mapping: `$E2CB` maps 5 banks from A into MPR2-6 and keeps A in `$04`; the vblank handler runs the sound
+  driver with banks 8-12 and then remaps from `$04`, so main-loop code must map through `$E2CB`, never a bare TAM.
+- Pad bits in `$05` / `$0F`: I 1, II 2, Select 4, Run 8, Up $10, Right $20, Down $40, Left $80.
+- Font: tiles $500-$55F (VRAM $5000) = char codes, loaded from ROM `$13C00`; `(` is a left arrow, `#` = `.`.
+  Title BAT palettes: 0 logo, 1 TAITO, 2 text. $0C40-$0FFF VRAM is free (marker uses $0C00-$0C3F).
+
+## Title menu and Options (MENU)
+- `0:E9E1` wait loop -> stub: `$04` saved, banks $0A-$0E mapped through `$E2CB` (bank $0E at $C000), `JSR menu`,
+  banks back, `JMP $E9F8`. `0:EA37` Select test disabled (AND #$00).
+- `pce/menu.py` (bank $0E tail, after the RAM-code image), assembled with `tools/asm6280.py`. RAM `$3A00-$3BCF`.
+  Loads palettes 4 (orange) / 5 (blue) and custom tiles at VRAM $0C40 (`>` arrow, `/`, and the subtitle, built at
+  runtime from font tiles read back from VRAM: each cell = left glyph << 3 | right glyph >> 5, so "AJAX REV."
+  sits 5 px off the 8 px grid, centred on the logo at x 127.5).
+- Copies the original rows 18-20, 22, 24, 27 (TAITO logo, copyright, credit) to RAM, shows them at 20-22, 24, 26,
+  28 under the 2x2 menu, and puts them back in their original rows on exit (so `$EC93` still hits the credit).
+- Buttons from the physical byte `$36F4` (I 1, II 2, Run 8; I and III are the same game button): I or Run
+  confirms, II backs out of Options, III / Select do nothing. Directions from `$0F`. Idle timeout as the original
+  (10 s, reset by any press) -> attract demo; no timeout inside Options.
+- Options: LEVEL `$4C`, EXTEND `$48`, RULES `$36F7`, HITBOX `$36FB`, SHIP SPEED `$36F8` ((choice - default) mod 5).
+  Left/Right change at once; Up/Down wrap. RAPID dropped (the I button is rapid), EXIT dropped (II backs out).
+- TRAINING and MUSIC are on the menu but do nothing yet.
+- pcesim checks: Run / I on GAME START start the game; II, Select, III (6-button) do nothing; Select + Run starts
+  the game (old screen gone); 10 s idle -> demo -> back to the menu; all values cycle and wrap and land in RAM;
+  100 s bot play from power-on under AJAX REV. and under ORIGINAL (set in Options): marker shown / hidden.
+
 ## Booster (BOOSTER)
 - Enemies with bodies run `1:4A6F` each frame: `JSR $4D54` (box to zero page), `$4BD8` (player shots), `$4B4F`
   (bomb), then `JSR $4AEB` (player contact, `1:4A7D`) unless their HP is negative. Bullets run `1:4AD7` instead.
@@ -252,6 +285,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- Menu build `8D5B4BB2` (release `1AE98198` + booster + title menu and Options).
 - Booster trial `27F73F90` (release `1AE98198` + BOOSTER).
 - Release `8778C3F3` -> `1AE98198` (the sound hook also stores the current song). Trials: weapon bonus modes
   `2F619CB9`, blue boss HP 85 `F42B2EDD`.

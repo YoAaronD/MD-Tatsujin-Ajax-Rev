@@ -91,6 +91,10 @@ MK_PAT_BANK, MK_PAT_OFF = 0x0E, 0x16E0   # marker pattern (128 bytes) in bank $0
 # arcade marker index -> ship palette index (0 red / 1 green / 2 blue share this layout; 12/13 = animated flame)
 MK_MAP = {1: 5, 2: 4, 3: 15, 4: 14, 5: 3, 6: 6, 7: 2, 8: 7, 9: 8, 10: 7}
 
+# Title menu (GAME START / TRAINING / MUSIC / OPTIONS) and Options (LEVEL, EXTEND, RULES, HITBOX, SHIP SPEED),
+# replacing PUSH RUN BUTTON and the hidden Select+Run options screen. Code: pce/menu.py, in bank $0E.
+MENU = True
+
 RAM_CODE = 0x3800                # gameplay code copied into RAM at boot ($36C4-$3FFF is never written after the boot clear)
 RAM_CODE_FLAG = 0x36FF           # $5A once copied
 FREE_BANK9 = 0x7F00
@@ -200,6 +204,8 @@ def build(src):
     if HITBOX_DISC:
         add_hitbox(r)
     add_ram_loader(r)
+    if MENU:
+        add_menu(r, src)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
     if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST or SILENT_SHOTS:
@@ -667,6 +673,34 @@ def add_ram_loader(r):
     i = r.d.find(pad_end, phys(0, 0xFF20), phys(0, 0xFFE0))
     assert i > 0
     r.patch(0, 0xE000 + (i & 0x1FFF), pad_end, [0x4C, 0x25, 0xE1], 'pad routine -> RAM loader stub')
+
+def add_menu(r, src):
+    import menu
+    assert NEW_CONTROLS, 'the menu reads the physical buttons from the new pad routine ($36F4)'
+    b0 = phys(0x0E, 0xC000)
+    end = b0 + 0x2000
+    org = end
+    while org > b0 and r.d[org - 1] == 0xFF: org -= 1
+    org = 0xC000 + (org - b0) + 2                # leave a gap after the last used byte
+    code, lab = menu.build_menu(bytes(src), org, {'PHYS': 0x36F4, 'RAM_RULES': RAM_RULES,
+        'RAM_HITBOX_HIDE': RAM_HITBOX_HIDE, 'RAM_SPEEDSEL': RAM_SPEEDSEL, 'SPEED_DEFAULT': SHIP_SPEED_DEFAULT})
+    assert org + len(code) <= 0xE000, 'bank $0E full: %X' % (org + len(code))
+    r.patch(0x0E, org, b'\xFF' * len(code), code, 'title menu + options (bank $0E)')
+    r.menu_end = org + len(code)
+    # title wait loop (0:E9E1-E9F7: wait for Run or a 10 s timeout) -> menu in bank $0E, then the original exit.
+    # Banks go through the game's own mapper ($E2CB: 5 banks from A into MPR2-6, shadow $04), because the vblank
+    # handler remaps MPR2-6 from $04 after the sound driver: $0A-$0E puts bank $0E at $C000.
+    st = Asm(0xE9E1)
+    st.db(0xA5, 0x04, 0x48, 0xA9, 0x0A)                 # LDA $04 / PHA / LDA #$0A
+    st.abs(0x20, 0xE2CB)
+    st.abs(0x20, lab['menu'])
+    st.db(0x68); st.abs(0x20, 0xE2CB)                   # PLA / JSR $E2CB (banks back)
+    st.abs(0x4C, 0xE9F8)
+    sc = st.done()
+    orig = bytes.fromhex('2064E1A50F2908D00EC629D0F3A93C8529C62AD0EBE62B')
+    r.patch(0, 0xE9E1, orig[:len(sc)], sc, 'title wait loop -> menu')
+    # the hidden options screen (Select held at Run) is replaced by the menu's Options
+    r.patch(0, 0xEA37, [0xA5, 0x05, 0x29, 0x04, 0xD0, 0x0C], [0xA5, 0x05, 0x29, 0x00, 0xD0, 0x0C], 'no Select+Run options')
 
 def add_music_priority(r):
     a = Asm(FREE_BANK9)
