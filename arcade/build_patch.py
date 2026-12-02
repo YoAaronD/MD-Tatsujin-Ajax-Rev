@@ -55,6 +55,7 @@ BOMB_GUARD  = opt('BOMB_GUARD', 1)     # invincible from launch to the end of th
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x48) # bomb object lifetime; original $40 (64). +12.5% like the MD (48 -> 54)
 HITBOX      = opt('HITBOX', 1)         # 14 px disc instead of the 22x23 px box (bullets and bodies)
 HIT_RADIUS  = opt('HIT_RADIUS', 0x0380) # disc radius in position units (8.8; 1.0 = 2 screen px): 7 px
+SCORES      = opt('SCORES', 1)         # separate AJAX REV. / ORIGINAL score tables; the AJAX REV. one restyled
 PAUSE       = opt('PAUSE', 1)          # Start in play: pause menu (AJAX REV.) / plain pause (ORIGINAL)
 MENU        = opt('MENU', 1)           # title menu on the push-start screen: GAME START / OPTIONS
 MARKER      = opt('MARKER', 1)         # hitbox marker (style A): weapon-coloured core in a dome
@@ -101,6 +102,12 @@ RAM_PPREV    = 0x83C1E # word: last frame's Start / pause-menu inputs
 RAM_PCUR     = 0x83C20 # word: pause menu cursor
 # $82800-$83BFF: never read or written after the boot RAM test (MAME map, two loops). NOT $82000-$827FF:
 # the stage-scroll task reads a pointer table at $82000 (task 2, $2042), written during boot.
+RAM_TBLMODE  = 0x83C22 # word: which table is in $819DE (0 AJAX REV., 1 ORIGINAL)
+RAM_DECO     = 0x83C24 # word: 1 while the AJAX REV. table styling is on screen
+RAM_BGSAVE   = 0x83C26 # word: backdrop colour (palette $30 entry 0) under the styling
+TBL          = 0x819DE # the game's table: top score, 20 scores, 20 names, 20 areas ($94C)
+TBL_LEN      = 0x16C   # bytes ($819DE-$81B49)
+TBL_STORE    = 0x81D8C # the other rules' table ($81D8A-$81F8F: never touched, MAME map; stack ends $81F92)
 SAVE_BGPAL   = 0x82800 # $800 bytes: background palettes while paused
 SAVE_SPPAL   = 0x83000 # $800 bytes: sprite palettes
 SAVE_TEXT    = 0x83800 # text rows under the pause menu: 8 rows x 30 longs = 960 bytes (to $83BC0)
@@ -512,6 +519,7 @@ def build(rom):
         for i, t in enumerate(MAIN): S('m%d' % i, t)
         for i, t in enumerate(OPTS): S('o%d' % i, t)
         S('sub', 'AJAX REV.'); S('blank', ' ' * 30)
+        S('ajx', 'AJAX REV. '); S('tpl', 'TOP PLAYERS')
         S('p0', 'RESUME'); S('p1', 'TITLE'); S('d2', '2'); S('d1', '1')
         S('v_ajax', 'AJAX REV.'); S('v_orig', 'ORIGINAL '); S('v_show', 'SHOW'); S('v_hide', 'HIDE')
         def lea_a0(name): a.w(0x41F9); a.fix.append(('l', len(a.b), 'str_' + name)); a.l(0)
@@ -583,7 +591,9 @@ def build(rom):
         a.L('mo_chg')                                           # change the value on the cursor row by d4
         a.w(0x3239, *abs_l(RAM_CUR))                            # move.w cur,d1
         a.w(0x0C41, OPTS.index('RULES')); a.bcc_s(BNE, 'mc_1')
-        a.w(0x0A79, 1, *abs_l(RAM_RULES)); a.bcc_w(BRA, 'mo_rd')
+        a.w(0x0A79, 1, *abs_l(RAM_RULES))
+        if SCORES: a.bcc_w(BSR, 'tbl_swap'); a.w(0x7000)          # the other table (d0 = 0 again)
+        a.bcc_w(BRA, 'mo_rd')
         a.L('mc_1')
         a.w(0x0C41, OPTS.index('HITBOX')); a.bcc_s(BNE, 'mc_2')
         a.w(0x0A79, 1, *abs_l(RAM_HIDE)); a.bcc_w(BRA, 'mo_rd')
@@ -795,6 +805,104 @@ def build(rom):
             a.w(0x5347)
             a.w(0x51CE); a.fix.append(('w2', len(a.b), 'pt_r')); a.w(0)
             a.w(0x4E75)
+        if SCORES:
+            # ---- separate tables. The default table is built once at boot ($94C) and falls into $9B8:
+            # there a copy goes to TBL_STORE for the other rules. Changing RULES swaps the two.
+            def pal15(r, g, b): return (min(31, round(r)) | (min(31, round(g)) << 5) | (min(31, round(b)) << 10))
+            def gradient(src, rgb):          # same brightness steps as an original 6-entry text palette
+                def lum(v): return (v & 31) + ((v >> 5) & 31) + ((v >> 10) & 31)
+                l1 = lum(src[0])
+                return [pal15(*(c * lum(v) / l1 for c in rgb)) for v in src]
+            P2E = [0x5FFF, 0x4FDF, 0x33BC, 0x1F79, 0x16FE, 0x0E1A]
+            P3C = [0x2EE8, 0x2224, 0x15E2, 0x11C1, 0x0DA0, 0x0980]
+            PINK, CYAN, GREEN = 13, 14, 15                       # background palettes free on these screens
+            TPALS = {PINK: gradient(P2E, (31, 14, 27)), CYAN: gradient(P3C, (10, 28, 31)), GREEN: gradient(P3C, (9, 29, 19))}
+            PURPLE = pal15(1.7, 0.7, 3.7)                        # backdrop (14,6,30)
+            BOMB34 = [0x1022, 0x7FFF, 0x7FF4, 0x7F6F, 0x7EE6, 0x7E20, 0x7D80, 0x7BF9, 0x77F3, 0x63CF, 0x4FA9,
+                      0x4346, 0x7FBF, 0x7F1F, 0x7E3F, 0x7DDD]     # sprite palette 34 (the bomb)
+            DIM = [0] + [pal15((v & 31) * .18, ((v >> 5) & 31) * .18, ((v >> 10) & 31) * .18) for v in BOMB34[1:]]
+            BD_PAL, BD_SLOT = 62, 192                            # free sprite palette / slots 192-199
+            CX, CY = 168, 120                                    # backdrop centre (hardware px) = table centre
+            QUADS = [(0, CX, CY - 96), (0x90, CX, CY), (0x120, CX - 96, CY - 96), (0x1B0, CX - 96, CY)]   # as the bomb
+            BD_ATTR = (4 << 12) | (0x15 << 6) | BD_PAL           # priority 4 (text is 7), size $15 = 12x12, palette 62
+            a.L('tbl_init')                                      # $9B8 (replaced: bsr $C92 / bsr $2BF4)
+            a.w(0x41F9, *abs_l(TBL), 0x43F9, *abs_l(TBL_STORE), 0x303C, TBL_LEN // 4 - 1)
+            a.L('ti_l'); a.w(0x22D8); a.w(0x51C8); a.fix.append(('w2', len(a.b), 'ti_l')); a.w(0)
+            a.w(0x4279, *abs_l(RAM_TBLMODE))
+            a.w(0x4EB9, *abs_l(0xC92), 0x4EB9, *abs_l(0x2BF4), 0x4E75)
+            a.L('tbl_swap')                                      # d0-d5/a0-a1 clobbered
+            a.w(0x41F9, *abs_l(TBL), 0x43F9, *abs_l(TBL_STORE), 0x323C, TBL_LEN // 4 - 1)
+            a.L('ts_l'); a.w(0x2010, 0x20D1, 0x22C0); a.w(0x51C9); a.fix.append(('w2', len(a.b), 'ts_l')); a.w(0)
+            a.w(0x0A79, 1, *abs_l(RAM_TBLMODE))
+            a.w(0x303C, 0x32A6, 0x41F9, *abs_l(TBL), 0x4EB9, *abs_l(0x2DEA))   # HIGH SCORE on the HUD ($CBA)
+            a.w(0x4E75)
+            # ---- styling, from the frame wait ($26C2: every frame, incl. blocking waits like the
+            # game-over table $B6C), AJAX REV. only. The table is on screen when the header "RANK" is at
+            # row 7 col 2 (all three table screens: attract $E68, game over $B5C, name entry $40C).
+            def vread(col, row):                                 # d0 = long at a text cell
+                a.w(0x33FC, voff(col, row), *abs_l(0x100002), 0x2039, *abs_l(0x100004))
+            a.L('deco_wait')
+            a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BNE, 'dw_x')
+            a.w(0x48E7, 0xFFE0)                                  # movem.l d0-d7/a0-a2,-(sp)
+            a.bcc_w(BSR, 'deco')
+            a.w(0x4CDF, 0x07FF)
+            a.L('dw_x')
+            a.w(0x33FC, 0x0001, *abs_l(0x140002), 0x4E75)        # (replaced)
+            a.L('deco')
+            vread(2, 7); a.w(0x0C40, 0x001B); a.bcc_w(BNE, 'dc_off')    # 'R'
+            vread(3, 7); a.w(0x0C40, 0x000A); a.bcc_w(BNE, 'dc_off')    # 'A'
+            a.w(0x4A79, *abs_l(RAM_DECO)); a.bcc_w(BNE, 'dc_on')
+            bgc = 0x144000 + 0x30 * 32
+            a.w(0x33F9, *abs_l(bgc), *abs_l(RAM_BGSAVE), 0x33FC, PURPLE, *abs_l(bgc))
+            for n, pl in TPALS.items():
+                for k, v in enumerate(pl): a.w(0x33FC, v, *abs_l(0x144000 + n * 32 + 2 + 2 * k))
+            for k, v in enumerate(DIM): a.w(0x33FC, v, *abs_l(0x146000 + BD_PAL * 32 + 2 * k))
+            a.w(0x33FC, 1, *abs_l(RAM_DECO))
+            a.L('dc_on')
+            # recolour: title row 4, header row 7, rank column (rows 9-28, cols 0-5)
+            for row, c0, n in [(4, 0, 30), (7, 0, 30)] + [(r, 0, 6) for r in range(9, 29)]:
+                a.w(0x383C, voff(c0, row), 0x363C, n - 1); a.bcc_w(BSR, 'dc_row')
+            # title: "AJAX REV. TOP PLAYERS" where the game drew TOP PLAYERS (not over RESERVE YOUR NAME)
+            vread(10, 4); a.w(0x0C40, 0x001D); a.bcc_s(BEQ, 'dc_tt')     # original 'T' at col 10
+            vread(4, 4); a.w(0x0C80, *abs_l((0x7000 | GREEN) << 16 | 0x0A)); a.bcc_s(BNE, 'dc_spr')   # ours already
+            a.L('dc_tt')
+            pr('ajx', 4, 4, 0x7000 | GREEN); pr('tpl', 14, 4, 0x7000 | PINK)
+            a.L('dc_spr')
+            a.w(0x45F9); a.fix.append(('l', len(a.b), 'bd_tab')); a.l(0)   # lea bd_tab,a2
+            a.w(0x7E07)                                          # moveq #7,d7
+            a.L('dc_sl')
+            a.w(0x41F9, *abs_l(0xC0004), 0x315A, 0xFFFE)         # move.w (a2)+,-2(a0): slot*4
+            a.L('dc_w'); a.w(0x0839, 0x0000, *abs_l(0xC0001)); a.bcc_s(BNE, 'dc_w')
+            a.w(0x309A, 0x309A, 0x309A, 0x309A)                  # tile, attr, x, y
+            a.w(0x51CF); a.fix.append(('w2', len(a.b), 'dc_sl')); a.w(0)
+            a.w(0x4E75)
+            a.L('dc_off')
+            a.w(0x4A79, *abs_l(RAM_DECO)); a.bcc_s(BEQ, 'dc_rts')
+            a.w(0x33F9, *abs_l(RAM_BGSAVE), *abs_l(bgc))         # backdrop colour back
+            a.w(0x7E07, 0x343C, BD_SLOT * 4)                     # moveq #7,d7; move.w #slot*4,d2
+            a.L('dc_hl')
+            a.w(0x41F9, *abs_l(0xC0004), 0x3142, 0xFFFE)
+            a.L('dc_hw'); a.w(0x0839, 0x0000, *abs_l(0xC0001)); a.bcc_s(BNE, 'dc_hw')
+            a.w(0x30BC, 0x8000)                                  # tile bit 15: not drawn
+            a.w(0x5842); a.w(0x51CF); a.fix.append(('w2', len(a.b), 'dc_hl')); a.w(0)
+            a.w(0x4279, *abs_l(RAM_DECO))
+            a.L('dc_rts'); a.w(0x4E75)
+            a.L('dc_row')                                        # d4 offset, d3 cells-1: palette $33/$2E -> pink, $3C -> cyan
+            a.w(0x33C4, *abs_l(0x100002), 0x2039, *abs_l(0x100004), 0x4840, 0x3200, 0x0241, 0x003F)
+            a.w(0x343C, 0x7000 | PINK, 0x0C41, 0x0033); a.bcc_s(BEQ, 'dr_set')
+            a.w(0x0C41, 0x002E); a.bcc_s(BEQ, 'dr_set')
+            a.w(0x343C, 0x7000 | CYAN, 0x0C41, 0x003C); a.bcc_s(BNE, 'dr_n')
+            a.L('dr_set')
+            a.w(0x3002, 0x4840)                                  # move.w d2,d0 (attr); swap: char back low
+            a.w(0x33C4, *abs_l(0x100002), 0x23C0, *abs_l(0x100004))
+            a.L('dr_n')
+            a.w(0x0644, 0x0040); a.w(0x51CB); a.fix.append(('w2', len(a.b), 'dc_row')); a.w(0)
+            a.w(0x4E75)
+            a.L('bd_tab')                                        # slot*4, tile, attr, x, y per sprite
+            i = 0
+            for base in (0x28AC, 0x2D2C):                        # bomb blast frames 06 and 08: an X
+                for q, hx, hy in QUADS:
+                    a.w((BD_SLOT + i) * 4, base + q, BD_ATTR, hx << 7, hy << 7); i += 1
         # strings
         for name, b in strs.items():
             a.L('str_' + name); a.b += b
@@ -1037,6 +1145,9 @@ def build(rom):
             patch(rom, 0x17C, '6100 2DC2 6100 167E', jsr_nop(a.labels['irq_col'], 8), 'pause: no collisions while paused (vblank IRQ)')
             patch(rom, 0x21E, '0839 0007 0008 1CFD 660A 0839 0006 0018 0009 66F6',
                   struct.pack('>HIH', 0x4EB9, a.labels['pause_hook'], 0x6000 | (0x232 - 0x226)) + b'\x4e\x71' * 6, 'pause: Start in play (DIP pause kept)')
+        if SCORES:
+            patch(rom, 0x9B8, '6100 02D8 6100 2236', jsr_nop(a.labels['tbl_init'], 8), 'score tables: copy for the other rules')
+            patch(rom, 0x26C2, '33FC 0001 0014 0002', jsr_nop(a.labels['deco_wait'], 8), 'score table: AJAX REV. styling (frame wait)')
         patch(rom, 0x2C58, '303C 3064 223C 7002 15D0', struct.pack('>HI', 0x4EF9, a.labels['logo_wrap']) + b'\x4e\x71' * 2, 'title logo: AJAX REV. under it')
         patch(rom, 0xF66, '3039 0008 1B7E', struct.pack('>HI', 0x4EB9, a.labels['menu_tick']), 'title menu: push-start screen reads Start')
     if SHIP_SPEED:

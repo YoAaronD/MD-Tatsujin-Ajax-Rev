@@ -397,3 +397,30 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
 - MAME checks: pause/menu/cursor/RESUME countdown/B resume with snapshots; palettes after resume equal
   to before (except palettes 0 and 23, which the game animates); TITLE -> title -> coin -> new game runs;
   ORIGINAL plain pause; ORIGINAL still identical to stock truxton for 59,000 frames.
+
+## Score tables (trial 18)
+- Table RAM ($94C builds the defaults once at boot): $819DE top score (BCD, shown x10), $819E2 20 scores,
+  $81A32 20 names (6 font codes), $81B22 20 areas (words). $16C bytes, $819DE-$81B49. HUD HIGH SCORE =
+  $819DE, drawn by $2DEA at offset $32A6.
+- Two tables: $9B8 (only reached by falling out of the default init) is hooked to copy the table to
+  $81D8C (in the untouched $81D8A-$81F8F block, below the stack's lowest point $81F92). RAM_TBLMODE
+  $83C22 says which one sits in $819DE; changing RULES in OPTIONS swaps the two blocks and redraws the
+  HUD high score. Everything the game does with "the table" then applies to the current rules' table.
+- Table screens: attract ($E32 handler, prints $32 TOP PLAYERS / $33 header / $2CD0 entries), game over
+  ($B5C, a blocking 128-frame wait loop), name entry (task 0, $3A8/$40C: RESERVE YOUR NAME on row 4).
+  All show the header "RANK" at row 7 col 2.
+- Styling (AJAX REV. only) runs from the frame wait $26C2 (hooked: every frame, also inside blocking
+  waits): when "RA" is at row 7 cols 2-3: backdrop (palette $30 entry 0, shared with the title) -> purple,
+  saved and put back when the table goes; text attrs rewritten each frame (palettes $33/$2E -> 13 pink,
+  $3C -> 14 cyan) on rows 4, 7 and the rank column; "AJAX REV. " (palette 15, bomb green) + "TOP
+  PLAYERS" (pink) over the title row where the game drew TOP PLAYERS; 8 sprites in slots 192-199:
+  bomb blast frames $28AC (06) and $2D2C (08), 4 quadrants each (12x12 tiles, size slot $15 = $CC, as the
+  bomb: +0/+$90/+$120/+$1B0), centred at hardware (168,120), priority 4 under the text (7), sprite
+  palette 62 = bomb palette 34 at 18%. Background palettes 13-15 and sprite palette 62 are empty on
+  these screens; stages load their own palettes.
+- Font pixels use palette entries 1-6 only; the new text palettes keep the original brightness steps.
+- Known: the attract table scrolls in from below and the X sprites sit at their final place during the
+  slide (about a second).
+- MAME checks: attract table and name entry screenshots; RULES toggle swaps the 364 bytes exactly and
+  toggling back restores them; after the table the continue screen / title have their own colours;
+  ORIGINAL still identical to stock truxton for 59,000 frames.
