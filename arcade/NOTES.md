@@ -299,7 +299,7 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   on even frames ($81897 bit 0 clear), $51 on odd ones, 1x1 tile at ship (Y-$A80, X-$200). Pixels:
   $50 = 8 px long cone (rows 2-5 cols 0-7 = core), $51 = 4 px (cols 4-7).
 - Hit box = the core of whichever frame is drawn: Y from ship-$A80 ($50) / ship-$880 ($51) to
-  ship-$680, X ship +-$100. Runs once per frame from the marker hook ($5CA0), only while the ship
+  ship-$680, X ship +-$180 (trial 13: 6 px, the 4 px core + 1 px each side, playtester; was +-$100). Runs once per frame from the marker hook ($5CA0), only while the ship
   tile is < $50 (not exploding / invisible).
 - Box format (from $1AF0): object +4 Y, +6 X, +8 extent toward +Y, +$A toward -Y, +$C toward +X,
   +$E toward -X (descriptor = object +$18, so -$10/-$E/-$C/-$A).

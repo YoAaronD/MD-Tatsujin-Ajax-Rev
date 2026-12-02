@@ -42,6 +42,7 @@ SPEEDS      = (0x0D, 0x11, 0x16, 0x1D, 0x26)
 BOOSTER     = opt('BOOSTER', 1)        # the exhaust flame kills weak rammers behind the ship, damages tough ones
 BOOST_WEAK  = opt('BOOST_WEAK', 128)   # base HP (power 1) up to which a big enemy dies in the flame
 BOOST_EVERY = opt('BOOST_EVERY', 3)    # tougher ones: one hit every N frames
+BOOST_HALFW = opt('BOOST_HALFW', 0x180) # flame half width (X units, $80 = 1 px): 3 px = 6 px wide
 BASE_PCT    = opt('BASE_PCT', 10)      # extra shot damage vs big enemies/bosses, % (every shot)
 BONUS_PCT   = opt('BONUS_PCT', 35)     # extra damage in the weapon's bonus mode, % (was +25%):
                                        #   red and blue while focusing (A), green on rapid (C)
@@ -425,7 +426,7 @@ def build(rom):
         # Booster flame (MD ruleset): called once per frame from the ship draw ($5CA0, a6 = player).
         # Box = the flame graphic drawn just after ($5CAA-$5CCA: tile $50 on even frames, 8 px
         # long, $51 on odd ones, 4 px; at ship Y-$A80, X-$200, 8x8). Bright core: Y from -$A80
-        # ($50) or -$880 ($51) to -$680, X +-$100 (4 px). Only enemies that can ram the ship
+        # ($50) or -$880 ($51) to -$680, X +-BOOST_HALFW (6 px: the core + 1 px each side, playtester). Only enemies that can ram the ship
         # (the game's own player loop $1A0A-$1A52) and whose centre is 8 px or more behind it:
         #   big list $80618 (5 x $60, desc & $B800 = $9000): base HP <= BOOST_WEAK dies (its HP
         #     added to this frame's damage, normal death), tougher: 1 hit every BOOST_EVERY frames
@@ -450,8 +451,8 @@ def build(rom):
         a.w(0x0442, 0x0680)                                          # flame base 13 px behind
         a.w(0x362E, 0x0006)                                          # move.w 6(a6),d3  ship X
         a.w(0x3803)                                                  # move.w d3,d4
-        a.w(0x0443, 0x0100)                                          # subi.w #$100,d3
-        a.w(0x0644, 0x0100)                                          # addi.w #$100,d4
+        a.w(0x0443, BOOST_HALFW)                                     # subi.w #halfw,d3
+        a.w(0x0644, BOOST_HALFW)                                     # addi.w #halfw,d4
         a.w(0x3C39, *abs_l(0x81844))                                 # move.w ($81844).l,d6  power 0-2
         a.w(0xED4E)                                                  # lsl.w #6,d6
         a.w(0x0646, BOOST_WEAK)                                      # addi.w #weak,d6: weak x (1 + p/2) ($829E)
