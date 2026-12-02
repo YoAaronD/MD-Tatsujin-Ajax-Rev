@@ -39,6 +39,9 @@ CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 3)   # P chips per power level; origina
 SHIP_SPEED  = opt('SHIP_SPEED', 3)     # 1-5 = the original's levels 13/17/22/29/38; the ship stays at it all game
                                        # and every S chip gives the 5000 bonus (MD SHIP SPEED option, default 3)
 SPEEDS      = (0x0D, 0x11, 0x16, 0x1D, 0x26)
+BOOSTER     = opt('BOOSTER', 1)        # the exhaust flame kills weak rammers behind the ship, damages tough ones
+BOOST_WEAK  = opt('BOOST_WEAK', 128)   # base HP (power 1) up to which a big enemy dies in the flame
+BOOST_EVERY = opt('BOOST_EVERY', 3)    # tougher ones: one hit every N frames
 BASE_PCT    = opt('BASE_PCT', 10)      # extra shot damage vs big enemies/bosses, % (every shot)
 BONUS_PCT   = opt('BONUS_PCT', 35)     # extra damage in the weapon's bonus mode, % (was +25%):
                                        #   red and blue while focusing (A), green on rapid (C)
@@ -82,7 +85,8 @@ PROG_SIZE   = 0x80000
 RAM_FOCUS = 0x83C00   # word: 1 while focus (button 1) is held this frame
 RAM_FCNT  = 0x83C02   # word: frames until the next auto shot
 RAM_DROPIDX = 0x83C04 # word: position in CHIP_PATTERN (P-chip carriers so far, mod 5)
-RAM_BONUSACC = 0x83C06 # word: hits since the last bonus hit
+RAM_BONUSACC = 0x83C06 # word: bonus damage accumulator (100 = one extra hit)
+RAM_BOOSTCNT = 0x83C08 # word: booster frame counter (0 .. BOOST_EVERY-1)
 
 ORIG_CRC = {'b65_11.7k': 0x1A62379A, 'b65_10.7l': 0xAFF5195D,
             'b65_04.20c': 0x8C6FF461, 'b65_03.20b': 0x58B1350B, 'b65_02.20ab': 0x1DD55161, 'b65_01.20a': 0xE974937F}
@@ -120,6 +124,7 @@ class Asm:
         return bytes(self.b)
 
 BRA, BSR, BEQ, BNE, BGT, BCC, BCS = 0x60, 0x61, 0x67, 0x66, 0x6E, 0x64, 0x65
+BHI, BLS = 0x62, 0x63
 def abs_l(a): return [(a >> 16) & 0xFFFF, a & 0xFFFF]
 def rgb15(r, g, b): return (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10)   # palette word xBBBBBGGGGGRRRRR
 
@@ -400,6 +405,8 @@ def build(rom):
         a.w(0x30D9)                                                  # move.w (a1)+,(a0)+
         a.w(0x51C9); a.fix.append(('w2', len(a.b), 'mk_pal')); a.w(0)
         a.w(0x4CDF, 0x0303)                                          # movem.l (sp)+,d0-d1/a0-a1
+        if BOOSTER:
+            a.w(0x4EB9); a.fix.append(('l', len(a.b), 'booster')); a.l(0)  # jsr booster
         a.w(0x302E, 0x001E)                                          # move.w 30(a6),d0   (replaced)
         a.w(0x4E75)
         # death ($51CC: moveq #1,d1; bsr.w $2318 clears the two flame sprites): clear the marker too,
@@ -413,6 +420,83 @@ def build(rom):
         for w in ('red', 'green', 'blue'):
             cols = dict(MK_FIXED); cols.update(MK_WEAPON[w])
             a.w(*(rgb15(*cols[k]) if k in cols else 0 for k in range(16)))
+    if BOOSTER:
+        assert MARKER, 'the booster runs from the marker hook ($5CA0)'
+        # Booster flame (MD ruleset): called once per frame from the ship draw ($5CA0, a6 = player).
+        # Box = the flame graphic drawn just after ($5CAA-$5CCA: tile $50 on even frames, 8 px
+        # long, $51 on odd ones, 4 px; at ship Y-$A80, X-$200, 8x8). Bright core: Y from -$A80
+        # ($50) or -$880 ($51) to -$680, X +-$100 (4 px). Only enemies that can ram the ship
+        # (the game's own player loop $1A0A-$1A52) and whose centre is 8 px or more behind it:
+        #   big list $80618 (5 x $60, desc & $B800 = $9000): base HP <= BOOST_WEAK dies (its HP
+        #     added to this frame's damage, normal death), tougher: 1 hit every BOOST_EVERY frames
+        #   small list $807F8 (12 x $40, desc & $F800 = $9000, on screen): killed as the bomb does
+        a.L('booster')
+        a.w(0x48E7, 0xFF84)                                          # movem.l d0-d7/a0/a5,-(sp)
+        a.w(0x3016)                                                  # move.w (a6),d0  ship tile
+        a.w(0x0C40, 0x0050); a.bcc_w(BCC, 'bo_x')                    # not shown (explosion, respawn)
+        a.w(0x5279, *abs_l(RAM_BOOSTCNT))                            # addq.w #1,(cnt).l
+        a.w(0x0C79, BOOST_EVERY, *abs_l(RAM_BOOSTCNT)); a.bcc_s(BCS, 'bo_c')
+        a.w(0x4279, *abs_l(RAM_BOOSTCNT))                            # clr.w (cnt).l
+        a.L('bo_c')
+        a.w(0x322E, 0x0004)                                          # move.w 4(a6),d1  ship Y
+        a.w(0x3401)                                                  # move.w d1,d2
+        a.w(0x3A01)                                                  # move.w d1,d5
+        a.w(0x0445, 0x0400)                                          # subi.w #$400,d5  behind limit (8 px)
+        a.w(0x0839, 0x0000, *abs_l(0x81897)); a.bcc_s(BNE, 'bo_sm')  # same test as the flame draw ($5CAC)
+        a.w(0x0441, 0x0A80); a.bcc_s(BRA, 'bo_ys')                   # $50: tip 21 px behind
+        a.L('bo_sm')
+        a.w(0x0441, 0x0880)                                          # $51: tip 17 px behind
+        a.L('bo_ys')
+        a.w(0x0442, 0x0680)                                          # flame base 13 px behind
+        a.w(0x362E, 0x0006)                                          # move.w 6(a6),d3  ship X
+        a.w(0x3803)                                                  # move.w d3,d4
+        a.w(0x0443, 0x0100)                                          # subi.w #$100,d3
+        a.w(0x0644, 0x0100)                                          # addi.w #$100,d4
+        a.w(0x3C39, *abs_l(0x81844))                                 # move.w ($81844).l,d6  power 0-2
+        a.w(0xED4E)                                                  # lsl.w #6,d6
+        a.w(0x0646, BOOST_WEAK)                                      # addi.w #weak,d6: weak x (1 + p/2) ($829E)
+        a.w(0x4BF9, *abs_l(0x80618))                                 # lea ($80618).l,a5
+        a.w(0x7E04)                                                  # moveq #4,d7
+        a.L('bo_bl')
+        a.w(0x3015, 0x0240, 0xB800, 0x0C40, 0x9000); a.bcc_s(BNE, 'bo_bn')
+        a.bcc_w(BSR, 'bo_hit'); a.bcc_s(BEQ, 'bo_bn')
+        a.w(0x302D, 0x0004)                                          # move.w 4(a5),d0  HP
+        a.w(0xB046); a.bcc_s(BHI, 'bo_tough')                        # cmp.w d6,d0
+        a.w(0xD16D, 0x0012); a.bcc_s(BRA, 'bo_bn')                   # add.w d0,18(a5): dies this frame
+        a.L('bo_tough')
+        a.w(0x4A79, *abs_l(RAM_BOOSTCNT)); a.bcc_s(BNE, 'bo_bn')
+        a.w(0x526D, 0x0012)                                          # addq.w #1,18(a5): one hit
+        a.L('bo_bn')
+        a.w(0x4BED, 0x0060)
+        a.w(0x51CF); a.fix.append(('w2', len(a.b), 'bo_bl')); a.w(0)   # dbf d7,bo_bl
+        a.w(0x4BF9, *abs_l(0x807F8))                                 # lea ($807F8).l,a5
+        a.w(0x7E0B)                                                  # moveq #11,d7
+        a.L('bo_sl')
+        a.w(0x3015, 0x0240, 0xF800, 0x0C40, 0x9000); a.bcc_s(BNE, 'bo_sn')
+        a.w(0x0C6D, 0xA000, 0xFFEC); a.bcc_s(BCC, 'bo_sn')          # on screen, as $1A38
+        a.w(0x0C6D, 0x7800, 0xFFEE); a.bcc_s(BCC, 'bo_sn')
+        a.bcc_w(BSR, 'bo_hit'); a.bcc_s(BEQ, 'bo_sn')
+        a.w(0x08D5, 0x0006)                                          # bset #6,(a5)
+        a.w(0x506D, 0x0014)                                          # addq.w #8,20(a5)  (as $1998)
+        a.L('bo_sn')
+        a.w(0x4BED, 0x0040)
+        a.w(0x51CF); a.fix.append(('w2', len(a.b), 'bo_sl')); a.w(0)   # dbf d7,bo_sl
+        a.L('bo_x')
+        a.w(0x4CDF, 0x21FF)                                          # movem.l (sp)+,d0-d7/a0/a5
+        a.w(0x4E75)
+        # a5 = enemy descriptor (object +$18): Y -$14, X -$12; extents (from the game's box test
+        # $1AF0): -$10 toward +Y, -$E toward -Y, -$C toward +X, -$A toward -X. d0 = 1 (Z clear) if
+        # its centre is behind d5 and its box overlaps the flame [d1,d2) x [d3,d4); unsigned
+        # compares like the game's own tests.
+        a.L('bo_hit')
+        a.w(0x302D, 0xFFEC); a.w(0xB045); a.bcc_s(BHI, 'bo_miss')   # Y > limit: not behind
+        a.w(0xD06D, 0xFFF0); a.w(0xB041); a.bcc_s(BLS, 'bo_miss')   # front edge <= flame tip
+        a.w(0x302D, 0xFFEC); a.w(0x906D, 0xFFF2); a.w(0xB042); a.bcc_s(BCC, 'bo_miss')  # back edge >= base
+        a.w(0x302D, 0xFFEE); a.w(0xD06D, 0xFFF4); a.w(0xB043); a.bcc_s(BLS, 'bo_miss')  # +X edge <= d3
+        a.w(0x302D, 0xFFEE); a.w(0x906D, 0xFFF6); a.w(0xB044); a.bcc_s(BCC, 'bo_miss')  # -X edge >= d4
+        a.w(0x7001, 0x4E75)                                          # moveq #1,d0; rts
+        a.L('bo_miss')
+        a.w(0x7000, 0x4E75)                                          # moveq #0,d0; rts
     if BOMB_GUARD:
         # launch ($65DA bclr #7,24(a5)) turns the player's collision off; originally $6714 turns it
         # back on 24 frames in. Now it stays off until the bomb object ends ($6632).

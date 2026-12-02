@@ -293,3 +293,27 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   blue focus < red rapid (91.1) < blue rapid. Expected with the buff (time x old/new multiplier,
   not measured): green rapid ~55, red focus ~65, green focus ~67, blue focus ~78, red rapid ~83,
   blue rapid ~98 s.
+
+## Booster flame (trial 12, BOOSTER=1)
+- Flame sprite: slot 230, drawn by the player routine right after the ship ($5CAA-$5CCA): tile $50
+  on even frames ($81897 bit 0 clear), $51 on odd ones, 1x1 tile at ship (Y-$A80, X-$200). Pixels:
+  $50 = 8 px long cone (rows 2-5 cols 0-7 = core), $51 = 4 px (cols 4-7).
+- Hit box = the core of whichever frame is drawn: Y from ship-$A80 ($50) / ship-$880 ($51) to
+  ship-$680, X ship +-$100. Runs once per frame from the marker hook ($5CA0), only while the ship
+  tile is < $50 (not exploding / invisible).
+- Box format (from $1AF0): object +4 Y, +6 X, +8 extent toward +Y, +$A toward -Y, +$C toward +X,
+  +$E toward -X (descriptor = object +$18, so -$10/-$E/-$C/-$A).
+- Targets = what can ram the ship (player loop $1A0A-$1A52): big list $80618 (5 x $60,
+  desc & $B800 = $9000) and small list $807F8 (12 x $40, desc & $F800 = $9000, on screen).
+  List $80218 (12 x $40) never meets the player: ground targets, untouched. Enemy centre must be
+  8 px (Y $400) or more behind the ship centre (MD rule).
+- Big rammer base HP (stage 1-2): $43 64, $44 48, $46 128, $4E 64, $50 96 | $4B 176, $4D 224,
+  $49 384, $45 640, $4A 2048. Spawn HP is scaled x(1 + power/2) at $829E; the weak test uses
+  BOOST_WEAK (128) x the same factor. Weak: their HP is added to this frame's damage (+$2A), so they
+  die the normal way (score, drops). Tougher: +1 hit every BOOST_EVERY (3) frames. Small: killed as
+  the bomb does (bset #6, +8).
+- MAME checks (invulnerable, no shooting): ship parked mid-screen, 20k frames: type $2C rammers die
+  20-28 px behind the ship only with the booster on. Ship kept with a big enemy's edge at the
+  flame tip: $50/$43 (HP 96/64) die in 2-3 frames, $4B/$4D (176/224) burn down in ~1000-1300
+  frames (the tip only touches on $50 frames: 1 hit / 6 frames there); off: no damage. 45k frames
+  of normal play clean.

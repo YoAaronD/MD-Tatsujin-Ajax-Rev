@@ -33,7 +33,7 @@ collecting S; focus replaced it), a last-life power boost.
 | Bombs at start | 3 | 3 | done | n/a (already 3) | todo |
 | Bomb blast | 54 frames | 48 | done | trial (arcade original 64 frames -> 72, the same +12.5%) | todo |
 | Bomb coverage (arcade request) | the blast hits everything on screen with its normal damage; invincible from launch to the end; all enemy bullets cancelled for the whole bomb | arcade: blast area only; invincible for the first 24 frames | ? | trial | ? |
-| Booster | the exhaust flame destroys weak enemies behind the ship and damages tougher ones | none | done | todo | todo |
+| Booster | the exhaust flame destroys weak enemies behind the ship and damages tougher ones | none | done | trial: flame = the drawn flame graphic only (core 4 px wide, 13-21 / 13-17 px behind on alternate frames); rammers whose centre is 8+ px behind: small ones and big ones up to base HP 128 die, tougher ones 1 hit / 3 frames; ground targets untouched | todo |
 | Bosses vs blue | 85% of their original HP against blue | 100% | done | trial: 60% (measured blue focus 84 s < red rapid 91 s < blue rapid 108 s, the MD order) | todo |
 
 ## Balance target
