@@ -22,7 +22,7 @@ You can also apply `md/patch/tatsujin_ajax_rev.ips` with any IPS patcher. The re
 
 No ROM is included in this repo.
 
-## Why play it
+## Intro
 
 *Tatsujin* (*Truxton* in the West) is a landmark 1988 vertical shooting game from legendary STG house Toaplan. It's got a ton of charm, but it's a hard game to love today. The various versions of the game all bring something a bit different to the table, none moreso than the Mega Drive version. 
 
