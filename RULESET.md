@@ -14,7 +14,7 @@ playtester, **todo** = not started, **n/a** = not needed on that platform, **?**
 | Layout | A focus shot, B bomb, C rapid shot | Modern focus/rapid split; same layout on every platform | done | trial (cab buttons 1/2/3) | todo |
 | Focus shot (A) | Auto fire at rapid's rate; ship moves at a fixed slow speed 13 (the original start speed) whatever the speed level | Precise dodging without giving up speed chips | done | trial | todo |
 | Rapid shot (C) | Auto fire every 5 frames, full speed | Nobody wants to mash; the arcade original repeats a held shot only every 25 frames | done (MD original) | trial | todo |
-| Weapon bonus modes | +25% damage (one extra hit per 4) in one mode per weapon: red focus, green rapid, blue focus | DoDonPachi logic: spread wants a slow ship, a narrow shot a fast one; blue's lock-on makes speed matter less (playtester's call) | done | trial (measuring) | todo |
+| Weapon bonus modes | +25% damage (one extra hit per 4) in one mode per weapon: red focus, green rapid, blue focus | DoDonPachi logic: spread wants a slow ship, a narrow shot a fast one; blue's lock-on makes speed matter less (playtester's call) | done | trial: +35% in the bonus mode, and +10% on every other shot (playtester: arcade big enemies too tough) | todo |
 | Bomb | Unchanged; repeats every 40 frames while held (arcade: 49) | | done | n/a | todo |
 
 Rejected or off: blue -20% while focusing (built on a bad measurement), "speed down" (hold Down while
@@ -34,7 +34,7 @@ collecting S; focus replaced it), a last-life power boost.
 | Bomb blast | 54 frames | 48 | done | trial (arcade original 64 frames -> 72, the same +12.5%) | todo |
 | Bomb coverage (arcade request) | the blast hits everything on screen with its normal damage; invincible from launch to the end; all enemy bullets cancelled for the whole bomb | arcade: blast area only; invincible for the first 24 frames | ? | trial | ? |
 | Booster | the exhaust flame destroys weak enemies behind the ship and damages tougher ones | none | done | todo | todo |
-| Bosses vs blue | 85% of their original HP against blue | 100% | done | trial (measuring) | todo |
+| Bosses vs blue | 85% of their original HP against blue | 100% | done | trial: 60% (measured blue focus 84 s < red rapid 91 s < blue rapid 108 s, the MD order) | todo |
 
 ## Balance target
 

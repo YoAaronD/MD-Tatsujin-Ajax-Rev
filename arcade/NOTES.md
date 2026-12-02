@@ -236,7 +236,7 @@ death; seconds at 57.61 Hz. Stage bosses on the Japanese board are the $82A8 obj
   hit. Hook $1842: +1 hit per BONUS_N (4) hits: red/blue while focusing, green while not.
 - Enemy HP at spawn: $85EA `move.w 0(a1,d0.w),28(a6)` (d0 = weapon ror 2, blue = 4; type in +$20).
   Boss types are the MD's: $52 S1, $4F S2, $56 S3, $53 S4, $57 S5 (confirmed by logging every big
-  enemy through a loop). Blue: their HP x BLUE_BOSS_HP (85) / 100 before the 2:3:4 power scaling.
+  enemy through a loop). Blue: their HP x BLUE_BOSS_HP (now 60) / 100 before the 2:3:4 power scaling.
 - Bomb: objects $80AE0/$80BE0 (256 bytes), descriptor +$18 live from the launch ($65FC). Launch
   clears the player's collision bit (player +$18 bit 15, $65DA); the original turns it back on at
   frame 24 ($6714), when the blast starts. Bomb collisions ($18EC-$19C4, a5 = bomb descriptor,
@@ -244,7 +244,7 @@ death; seconds at 57.61 Hz. Stage bosses on the Japanese board are the $82A8 obj
   with a flag, min 1) in +$2A, enemy bullets (24 x 32 bytes at $81538, active = $8000) destroyed.
 - BOMB_SCREEN: the hitbox wrappers treat a bomb descriptor in a5 with the blast running (+2 >= $18)
   as hitting every object on screen (Y < $A000, X < $7800): same damage, whole screen.
-- BOMB_GUARD: $6714 nopped; at the bomb's end ($6632) collision goes back on (unless the other bomb
+- BOMB_GUARD: $6714 nopped; at the bomb's end (hook on the lifetime test $662C-$6635) collision goes back on (unless the other bomb
   is still out, the player is hit, or the game isn't in normal play, $81CFD = 4); every frame a bomb
   is out ($6624) all enemy bullets are destroyed.
 - Game state $81CFD: $80/$A0 title/attract, $02 stage start, $04 playing, $44 dying, $00 game over.
@@ -272,3 +272,24 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   faster). Boss 5 alone is ~60% of blue's total: likely streams losing lock-on there. To check
   before tuning blue further.
 - Blue boss HP is 85% (boss 1: 8192 -> 6962 at power 1 scale, as logged).
+
+## Trial 11: bomb guard fix, damage buff, blue boss HP 60%
+- BUG in trials 8-10: the bomb-end hook replaced $6632-$6639, but the blast code jumps back to
+  $6636 every other frame ($6738 btst #0,$81897 / $6740 beq $6636). $6636 was then the middle of
+  the jsr: `0350` = bchg d1,(a0), with a0 = $81838 left by bomb_tick, so the player's collision
+  bit flipped every 2 frames during the blast (items could be collected mid-bomb, bullets could
+  hit). A flip after a death or a stage change could leave collision off for good (playtester: stuck
+  invincible in stage 2, no item pickups). Found with a MAME debugger trace.
+  Fix: hook the lifetime test instead ($662C cmpi / $6630 bcs / $6632 clr -> jsr / bcs / nop),
+  $6636 untouched. MAME: collision off from the launch frame to the bomb's last frame, back on
+  the frame it ends, 80 bombs in a row.
+- Hook scan (build_patch.py HOOKS vs every bra/bcc/bsr/jsr/jmp in the original ROM): no other
+  branch lands inside a patched range. Run it again after adding hooks (computed jumps not covered).
+- Damage: each shot hit on a big enemy adds BASE_PCT (10) or, in the weapon's bonus mode,
+  BONUS_PCT (35) to an accumulator ($83C06); every 100 gives one extra hit. Small enemies die on any
+  hit, so this only matters for big enemies and bosses.
+- Blue boss HP 60%: blue focus 84.0 s [418, 612, 671, 706, 2430 frames], blue rapid 108.3 s
+  [516, 760, 888, 878, 3196] (with +25% bonus, before the damage buff). Order as on the MD:
+  blue focus < red rapid (91.1) < blue rapid. Expected with the buff (time x old/new multiplier,
+  not measured): green rapid ~55, red focus ~65, green focus ~67, blue focus ~78, red rapid ~83,
+  blue rapid ~98 s.

@@ -39,9 +39,10 @@ CHIPS_PER_LEVEL = opt('CHIPS_PER_LEVEL', 3)   # P chips per power level; origina
 SHIP_SPEED  = opt('SHIP_SPEED', 3)     # 1-5 = the original's levels 13/17/22/29/38; the ship stays at it all game
                                        # and every S chip gives the 5000 bonus (MD SHIP SPEED option, default 3)
 SPEEDS      = (0x0D, 0x11, 0x16, 0x1D, 0x26)
-BONUS_N     = opt('BONUS_N', 4)        # weapon bonus mode: +1 hit per N hits (4 = +25%, 0 = off):
+BASE_PCT    = opt('BASE_PCT', 10)      # extra shot damage vs big enemies/bosses, % (every shot)
+BONUS_PCT   = opt('BONUS_PCT', 35)     # extra damage in the weapon's bonus mode, % (was +25%):
                                        #   red and blue while focusing (A), green on rapid (C)
-BLUE_BOSS_HP = opt('BLUE_BOSS_HP', 85) # bosses' HP against blue, % of the original (100 = off)
+BLUE_BOSS_HP = opt('BLUE_BOSS_HP', 60) # bosses' HP against blue, % of the original (100 = off)
 BOSS_TYPES  = (0x52, 0x4F, 0x56, 0x53, 0x57)   # stage 1-5 bosses (object +$20), same IDs as the MD
 DROPS       = opt('DROPS', 1)          # MD item drops: 3 of 5 P-chip carriers drop a P chip, the other 2 a speed
 CHIP_PATTERN = '10110'                 #   chip (= 5000); an own-colour weapon item becomes a P chip
@@ -180,7 +181,7 @@ def patch(rom, at, orig, new, note):
     assert rom[at:at + len(orig)] == orig, 'hook %06X (%s): unexpected bytes %s' % (at, note, rom[at:at + len(orig)].hex())
     assert len(new) == len(orig), (note, len(new), len(orig))
     rom[at:at + len(new)] = new
-    HOOKS.append((at, note))
+    HOOKS.append((at, note, len(new)))
 
 HOOKS = []
 
@@ -415,7 +416,14 @@ def build(rom):
     if BOMB_GUARD:
         # launch ($65DA bclr #7,24(a5)) turns the player's collision off; originally $6714 turns it
         # back on 24 frames in. Now it stays off until the bomb object ends ($6632).
+        # The hook sits on the lifetime test ($662C cmpi / $6630 bcs / $6632 clr), NOT on $6632-$6639:
+        # the blast code jumps back to $6636 every other frame ($6740 beq $6636), so $6636 must
+        # stay a real instruction (trial 10 hooked over it: the CPU ran half a jsr there, a
+        # bchg that flipped the player's collision bit every 2 frames).
         a.L('bomb_end')
+        a.w(0x0C41, BOMB_FRAMES); a.bcc_s(BCC, 'be_end')             # cmpi.w #frames,d1 (replaced)
+        a.w(0x4E75)                                                  # C set: still running ($6632 bcs)
+        a.L('be_end')
         a.w(0x426E, 0x0018)                                          # clr.w 24(a6) (replaced)
         a.w(0x200E)                                                  # move.l a6,d0
         a.w(0x0A40, 0x0100)                                          # eori.w #$100,d0  the other bomb slot
@@ -425,7 +433,7 @@ def build(rom):
         a.w(0x0839, 0x0006, *abs_l(0x81839)); a.bcc_s(BNE, 'be_x')   # player already hit?
         a.w(0x08F9, 0x0007, *abs_l(0x81838))                         # bset #7,($81838).l: collision on
         a.L('be_x')
-        a.w(0x302E, 0x001E)                                          # move.w 30(a6),d0 (replaced)
+        a.w(0x44FC, 0x0000)                                          # move #0,ccr: C clear (ended)
         a.w(0x4E75)
         # every frame a bomb is out ($6624, the bomb routine): cancel every enemy bullet
         # (24 x 32-byte list at $81538; active = $8000, bit 6 = destroyed, as the blast does at $19BA)
@@ -441,23 +449,29 @@ def build(rom):
         a.w(0x322E, 0x001A)                                          # move.w 26(a6),d1 (replaced)
         a.w(0x526E, 0x001A)                                          # addq.w #1,26(a6) (replaced)
         a.w(0x4E75)
-    if BONUS_N:
+    if BONUS_PCT or BASE_PCT:
         # player shot hits a big enemy or boss ($1842: ori.w #$4400,(a5) marks the shot,
-        # addq.w #1,18(a6) adds one hit to the enemy's damage this frame, +$2A)
+        # addq.w #1,18(a6) adds one hit to the enemy's damage this frame, +$2A). Each hit adds
+        # BASE_PCT (or BONUS_PCT in the weapon's bonus mode) to an accumulator; every 100 = 1 extra hit.
         a.L('bonus')
         a.w(0x0055, 0x4400)                                          # ori.w #$4400,(a5) (replaced)
         a.w(0x526E, 0x0012)                                          # addq.w #1,18(a6)  (replaced)
+        a.w(0x3F00)                                                  # move.w d0,-(sp)
+        a.w(0x7000 | BASE_PCT)                                       # moveq #base,d0
         a.w(0x0C79, 0x0008, *abs_l(0x81842)); a.bcc_s(BNE, 'bn_foc')  # green?
-        a.w(0x4A79, *abs_l(RAM_FOCUS)); a.bcc_s(BNE, 'bn_r')         # green: bonus when not focusing
-        a.bcc_s(BRA, 'bn_add')
+        a.w(0x4A79, *abs_l(RAM_FOCUS)); a.bcc_s(BNE, 'bn_add')       # green: bonus when not focusing
+        a.bcc_s(BRA, 'bn_bon')
         a.L('bn_foc')
-        a.w(0x4A79, *abs_l(RAM_FOCUS)); a.bcc_s(BEQ, 'bn_r')         # red / blue: bonus when focusing
+        a.w(0x4A79, *abs_l(RAM_FOCUS)); a.bcc_s(BEQ, 'bn_add')       # red / blue: bonus when focusing
+        a.L('bn_bon')
+        a.w(0x7000 | BONUS_PCT)                                      # moveq #bonus,d0
         a.L('bn_add')
-        a.w(0x5279, *abs_l(RAM_BONUSACC))                            # addq.w #1,(acc).l
-        a.w(0x0C79, BONUS_N, *abs_l(RAM_BONUSACC)); a.bcc_s(BCS, 'bn_r')
-        a.w(0x4279, *abs_l(RAM_BONUSACC))                            # clr.w (acc).l
+        a.w(0xD179, *abs_l(RAM_BONUSACC))                            # add.w d0,(acc).l
+        a.w(0x0C79, 100, *abs_l(RAM_BONUSACC)); a.bcc_s(BCS, 'bn_x')
+        a.w(0x0479, 100, *abs_l(RAM_BONUSACC))                       # subi.w #100,(acc).l
         a.w(0x526E, 0x0012)                                          # one extra hit
-        a.L('bn_r')
+        a.L('bn_x')
+        a.w(0x301F)                                                  # move.w (sp)+,d0
         a.w(0x4E75)
     if BLUE_BOSS_HP != 100:
         # enemy spawn ($85EA: move.w 0(a1,d0.w),28(a6) = HP for the current weapon; d0 = weapon ror 2,
@@ -517,7 +531,7 @@ def build(rom):
     assert CODE_ORG + len(code) <= CODE_END, 'new code overflows its free block'
     if code:
         rom[CODE_ORG:CODE_ORG + len(code)] = code
-        HOOKS.append((CODE_ORG, 'new code, %d bytes' % len(code)))
+        HOOKS.append((CODE_ORG, 'new code, %d bytes' % len(code), 0))
     if FOCUS:
         patch(rom, 0x5B34, '3010 7218 0800 0004', jsr_nop(a.labels['focus_in'], 8), 'focus: input')
         patch(rom, 0x5BB2, 'D06E 0034 3D40 0010', jsr_nop(a.labels['focus_speed'], 8), 'focus: speed')
@@ -539,15 +553,16 @@ def build(rom):
         patch(rom, 0x6AE2, '0C40 0021', struct.pack('>HH', 0x0C40, 0), 'S chip: always the 5000 bonus')
     if BOMB_GUARD:
         patch(rom, 0x6714, '08ED 0007 0018', b'\x4e\x71' * 3, 'bomb: player collision stays off after the launch')
-        patch(rom, 0x6632, '426E 0018 302E 001E', struct.pack('>HI', 0x4EB9, a.labels['bomb_end']) + b'\x4e\x71', 'bomb: collision back on when it ends')
+        # $662C cmpi.w #$40,d1 / $6630 bcs $6640 / $6632 clr.w 24(a6) -> jsr bomb_end / bcs $6640 / nop
+        patch(rom, 0x662C, '0C41 0040 650E 426E 0018', struct.pack('>HIHH', 0x4EB9, a.labels['bomb_end'], 0x650C, 0x4E71), 'bomb: lifetime test + collision back on when it ends')
         patch(rom, 0x6624, '322E 001A 526E 001A', struct.pack('>HI', 0x4EB9, a.labels['bomb_tick']) + b'\x4e\x71', 'bomb: cancel enemy bullets every frame')
-    if BONUS_N:
+    if BONUS_PCT or BASE_PCT:
         patch(rom, 0x1842, '0055 4400 526E 0012', struct.pack('>HI', 0x4EB9, a.labels['bonus']) + b'\x4e\x71', 'weapon bonus: shot hits a big enemy')
     if BLUE_BOSS_HP != 100:
         patch(rom, 0x85EA, '3D71 0000 001C', struct.pack('>HI', 0x4EB9, a.labels['bosshp']), 'bosses vs blue: HP %')
     if DROPS:
         patch(rom, 0x6EF8, '2079 0008 18B2', struct.pack('>HI', 0x4EF9, a.labels['drop']), 'item drops: next carrier item')
-    if BOMB_FRAMES != 0x40:
+    if BOMB_FRAMES != 0x40 and not BOMB_GUARD:
         patch(rom, 0x662C, '0C41 0040', struct.pack('>HH', 0x0C41, BOMB_FRAMES), 'bomb lifetime')
     return bytes(checksums.fix(rom))
 
@@ -622,7 +637,7 @@ def main():
     for at, data in diff_runs(il_o, il_n, maxlen=1024):
         gextra.append((GFX2_BASE + at, data))
     open(os.path.join(out, NAME + '.mra'), 'w').write(mra(orig, new, gextra))
-    for at, note in HOOKS: print('%06X  %s' % (at, note))
+    for at, note, _n in HOOKS: print('%06X  %s' % (at, note))
     print('b65_11.7k %08X   b65_10.7l %08X   program (512 KB) %08X' % (zlib.crc32(ev), zlib.crc32(od), zlib.crc32(new)))
 
 if __name__ == '__main__':
