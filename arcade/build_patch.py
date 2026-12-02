@@ -44,6 +44,15 @@ MARKER      = opt('MARKER', 1)         # hitbox marker (style A): weapon-coloure
 MARKER_SLOT = 240                      # FCU sprite slot, never used by the game (NOTES.md); higher slots are drawn in front, the ship is 229
 MARKER_TILE = 0x3F00                   # 12 blank sprite tiles at the end of the sprite ROMs (3 bank stages x 2x2)
 MARKER_PAL  = 63                       # sprite palette, never used by the game
+# marker palette (art/marker.png slots). Weapon slots: 1 core light, 2 core mid, 6 core centre,
+# 7 core edge. Fixed: 3 rim, 4 outline, 5 inner sparkles. Red = the playtester's art (2026-12-01);
+# green and blue derived from the ship's own palettes (proposal).
+MK_WEAPON = {
+    'red':   {1: (255, 206, 99), 2: (247, 107, 0), 6: (248, 244, 0), 7: (134, 43, 10)},
+    'green': {1: (189, 255, 107), 2: (24, 231, 49), 6: (232, 255, 160), 7: (8, 112, 8)},
+    'blue':  {1: (165, 255, 255), 2: (0, 181, 255), 6: (224, 255, 255), 7: (0, 48, 152)},
+}
+MK_FIXED = {3: (255, 231, 231), 4: (0, 0, 0), 5: (4, 231, 241)}
 # New code lives above the original 256 KB: the forked MiSTer core maps Truxton's program
 # window as 512 KB ($000000-$07FFFF). Not covered by any of the game's checksums.
 CODE_ORG    = opt('CODE_ORG', 0x40000)
@@ -314,12 +323,14 @@ def build(rom):
         a.w(0x30BC, 0x6000 | (2 << 6) | MARKER_PAL)                  # attr: priority 6, size LUT 2 (2x2), palette
         a.w(0x302E, 0x0004); a.w(0x0440, 0x0400); a.w(0x3080)        # hw x = +4 - 8 px
         a.w(0x302E, 0x0006); a.w(0x0440, 0x0400); a.w(0x3080)        # hw y = +6 - 8 px
-        # palette: core colours by weapon (+$22 = 0/8/$10), then rim, outline, inner ring
+        # palette: weapon colours (+$22 = 0/8/$10 = byte offset of 4 words: slots 1, 2, 6, 7),
+        # then the fixed slots 3 rim, 4 outline, 5 inner sparkles
         a.w(0x43F9); a.fix.append(('l', len(a.b), 'mk_cols')); a.l(0)  # lea (mk_cols).l,a1
-        a.w(0x322E, 0x0022); a.w(0xE249)                             # move.w 34(a6),d1; lsr.w #1,d1
-        a.w(0x23F1, 0x1000, *abs_l(PALADDR + 2))                     # move.l 0(a1,d1.w),(pal+2).l
-        a.w(0x23FC, *abs_l((rgb15(255, 231, 231) << 16) | rgb15(0, 0, 0)), *abs_l(PALADDR + 6))
-        a.w(0x33FC, rgb15(231, 173, 173), *abs_l(PALADDR + 10))
+        a.w(0x322E, 0x0022)                                          # move.w 34(a6),d1
+        a.w(0x23F1, 0x1000, *abs_l(PALADDR + 2))                     # move.l 0(a1,d1.w),(pal+2).l   slots 1-2
+        a.w(0x23F1, 0x1004, *abs_l(PALADDR + 12))                    # move.l 4(a1,d1.w),(pal+12).l  slots 6-7
+        a.w(0x23FC, *abs_l((rgb15(*MK_FIXED[3]) << 16) | rgb15(*MK_FIXED[4])), *abs_l(PALADDR + 6))
+        a.w(0x33FC, rgb15(*MK_FIXED[5]), *abs_l(PALADDR + 10))
         a.w(0x4CDF, 0x0303)                                          # movem.l (sp)+,d0-d1/a0-a1
         a.w(0x302E, 0x001E)                                          # move.w 30(a6),d0   (replaced)
         a.w(0x4E75)
@@ -330,9 +341,9 @@ def build(rom):
         a.w(0x303C, MARKER_SLOT * 4); a.w(0x7200)                    # move.w #slot*4,d0; moveq #0,d1
         a.w(0x4EB9, *abs_l(0x2318))                                  # jsr $2318: one sprite off screen
         a.w(0x4E75)
-        a.L('mk_cols')                                               # hi, lo per weapon: red, green, blue
-        for hi, lo in (((255, 206, 99), (247, 107, 0)), ((189, 255, 107), (24, 231, 49)), ((165, 255, 255), (0, 181, 255))):
-            a.w(rgb15(*hi), rgb15(*lo))
+        a.L('mk_cols')                                               # slots 1, 2, 6, 7 per weapon
+        for w in ('red', 'green', 'blue'):
+            a.w(*(rgb15(*MK_WEAPON[w][k]) for k in (1, 2, 6, 7)))
     code = a.done()
     assert CODE_ORG + len(code) <= CODE_END, 'new code overflows its free block'
     if code:
