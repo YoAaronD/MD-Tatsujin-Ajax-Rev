@@ -472,3 +472,14 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   text came back on the continue screen, title, attract and score table).
 - MAME: rank 04 -> 09 -> 15 and stage 1-1 -> 1-2 follow the RAM; game over / continue / title / attract /
   table screens clean; ORIGINAL identical to stock for 59,000 frames.
+
+## Sound commands (music player groundwork)
+- Commands go through $2ED0 into the queue $81B96 (12 words); the vblank IRQ ($2F40) writes the head to
+  $180000 for the Z80 when $180001 reads $FF. Writing the queue directly bypasses the attract-sound DIP check.
+- MAME sweep (one command per run on the silent push-start screen, queue blanked afterwards, 90 s WAV):
+  looping music $01-$06 (stage tracks 1 / 2 / 5 / 4 / 3 by $1E6A, $06 = boss); one-shots $1C 16 s (played
+  before track 1 at the first spawn), $1E 34.5 s (name entry, $454), $21 14 s ($492A, name entry start),
+  $1B 2.5 s ($51E2, death), $1D 2.5 s ($B08, game over), $20 2 s; $08-$27 short effects; $07, $28-$3F silent.
+  $9E / $A1 / $A2 / $C0+n = control (stop / fade), not measured yet.
+- Track names to use (official, from the PC Engine pack listing seen so far): "Brave Man" (game start),
+  "Far Away" (stage 1), "Crisis" (boss), "Sally" (stage 2). The rest still to look up.
