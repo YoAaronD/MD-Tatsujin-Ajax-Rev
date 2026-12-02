@@ -32,7 +32,7 @@ collecting S; focus replaced it), a last-life power boost.
 | Useless carrier items | a weapon item of your own colour becomes a P chip while a P chip is still usable; otherwise the game's 5000 bonus. (Turning useless S and P chips into bombs was tried: far too many bombs) | 5000 bonus | done | trial | todo |
 | Bombs at start | 3 | 3 | done | n/a (already 3) | todo |
 | Bomb blast | 54 frames | 48 | done | trial (arcade original 64 frames -> 72, the same +12.5%) | todo |
-| Bomb coverage (arcade request) | the blast hits everything on screen with its normal damage; invincible from launch to the end; all enemy bullets cancelled for the whole bomb | blast area only; invincible for the first 24 frames | n/a (MD bomb already covers the screen) | trial | ? |
+| Bomb coverage (arcade request) | the blast hits everything on screen with its normal damage; invincible from launch to the end; all enemy bullets cancelled for the whole bomb | arcade: blast area only; invincible for the first 24 frames | ? | trial | ? |
 | Booster | the exhaust flame destroys weak enemies behind the ship and damages tougher ones | none | done | todo | todo |
 | Bosses vs blue | 85% of their original HP against blue | 100% | done | trial (measuring) | todo |
 
