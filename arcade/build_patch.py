@@ -55,6 +55,7 @@ BOMB_GUARD  = opt('BOMB_GUARD', 1)     # invincible from launch to the end of th
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x48) # bomb object lifetime; original $40 (64). +12.5% like the MD (48 -> 54)
 HITBOX      = opt('HITBOX', 1)         # 14 px disc instead of the 22x23 px box (bullets and bodies)
 HIT_RADIUS  = opt('HIT_RADIUS', 0x0380) # disc radius in position units (8.8; 1.0 = 2 screen px): 7 px
+RANKHUD     = opt('RANKHUD', 1)        # AJAX REV.: round-stage and RANK nn top right
 TRAIN       = opt('TRAIN', 1)          # TRAINING: start at any respawn point; no score entry / high score / ending
 SCORES      = opt('SCORES', 1)         # separate AJAX REV. / ORIGINAL score tables; the AJAX REV. one restyled
 PAUSE       = opt('PAUSE', 1)          # Start in play: pause menu (AJAX REV.) / plain pause (ORIGINAL)
@@ -115,6 +116,7 @@ RAM_TRSTAGE  = 0x83C32 # word: menu: stage 0-4
 RAM_TRPIDX   = 0x83C34 # word: menu: point index in the stage
 RAM_TRHOLD   = 0x83C36 # word: A+B+C+Start held frames (restart)
 RAM_BLOCKB   = 0x83C38 # word: after a restart, B is ignored until released
+RAM_RKON     = 0x83C3A # word: 1 while the rank HUD text is on screen
 HOLD_FR      = 115     # training restart: A+B+C+Start held this long (2 s at 57.6 Hz)
 TBL          = 0x819DE # the game's table: top score, 20 scores, 20 names, 20 areas ($94C)
 TBL_LEN      = 0x16C   # bytes ($819DE-$81B49)
@@ -542,6 +544,7 @@ def build(rom):
         S('sub', 'AJAX REV.'); S('blank', ' ' * 30)
         for i, t in enumerate(['STAGE', 'POINT', 'WEAPON', 'POWER', 'RULES', 'START']): S('tr%d' % i, t)
         S('boss', 'BOSS'); S('rs2', 'RESTART 2'); S('rs1', 'RESTART 1'); S('rsb', ' ' * 9)
+        S('rank', 'RANK')
         S('trn', ' TRAINING '); S('blank8', ' ' * 8)
         S('ajx', 'AJAX REV. '); S('tpl', 'TOP PLAYERS')
         S('p0', 'RESUME'); S('p1', 'RESTART' if TRAIN else 'TITLE'); S('p2', 'TITLE'); S('d2', '2'); S('d1', '1')
@@ -842,6 +845,7 @@ def build(rom):
                 a.w(0x3039, *abs_l(0x81B7E), 0x0240, 0x0020, 0xE748, 0x8440)   # lsl #3 -> $100; or
                 a.w(0x3602, 0x3239, *abs_l(RAM_PPREV), 0x4641, 0xC641, 0x33C2, *abs_l(RAM_PPREV))
             a.L('pause_hook')
+            if RANKHUD: a.bcc_w(BSR, 'rk_tick')
             a.w(0x0839, 0x0007, *abs_l(0x81CFD)); a.bcc_w(BNE, 'ph_rts')     # title / attract: as before
             a.L('ph_dip')
             a.w(0x0839, 0x0006, *abs_l(0x180009)); a.bcc_s(BNE, 'ph_dip')   # DIP pause, as before
@@ -1174,6 +1178,48 @@ def build(rom):
             a.w(0x303C, 0x009E, 0x4EB9, *abs_l(0x2ED0), 0x303C, 0x00A1, 0x4EB9, *abs_l(0x2ED0))
             a.w(0x08B9, 0x0000, *abs_l(0x81CFD), 0x08B9, 0x0000, *abs_l(0x81D01))
             a.w(0x7210, 0x4EF9, *abs_l(0xF96))                     # moveq #$10,d1 (1P); its bra $2624 returns to our caller
+        if RANKHUD:
+            assert TRAIN, 'uses the progress -> stage table built for training'
+            # top right (rows 0-1, cols 21-27, empty in the stock HUD): "R-S" / "RANK nn", AJAX REV. only, and only
+            # in play (state & $EF = $02 stage start, $04 play, $44 dying). Leaving play erases it, also from the
+            # HUD rows the game saved at $81BB0 ($2BF4, restored by $2C26 later), else it would come back.
+            RK_CELLS = [(c, r) for r in (0, 1) for c in range(21, 28)]
+            def cell(col, row, attr, reg):                      # font code in d<reg>
+                a.w(0x3C3C, attr, 0x4846, 0x3C00 | reg)          # move.w #attr,d6; swap d6; move.w dN,d6
+                a.w(0x33FC, voff(col, row), *abs_l(0x100002), 0x23C6, *abs_l(0x100004))
+            a.L('rk_tick')                                      # top of the scheduler hook, every frame
+            a.w(0x48E7, 0xCE80)                                 # movem.l d0-d1/d4-d6/a0,-(sp)
+            a.w(0x1039, *abs_l(0x81CFD), 0x0200, 0x00EF)
+            a.w(0x0C00, 0x0004); a.bcc_w(BEQ, 'rk_play')
+            a.w(0x0C00, 0x0002); a.bcc_w(BEQ, 'rk_play')
+            a.w(0x0C00, 0x0044); a.bcc_w(BEQ, 'rk_play')
+            a.L('rk_off')
+            a.w(0x4A79, *abs_l(RAM_RKON)); a.bcc_w(BEQ, 'rk_ret')
+            a.w(0x4279, *abs_l(RAM_RKON))
+            for col, row in RK_CELLS:
+                a.w(0x33FC, voff(col, row), *abs_l(0x100002), 0x23FC, 0x7030, 0x002D, *abs_l(0x100004))
+            a.w(0x0839, 0x0000, *abs_l(0x81BAF)); a.bcc_w(BEQ, 'rk_ret')   # HUD rows saved?
+            for col, row in RK_CELLS:
+                a.w(0x23FC, 0x7030, 0x002D, *abs_l(0x81BB0 + row * 120 + col * 4))
+            a.bcc_w(BRA, 'rk_ret')
+            a.L('rk_play')
+            a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'rk_off')
+            a.w(0x33FC, 1, *abs_l(RAM_RKON))
+            a.w(0x3039, *abs_l(0x81D1E), 0x5240, 0x0240, 0x0007)           # round = loop + 1
+            cell(23, 0, 0x7031, 0)
+            a.w(0x7028); cell(24, 0, 0x7031, 0)                            # '-'
+            a.w(0x41F9); a.fix.append(('l', len(a.b), 'tr_stg')); a.l(0)
+            a.w(0x3039, *abs_l(0x81D1C), 0x0C40, 0x0063); a.bcc_w(BLS, 'rk_p')
+            a.w(0x7063)
+            a.L('rk_p')
+            a.w(0x7200, 0x1230, 0x0000, 0x5241)                            # stage = tr_stg[progress] + 1
+            cell(25, 0, 0x7031, 1)
+            pr('rank', 21, 1, 0x7035)
+            a.w(0x7000, 0x3039, *abs_l(0x81D22), 0x80FC, 0x000A)           # divu #10: tens | ones << 16
+            cell(26, 1, 0x7030, 0)
+            a.w(0x4840); cell(27, 1, 0x7030, 0)
+            a.L('rk_ret')
+            a.w(0x4CDF, 0x0173, 0x4E75)                         # movem.l (sp)+,d0-d1/d4-d6/a0
         # strings
         for name, b in strs.items():
             a.L('str_' + name); a.b += b

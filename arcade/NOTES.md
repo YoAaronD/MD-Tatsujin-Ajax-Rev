@@ -461,3 +461,14 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   game over -> title with the HUD restored and the high score untouched; stage 5 BOSS point -> boss ->
   loop wrap -> title; bomb collision restored with the high-score bit set; ORIGINAL identical to stock
   for 59,000 frames.
+
+## Rank on the HUD (trial 21)
+- Rows 0-1, cols 21-27 (empty in the stock HUD): row 0 "R-S" (round = $81D1E + 1, stage = the training
+  progress -> stage table), row 1 "RANK nn" ($81D22, 00-24 = min(24, progress/2 + base)). Palettes $7031
+  (as "1P"), $7035 (as HIGH SCORE), $7030 digits.
+- rk_tick runs first in the scheduler hook ($21E) every frame. Drawn only in play ((state & $EF) = $02,
+  $04 or $44) under AJAX REV.; otherwise erased once, including in the HUD rows the game saved at $81BB0
+  (game over saves rows 0-1 with $2BF4 and restores them with $2C26 on the next screens; without that the
+  text came back on the continue screen, title, attract and score table).
+- MAME: rank 04 -> 09 -> 15 and stage 1-1 -> 1-2 follow the RAM; game over / continue / title / attract /
+  table screens clean; ORIGINAL identical to stock for 59,000 frames.
