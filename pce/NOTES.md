@@ -74,6 +74,24 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   440 (trial D) -> 0. Explosions $19 still heard 9/9, hits $21 17/21, shots mostly drop to the gaps.
 - New code lives in `9:7F00-7F47` (padding $FF before; the driver always maps bank 9 at $6000).
 
+- Playtester on E/F: the partial explosions sound weird. Gap-filling is dropped (MUSIC_PRIORITY = False).
+- Folding both drum parts onto one channel (choke) was measured and rejected: channels 4 and 5 each sound
+  ~70% of the time in every song, a choke would lose ~50% of the drum sound.
+
+### Effects channel (EFFECTS_ON_CH5, EFFECT_PRIORITY, MUTE_MUSIC_CH5; trials G/H)
+- Effect lists $10-$22 are tracks [10, 11] except $1E/$21 [11] and $24/$25 [10]; $23/$28/$29 use all six.
+  Small effects now play their track-11 layer only (list pointer +3), $24/$25 moved to track 11. Six-channel
+  effects unchanged.
+- Priority hook `8:4D8A` -> `9:7F50`: a new effect (id >= $10) is refused while a channel-5 effect with a higher
+  priority plays (`$36F0` = priority of the current one; table at `9:7F82`, ids $10-$29). Shots 1, hit 2,
+  others 3, six-channel 4. Original game: every explosion was cut off by the next shot (shots every 5 frames).
+- Mute hook `8:4E82` -> `9:7F72` (G only): music track 5 always computes volume 0.
+- Measured (stage 1, 1650 frames): channel-4 music lost 600/663 -> 0; explosions now finish unless another
+  explosion replaces them; 65 (red) / 121 (green) shot sounds refused while an explosion plays.
+- Free RAM: `$36C4-$3FFF` is never written after the boot clear.
+- Game-level filter `$E2ED` still keeps only the lowest id per frame, so a shot ($1F/$20) beats a hit ($21)
+  in the same frame. Possible follow-up.
+
 ## Player
 - `$54` lives. `$56` bombs (refilled from `$4B` on respawn). `$57` = respawn grace: the collision test
   `1:4AEB` skips the death while it is nonzero (poke `$57` = 1 for invincible test runs).
@@ -105,6 +123,8 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - Playtester on D-era mix: explosions switch audibly between drums and effect on the shared channel.
 - Trial E (green like red + music priority) CRC32 `C0A2736B`; trial F (green own + music priority, current
   default) CRC32 `F3C21306`.
+- Trial G (effects own channel 5, music ch5 part muted; default) CRC32 `048B8F49`; trial H (effects on channel 5
+  only, music ch5 part plays when no effect) CRC32 `E727BE7C`. Both: green own sound, priority on.
 - Nothing above has been heard on real hardware or a reference emulator yet.
 
 ## Open decisions

@@ -28,9 +28,21 @@ GREEN_ATTEN = 6 + 8              # channel-5 layer, original 6
 # Music priority on the drum channels. Channels 4 and 5 carry the drum kit in every song; the effects share
 # them. Original: an effect takes the channel and the drums drop out until it ends. Ajax Rev.: an effect may
 # only start while the music is silent on that channel, and a new music note on that channel ends the effect.
-MUSIC_PRIORITY = True
+MUSIC_PRIORITY = False           # trials E/F; sounded choppy (effects cut into fragments)
 MUSIC_PRIORITY_CHANNELS = 0x30   # PSG channel bits (4 and 5)
 MUSIC_PRIORITY_MIN_VOL = 1       # music volume (0-31) at or above which an effect may not start
+
+# Effects channel. All small effects play on PSG channel 5 only (their channel-4 layer is dropped, channel-4-only
+# effects move to 5), so the drums on channel 4 are never interrupted. The six-channel effects ($23 $28 $29) stay.
+EFFECTS_ON_CH5 = True
+# Effect priority on channel 5: a new effect may not cut off one with a higher priority (shots can't cut explosions).
+EFFECT_PRIORITY = True
+PRIORITY = {0x1D: 1, 0x1E: 1, 0x1F: 1, 0x20: 1,   # shots (blue start, blue hum, red, green)
+            0x21: 2,                                # enemy hit
+            0x23: 4, 0x28: 4, 0x29: 4}              # six-channel effects; everything else 3
+# Channel 5 belongs to the effects: the music's channel-5 part (toms, hats) is muted all the time, so nothing
+# switches in and out. False = the music's channel-5 part plays whenever no effect is sounding.
+MUTE_MUSIC_CH5 = True
 
 FREE_BANK9 = 0x7F00              # 9:7EFE-7FFF is $FF padding (no references); used for new driver code
 
@@ -131,7 +143,66 @@ def build(src):
 
     if MUSIC_PRIORITY:
         add_music_priority(r)
+    if EFFECTS_ON_CH5:
+        move_effects_to_ch5(r)
+    if EFFECT_PRIORITY or MUTE_MUSIC_CH5:
+        add_effect_channel_code(r)
     return bytes(src), bytes(r.d), r
+
+def sound_list_ptr(r, sid):
+    a = phys(8, 0x5223 + 2 * sid)
+    return r.d[a] | r.d[a + 1] << 8
+
+def move_effects_to_ch5(r):
+    for sid in range(0x10, 0x2A):
+        p = sound_list_ptr(r, sid)
+        tracks = []
+        q = p
+        while r.d[phys(9, q)] < 0x80: tracks.append(r.d[phys(9, q)]); q += 3
+        if tracks == [10, 11]:
+            r.patch(8, 0x5223 + 2 * sid, [p & 0xFF, p >> 8], [(p + 3) & 0xFF, (p + 3) >> 8], 'effect $%02X: channel-5 layer only' % sid)
+        elif tracks == [10]:
+            r.patch(9, p, [10], [11], 'effect $%02X: channel 4 -> 5' % sid)
+
+def add_effect_channel_code(r):
+    a = Asm(FREE_BANK9 + 0x50)
+    PRI = 0x36F0                                 # free RAM (never written after boot): priority of current ch5 effect
+    # prio: replaces 8:4D8A-4D91 (LDY #$FF / STY $0801 / STY $36C3). A = sound id (music < $10).
+    a.label('prio')
+    if EFFECT_PRIORITY:
+        a.db(0xC9, 0x10); a.br(0x90, 'p_go')     # CMP #$10 / BCC go (music)
+        a.db(0x48, 0xAA)                         # PHA / TAX
+        a.abs(0xBD, 'ptab_m10')                  # LDA ptab-$10,X
+        a.br((0x5F, 0xBE), 'p_take')             # BBR5 $BE: no effect on channel 5
+        a.abs(0xCD, PRI); a.br(0xB0, 'p_take')   # CMP current / BCS take
+        a.db(0x68, 0x68, 0x68, 0x60)             # PLA x3 / RTS: drop the request (return from $4D61)
+        a.label('p_take')
+        a.abs(0x8D, PRI)                         # STA current
+        a.db(0x68)                               # PLA
+    a.label('p_go')
+    a.db(0xA0, 0xFF); a.abs(0x8C, 0x0801); a.abs(0x8C, 0x36C3)
+    a.db(0x60)
+    # mvol: replaces 8:4E82-4E88 (SEC / SBC $3669,X / BPL / CLA). Music track 5 always at volume 0.
+    a.label('mvol')
+    a.db(0x38); a.abs(0xFD, 0x3669); a.br(0x10, 'm_ok'); a.db(0x62)
+    a.label('m_ok')
+    if MUTE_MUSIC_CH5:
+        a.db(0xE0, 0x05); a.br(0xD0, 'm_ret')    # CPX #5
+        a.br((0xFF, 0xBD), 'm_ret')              # BBS7 $BD: effect pass
+        a.db(0x62)                               # CLA
+    a.label('m_ret')
+    a.db(0x60)
+    a.label('ptab')
+    a.labels['ptab_m10'] = a.labels['ptab'] - 0x10
+    for sid in range(0x10, 0x2A): a.db(PRIORITY.get(sid, 3))
+    code = a.done()
+    assert a.org + len(code) <= 0x8000
+    r.patch(9, a.org, b'\xFF' * len(code), code, 'effect channel code')
+    p = a.labels['prio']
+    r.patch(8, 0x4D8A, [0xA0, 0xFF, 0x8C, 0x01, 0x08, 0x8C, 0xC3, 0x36], [0x20, p & 0xFF, p >> 8] + [0xEA] * 5, 'effect start -> priority')
+    if MUTE_MUSIC_CH5:
+        m = a.labels['mvol']
+        r.patch(8, 0x4E82, [0x38, 0xFD, 0x69, 0x36, 0x10, 0x01, 0x62], [0x20, m & 0xFF, m >> 8] + [0xEA] * 4, 'music volume -> mvol')
 
 def add_music_priority(r):
     a = Asm(FREE_BANK9)
