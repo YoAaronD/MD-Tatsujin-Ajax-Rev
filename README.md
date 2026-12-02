@@ -89,7 +89,7 @@ Set **RULES: ORIGINAL** in Options to turn every Ajax Rev. gameplay change off a
 - kyledlester for beta testing and support :flex emoji:
 - Andy at Mercy for the Tatsujin inspired work
 
-##Note on AI usage## 
+## Note on AI usage
 
 Many, many hours were spent by me in planning, sprite work, research, play testing, and poring over Assembly during this project. Hundreds of hours were spent playing Mega Drive Tatsujin over many years, also by me, though unknowingly in relation to this project throughout that time. Most of the work of reverse engineering the game and writing the 68000 patch code was done with the assistance of AI tooling. Every build of the game was play tested by me, often to completion, and every change was made at my direction. 
 
