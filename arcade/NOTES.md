@@ -332,6 +332,40 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   over the skull ("too on the nose"), the tall star and the bubble ring. Mock-up: art/score_table_mockup.png
   (left panel).
 
+## Title menu, options, RULES switch (trial 14)
+- Push-start screen (credit in): set up at $EEE, then every frame $F42 (credit line) / $F46-$F59 (ONLY ONE
+  PLAYER or ONE OR TWO PLAYER, reprinted every frame) / $F5A-$F80 Start check ($F66 move.w ($81B7E),d0;
+  andi.w #$60). Branch targets from elsewhere: $F42 ($D7C, $E26), $F5A ($D80, $10B8).
+- Hooks: $F66 jsr menu_tick (returns the Start bits the original should see: $20 = GAME START,
+  $40 = 2P start passes through, else 0). $F46-$F59 -> jsr mn_who (skips the ONE PLAYER line while the
+  menu is open) + bra.s $F5A; the 12 bytes left at $F4E/$F54 hold two jmp stubs for the hitbox wrappers.
+- Text layer: VRAM offset $3000 + col*$40 + (39 - row) via $100002, long attr<<16|char via $100004
+  ($2BB2 does the same from the string table at $30B8: attr, offset, pointer; char bit 15 = yield a frame).
+  Font codes: 0-9, A-Z = 10-35, '.' $26, '-' $28, space $2D. Palettes: $702F orange, $7030 grey.
+- $2BB2 returns with $FF in d0: clear d0 before returning to the Start check (closing the menu with B
+  started a game once because of this).
+- Inputs: P1 $81B82 (bit 4 A, 5 B), Start $81B7E bits 5/6; the menu uses just-pressed edges.
+- RAM (cleared by the boot RAM test, so every default is 0): $83C10 page, $83C12 cursor, $83C14 last
+  inputs, $83C16 RULES (1 = ORIGINAL), $83C18 HITBOX HIDE, $83C1A SHIP SPEED - 3. Don't poke RAM before
+  ~frame 600 in MAME tests: the boot RAM test then fails and the game hangs.
+- SHIP SPEED: forced every frame from the marker hook (+$10 speed, +$34 level) under AJAX REV.; the player
+  template ($5E30/$5E54) is no longer patched. The S chip test ($6ADE) is a run-time hook.
+- RULES = ORIGINAL: every hook runs the instructions it replaced (o_* stubs, or copies of $1AF0, $1B36,
+  $6EF8). Chips per level ($6AF8, $68C8, $51E8), S chip ($6ADE) and bomb frame 24 ($6714) became small
+  run-time hooks. The marker hook only draws the ship; the marker slot is cleared at GAME START.
+- The hitbox wrappers no longer hook the shared box tests ($1AF0/$1B36): only the 10 player and bomb call
+  sites ($191E $1946 $1992 $19B4 $19EA $1A1C $1A48 $1A76 $1A98 $1AD2) call them, via the stubs at
+  $F4E/$F54. With entry hooks, ORIGINAL lost one frame to slowdown near frame 39635 of a test run (the
+  shot loops $183C/$18C2 call the box test hundreds of times a frame).
+- Bug found by the stock comparison: the bra.s after the $F46 jsr landed at $F5E (mid-instruction) and
+  skipped `move.w d0,(a4)` to $180004 (the credit count shared with the Z80): the credit came back.
+- MAME checks: the same inputs into stock truxton and this build with RULES = ORIGINAL: identical
+  (position, lives, score, state, progress, power, weapon, speed, credits) for 59,000 frames,
+  invulnerable, through stage 2 and beyond; and for 29,000 frames without invulnerability (game over and
+  attract included). AJAX REV. vs trial 13: identical through two deaths and game over; invulnerable,
+  identical until frame 38094 (trial 13 is one frame slower there: more hook overhead). Menu: open,
+  cursor, every value, B back, B close, GAME START, checked with snapshots.
+
 ## Title logo subtitle (trial 16)
 - The TATSUJIN logo is text-layer tiles drawn by $2C58 (Japan: one 28x12 block from offset $3064, tiles
   $15D0+, palette 2, rows 3-14). Callers: $E10 (attract title), $F04 (push-start screen), $47B8, $4926.

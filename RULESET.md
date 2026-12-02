@@ -27,7 +27,7 @@ collecting S; focus replaced it), a last-life power boost.
 | P chips per power level | 3 | 5 | done | trial | todo |
 | Chip carriers | 3 of every 5 P-chip carriers drop a P chip (about 5 carriers per level, the original's pace); the other 2 drop a speed chip, so no carrier is empty. Other carriers unchanged | every time | done | trial | todo |
 | Chip stock once maxed | uncapped, as in the original (a cap of 6 with a 5000 bonus at full was tried; the playtester saw no reason to cap). The HUD shows up to 10 | uncapped | done | n/a (no stock in the arcade original: chips after max give 5000) | todo |
-| Ship speed | chosen in Options (SHIP SPEED 1-5 = the original's five levels 13/17/22/29/38, default 3 = 22); the ship stays at that speed all game, and every S chip is a 5000 point item | 13, rising with S chips | done | trial (fixed 22; the Options row comes with the menu) | todo |
+| Ship speed | chosen in Options (SHIP SPEED 1-5 = the original's five levels 13/17/22/29/38, default 3 = 22); the ship stays at that speed all game, and every S chip is a 5000 point item | 13, rising with S chips | done | trial: fixed, OPTIONS SHIP SPEED 1-5 (default 3 = 22); S chips = 5000 | todo |
 | Top speed | replaced by the SHIP SPEED option (a fixed 29 cap was tried first and approved, then superseded) | 38 | done (via SHIP SPEED) | trial (via ship speed) | todo |
 | Useless carrier items | a weapon item of your own colour becomes a P chip while a P chip is still usable; otherwise the game's 5000 bonus. (Turning useless S and P chips into bombs was tried: far too many bombs) | 5000 bonus | done | trial | todo |
 | Bombs at start | 3 | 3 | done | n/a (already 3) | todo |
@@ -56,9 +56,9 @@ hit-count measurement once made blue look strongest when it was the weakest.
 
 | Feature | Design | MD | Arcade | PCE |
 |---|---|---|---|---|
-| Title subtitle | "AJAX REV." under the logo, title screen only (on every screen it clashed) | done | todo (no console title menu: mock up first) | todo |
-| Title menu | GAME START / TRAINING / MUSIC / OPTIONS | done | ? (button code on the title, or test menu) | todo |
-| Options | RULES (AJAX REV. / ORIGINAL), HITBOX (SHOW / HIDE), SHIP SPEED (1-5), MUSIC TEMPO; the copyright lines hide while Options is open | done | todo | todo |
+| Title subtitle | "AJAX REV." under the logo, title screen only (on every screen it clashed) | done | trial: "AJAX REV." tucked under the logo's right edge on every title logo (attract title, push-start screen), both rules | todo |
+| Title menu | GAME START / TRAINING / MUSIC / OPTIONS | done | trial: 1P Start on the push-start screen (credit in) opens GAME START / OPTIONS (TRAINING, MUSIC when built); A or Start confirms, B goes back a page (B on the first page closes the menu) | todo |
+| Options | RULES (AJAX REV. / ORIGINAL), HITBOX (SHOW / HIDE), SHIP SPEED (1-5), MUSIC TEMPO; the copyright lines hide while Options is open | done | trial: RULES (AJAX REV. / ORIGINAL), HITBOX (SHOW / HIDE), SHIP SPEED (1-5, default 3); left/right or A changes; kept until power-off. No MUSIC TEMPO (n/a) | todo |
 | Training | choose stage, respawn point (or boss), weapon, power, rules; hold A+B+C+Start 2 s to restart (countdown shown); B ignored after a restart until released | done | todo | todo |
 | Pause menu | dimmed game, see-through text: RESUME (2, 1 countdown), MUSIC TEMPO, RESTART STAGE, TITLE (keeps options); nothing collides while paused | done | todo (the game has a DIP pause to build on) | todo |
 | Rank on the HUD | ROUND / STAGE / RANK(nn), 01-24, under AJAX REV. rules | done | todo (mock up on the vertical HUD) | todo |
