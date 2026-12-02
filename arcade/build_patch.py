@@ -130,13 +130,19 @@ SAVE_BGPAL   = 0x82800 # $800 bytes: background palettes while paused
 SAVE_SPPAL   = 0x83000 # $800 bytes: sprite palettes
 SAVE_TEXT    = 0x83800 # text rows under the pause menu: 8 rows x 30 longs = 960 bytes (to $83BC0)
 
-# music player: (sound command, name, ALL length in frames at 57.61 Hz). Looping tracks: 2 loops; one-shots:
-# last note + 1.5 s. Measured from MAME WAVs (loop = exact repeat of the waveform, NOTES.md).
-MU_TRACKS = [(0x01, 'STAGE 1', 50.030), (0x02, 'STAGE 2', 61.879), (0x05, 'STAGE 3', 42.130),
-             (0x04, 'STAGE 4', 53.321), (0x03, 'STAGE 5', 57.929), (0x06, 'BOSS', 36.864),
-             (0x1B, 'MISS', -2.34), (0x1D, 'GAME OVER', -2.38), (0x21, 'CONTINUE', -13.58),
-             (0x1E, 'NAME ENTRY', -34.23), (0x1C, 'LAUNCH', -15.80)]
-def mu_len(sec): return round((2 * sec if sec > 0 else -sec + 1.5) * 57.61)
+# music player: (sound commands, official name, ALL length in seconds). Names and order as the 1989 album
+# (Toaplan Game Music Scene One; arcade VGM pack): BRAVE MAN~FAR AWAY is one piece, queued $1C + $01 as the
+# game does at the first spawn ($59A2), so Brave Man runs straight into Far Away
+# (the driver starts $01 21.11 s after $1C). Looping tracks: 2 loops;
+# one-shots: last note + 1.5 s. Measured from MAME WAVs (loop = exact repeat of the waveform, NOTES.md).
+LOOP = {0x01: 50.030, 0x02: 61.879, 0x05: 42.130, 0x04: 53.321, 0x03: 57.929, 0x06: 36.864}
+MU_TRACKS = [((0x1C, 0x01), 'BRAVE MAN', 21.11 + 2 * LOOP[0x01]), ((0x02,), 'SALLY', 2 * LOOP[0x02]),
+             ((0x05,), 'HOPE', 2 * LOOP[0x05]), ((0x04,), 'FRIEND', 2 * LOOP[0x04]),
+             ((0x03,), 'UNKNOWN', 2 * LOOP[0x03]), ((0x06,), 'CRISIS', 2 * LOOP[0x06]),
+             ((0x1D,), 'RECOLLECTION', 2.38 + 1.5), ((0x1E,), 'DOWN FALL', 34.23 + 1.5),
+             ((0x21,), 'AGAIN', 13.58 + 1.5)]
+def mu_len(sec): return round(sec * 57.61)
+MU_W = max(len(t[1]) for t in MU_TRACKS)
 
 ORIG_CRC = {'b65_11.7k': 0x1A62379A, 'b65_10.7l': 0xAFF5195D,
             'b65_04.20c': 0x8C6FF461, 'b65_03.20b': 0x58B1350B, 'b65_02.20ab': 0x1DD55161, 'b65_01.20a': 0xE974937F}
@@ -746,8 +752,7 @@ def build(rom):
             a.L('mt_mu')
             a.w(0x4A79, *abs_l(RAM_MUPLAY)); a.bcc_s(BEQ, 'mu_in')          # ALL: next track at the length
             a.w(0x4A79, *abs_l(RAM_MUALL)); a.bcc_s(BEQ, 'mu_in')
-            a.w(0x5279, *abs_l(RAM_MUCNT))
-            a.w(0x3239, *abs_l(RAM_MUTRK), 0xD241)
+            a.w(0x3239, *abs_l(RAM_MUTRK), 0xD241)                  # (MUCNT counts in the vblank IRQ)
             a.w(0x41F9); a.fix.append(('l', len(a.b), 'mu_lens')); a.l(0)
             a.w(0x3230, 0x1000, 0xB279, *abs_l(RAM_MUCNT)); a.bcc_s(BHI, 'mu_in')   # length > count: not yet
             a.w(0x5279, *abs_l(RAM_MUTRK), 0x0C79, NMU, *abs_l(RAM_MUTRK)); a.bcc_s(BCS, 'mu_nw')
@@ -798,6 +803,7 @@ def build(rom):
             a.w(0x3239, *abs_l(RAM_MUTRK), 0x7000)
             a.w(0x41F9); a.fix.append(('l', len(a.b), 'mu_ids')); a.l(0)
             a.w(0x1030, 0x1000, 0x33C0, *abs_l(0x81B98))            # move.b 0(a0,d1.w),d0; move.w d0,($81B98)
+            a.w(0x1030, 0x1000 + NMU, 0x33C0, *abs_l(0x81B9A))     # second command (0 = none: the queue's end)
             a.w(0x46DF)                                             # move (sp)+,sr
             a.w(0x33FC, 1, *abs_l(RAM_MUPLAY), 0x4279, *abs_l(RAM_MUCNT), 0x4E75)
             a.L('mu_stop')
@@ -920,7 +926,7 @@ def build(rom):
                 sel_attr(i); pr('mu%d' % i, 5, row)
                 if t == 'TRACK':
                     a.w(0x41F9); a.fix.append(('l', len(a.b), 'str_mtrk')); a.l(0)
-                    a.w(0x3C39, *abs_l(RAM_MUTRK), 0xCCFC, 11, 0xD0C6)     # a0 += track * 11
+                    a.w(0x3C39, *abs_l(RAM_MUTRK), 0xCCFC, MU_W + 1, 0xD0C6)   # a0 += track * (width + 1)
                     a.w(0x383C, voff(17, row)); a.bcc_w(BSR, 'mn_pr')
                 if t == 'MODE':
                     a.w(0x4A79, *abs_l(RAM_MUALL)); a.bcc_s(BNE, 'mv_ma')
@@ -951,6 +957,12 @@ def build(rom):
             P_ROW0 = 15
             a.L('irq_col')
             a.w(0x4EB9, *abs_l(0x2F40))
+            if MUSIC:   # music player ALL: frames since the track started. Counted here, not in menu_tick: the
+                        # title/demo cycle behind the menu skips its Start check ($F5A) for ~60 frames per screen change
+                a.w(0x0C79, 4, *abs_l(RAM_MENU)); a.bcc_s(BNE, 'ic_m')
+                a.w(0x4A79, *abs_l(RAM_MUALL)); a.bcc_s(BEQ, 'ic_m')
+                a.w(0x5279, *abs_l(RAM_MUCNT))
+                a.L('ic_m')
             a.w(0x4A79, *abs_l(RAM_PAUSED)); a.bcc_s(BNE, 'ic_x')
             a.w(0x4EB9, *abs_l(0x1800))
             a.L('ic_x'); a.w(0x4E75)
@@ -1346,8 +1358,8 @@ def build(rom):
         a.L('str_pnum'); a.b += b''.join(enc('%-4d' % (i + 1))[:4] + b'\xff' for i in range(12))    # 5 bytes each
         a.L('str_weap'); a.b += b''.join(enc(w) for w in ('RED  ', 'GREEN', 'BLUE '))            # 6 bytes each
         if MUSIC:
-            a.L('str_mtrk'); a.b += b''.join(enc('%-10s' % t[1]) for t in MU_TRACKS)              # 11 bytes each
-            a.L('mu_ids'); a.b += bytes(t[0] for t in MU_TRACKS)
+            a.L('str_mtrk'); a.b += b''.join(enc(t[1].ljust(MU_W)) for t in MU_TRACKS)
+            a.L('mu_ids'); a.b += bytes(t[0][0] for t in MU_TRACKS) + bytes((t[0] + (0,))[1] for t in MU_TRACKS)
             if len(a.b) & 1: a.b += b'\x00'
             a.L('mu_lens')
             for t in MU_TRACKS: assert mu_len(t[2]) < 0x8000; a.w(mu_len(t[2]))

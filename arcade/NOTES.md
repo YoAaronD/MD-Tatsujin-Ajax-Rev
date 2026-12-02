@@ -482,10 +482,16 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   $1B 2.5 s ($51E2, death), $1D 2.5 s ($B08, game over), $20 2 s; $08-$27 short effects; $07, $28-$3F silent.
   $9E / $A1 / $A2 / $C0+n = control (stop / fade), not measured yet.
 - Official names (PC Engine pack / OST): $1C Brave Man, $01 Far Away, $02 Sally, $05 Hope (stage 3),
-  $04 Friend (stage 4), $03 Unknown (stage 5), $06 Crisis, likely $1D Recollection. The player uses the MD's
-  functional labels for parity. $21 is the continue screen ($4922, called from game over at $BB6, logo + countdown).
+  $04 Friend (stage 4), $03 Unknown (stage 5), $06 Crisis, likely $1D Recollection.
+  $21 is the continue screen ($4922, called from game over at $BB6, logo + countdown).
+  Arcade VGM pack / 1989 album (Toaplan Game Music Scene One, tracks 21-29): Credit ($20), Brave Man~Far Away,
+  Sally, Hope, Friend, Unknown, Crisis, Recollection (game over, $1D), Down Fall ($1E, 0:36), Again ($21, 0:15).
+  The miss jingle $1B has no name there. (The PC Engine sound test swaps Recollection and Down Fall.)
 
 ## Trial 22: music player
+- Playtester chose the official names (suits the arcade). TRACK lists the album's 9 pieces in album order:
+  BRAVE MAN (queues $1C + $01 like the first spawn at $59A2; the driver starts Far Away 21.11 s later, so it is
+  BRAVE MAN~FAR AWAY), SALLY, HOPE, FRIEND, UNKNOWN, CRISIS, RECOLLECTION, DOWN FALL, AGAIN. No MISS / CREDIT.
 - MAIN gains MUSIC (page 4, rows 20-28): TRACK / MODE / PLAY / STOP / EXIT. Left/right change TRACK and MODE;
   A or Start on TRACK / MODE / PLAY plays, on STOP stops, on EXIT (or B anywhere) stops and goes back.
 - Play: ints off, a copy of $2F28 (queue = $FE all-off, rest cleared), the track at $81B98. Direct queue writes,
@@ -496,8 +502,9 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
 - Loops measured from the 8 kHz MAME WAVs by waveform cross-correlation (3 s reference, r 0.94-0.99, same result
   from 4 reference points): 01 50.03 s, 02 61.88, 03 57.93, 04 53.32, 05 42.13, 06 36.86. No intro detected.
   One-shots (first to last sound): 1B 2.34, 1D 2.38, 21 13.58, 1E 34.23, 1C 15.80. ALL length = 2 loops or
-  end + 1.5 s, in frames at 57.61 Hz (mu_lens); RAM $83C3C track, $83C3E ALL, $83C40 playing, $83C42 count.
+  end + 1.5 s, in frames at 57.61 Hz (mu_lens), counted in the vblank hook (irq_col) while ALL is on: the
+  title/demo cycle skips the $F5A Start check (so menu_tick) for ~60 frames at each screen change, the IRQ only ~2; RAM $83C3C track, $83C3E ALL, $83C40 playing, $83C42 count.
 - MAME checks: menu -> MUSIC -> STAGE 1 plays and runs unbroken across the demo cycle's screen changes
-  (queue log: nothing else queued); ALL from NAME ENTRY (count poked) -> LAUNCH -> wraps to STAGE 1 at the
-  measured lengths; B stops ($FE) and the demo's own sounds resume on the main page. RULES = ORIGINAL vs stock
+  (queue log: nothing else queued); BRAVE MAN queues $1C, $01 and Far Away follows; ALL advances at the
+  table length (+2 frames) and wraps; B stops ($FE) and the demo's own sounds resume on the main page. RULES = ORIGINAL vs stock
   truxton: identical for 60,000 frames including the sound queue words.
