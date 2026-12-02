@@ -371,3 +371,29 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   $15D0+, palette 2, rows 3-14). Callers: $E10 (attract title), $F04 (push-start screen), $47B8, $4926.
   $2C8E (the block loop) is also called from $304C, so only $2C58-$2C61 is patched: jmp logo_wrap, which
   runs a copy of $2C58-$2CAF and then prints "AJAX REV." at row 14, col 18 (grey). Shown under both rules.
+
+## Pause (trial 17)
+- Scheduler loop $1C4-$23E: $21E-$231 was the DIP pause (skipped on the title, $81CFD bit 7; DSWB bit 6
+  read straight from $180009 in a busy loop). Now jsr pause_hook + bra.s $232: same DIP pause, plus
+  Start (edge) when $81CFD = 4. ORIGINAL: plain pause until Start again. AJAX REV.: menu.
+- One stack: the scheduler runs on SP $82000 and the tasks (incl. the flow task $21, which blocks in
+  $26C2 frame waits on the title) are plain jsr calls from it. Code at the scheduler level must not
+  yield.
+- Frame wait while paused: like $26C2, write 1 to $140002 (the vblank IRQ acks with 0 and stays off
+  until re-armed), then wait for $819D6. Inputs keep updating (the IRQ copies them).
+- The vblank IRQ runs collisions: $17C bsr $2F40 / bsr $1800 -> jsr irq_col, which skips $1800 while
+  RAM_PAUSED ($83C1C). Without this a bomb would keep damaging enemies during the pause.
+- Dimming: palette RAM is not refreshed by the game each frame, so it is saved and halved in place
+  ($144000 background except text palettes $2F/$30, $146000 sprites; (w >> 1) & $3DEF) and copied back.
+  Text rows 13-20 are saved from VRAM (readable via $100004, as $2C18 does) and restored.
+- RAM for the saves: $82800-$83BFF (never read or written after the boot RAM test, MAME map with read
+  and write taps). $82000-$827FF is NOT free: task 2 (stage scroll, $2042) reads a pointer table at
+  $82000 written during boot. The first pause build saved palettes there and crashed at the next stage
+  load (the attract demo after TITLE). Write-only maps that start after boot miss this.
+- TITLE: jsr $C6A (the game's own "everything off": tasks 1-$21 killed, object RAM $80000-$818BB
+  cleared, sprites off), sound commands $9E/$A1 (as the game-over path $B8C), bclr #0 of $81CFD and
+  $81D01 (as $B9C), then jmp $9CA (where game over enters the title, $BCA); its bra $2624 recreates the
+  flow task and returns to the scheduler. Credits are untouched.
+- MAME checks: pause/menu/cursor/RESUME countdown/B resume with snapshots; palettes after resume equal
+  to before (except palettes 0 and 23, which the game animates); TITLE -> title -> coin -> new game runs;
+  ORIGINAL plain pause; ORIGINAL still identical to stock truxton for 59,000 frames.

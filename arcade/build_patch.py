@@ -55,6 +55,7 @@ BOMB_GUARD  = opt('BOMB_GUARD', 1)     # invincible from launch to the end of th
 BOMB_FRAMES = opt('BOMB_FRAMES', 0x48) # bomb object lifetime; original $40 (64). +12.5% like the MD (48 -> 54)
 HITBOX      = opt('HITBOX', 1)         # 14 px disc instead of the 22x23 px box (bullets and bodies)
 HIT_RADIUS  = opt('HIT_RADIUS', 0x0380) # disc radius in position units (8.8; 1.0 = 2 screen px): 7 px
+PAUSE       = opt('PAUSE', 1)          # Start in play: pause menu (AJAX REV.) / plain pause (ORIGINAL)
 MENU        = opt('MENU', 1)           # title menu on the push-start screen: GAME START / OPTIONS
 MARKER      = opt('MARKER', 1)         # hitbox marker (style A): weapon-coloured core in a dome
 MARKER_SLOT = 240                      # FCU sprite slot, never used by the game (NOTES.md); higher slots are drawn in front, the ship is 229
@@ -95,6 +96,14 @@ RAM_PREVIN   = 0x83C14 # word: last frame's menu inputs (edge detection)
 RAM_RULES    = 0x83C16 # word: 0 = AJAX REV., 1 = ORIGINAL         (settings: 0 = default,
 RAM_HIDE     = 0x83C18 # word: 0 = HITBOX SHOW, 1 = HIDE             kept until power-off)
 RAM_SPEED    = 0x83C1A # word: SHIP SPEED - 3 (-2 .. +2)
+RAM_PAUSED   = 0x83C1C # word: 1 while paused (the vblank IRQ skips collisions)
+RAM_PPREV    = 0x83C1E # word: last frame's Start / pause-menu inputs
+RAM_PCUR     = 0x83C20 # word: pause menu cursor
+# $82800-$83BFF: never read or written after the boot RAM test (MAME map, two loops). NOT $82000-$827FF:
+# the stage-scroll task reads a pointer table at $82000 (task 2, $2042), written during boot.
+SAVE_BGPAL   = 0x82800 # $800 bytes: background palettes while paused
+SAVE_SPPAL   = 0x83000 # $800 bytes: sprite palettes
+SAVE_TEXT    = 0x83800 # text rows under the pause menu: 8 rows x 30 longs = 960 bytes (to $83BC0)
 
 ORIG_CRC = {'b65_11.7k': 0x1A62379A, 'b65_10.7l': 0xAFF5195D,
             'b65_04.20c': 0x8C6FF461, 'b65_03.20b': 0x58B1350B, 'b65_02.20ab': 0x1DD55161, 'b65_01.20a': 0xE974937F}
@@ -503,6 +512,7 @@ def build(rom):
         for i, t in enumerate(MAIN): S('m%d' % i, t)
         for i, t in enumerate(OPTS): S('o%d' % i, t)
         S('sub', 'AJAX REV.'); S('blank', ' ' * 30)
+        S('p0', 'RESUME'); S('p1', 'TITLE'); S('d2', '2'); S('d1', '1')
         S('v_ajax', 'AJAX REV.'); S('v_orig', 'ORIGINAL '); S('v_show', 'SHOW'); S('v_hide', 'HIDE')
         def lea_a0(name): a.w(0x41F9); a.fix.append(('l', len(a.b), 'str_' + name)); a.l(0)
         def pr(name, col, row, attr=None):                      # attr None: d5 already set
@@ -659,6 +669,132 @@ def build(rom):
         a.w(0x7014)
         a.L('mr_1')
         a.w(0x4EB9, *abs_l(0x2BB2), 0x4E75)
+        if PAUSE:
+            assert MENU, 'the pause menu uses the title-menu print helpers'
+            # ---- pause. $21E-$231 of the scheduler loop was the DIP pause (DSWB bit 6, not on the title):
+            # jsr pause_hook keeps it, and adds Start (edge) in normal play ($81CFD = 4).
+            # The vblank IRQ runs collisions ($17C bsr $2F40 / bsr $1800): irq_col skips $1800 while paused,
+            # so nothing collides (a bomb would keep hitting otherwise).
+            P_ROWS = (13, 21)                                       # text rows saved/restored (13-20)
+            assert SAVE_TEXT + (P_ROWS[1] - P_ROWS[0]) * 30 * 4 <= RAM_FOCUS, 'pause text save overruns our RAM'
+            P_ITEMS = ['RESUME', 'TITLE']
+            P_ROW0 = 15
+            a.L('irq_col')
+            a.w(0x4EB9, *abs_l(0x2F40))
+            a.w(0x4A79, *abs_l(RAM_PAUSED)); a.bcc_s(BNE, 'ic_x')
+            a.w(0x4EB9, *abs_l(0x1800))
+            a.L('ic_x'); a.w(0x4E75)
+            def wait_frame():                                       # as the main loop's own wait ($26C2):
+                a.w(0x33FC, 0x0001, *abs_l(0x140002), 0x46FC, 0x2300)  # re-arm the vblank IRQ (it acks with 0)
+                a.w(0x4279, *abs_l(0x819D6))
+                lab = 'wf%d' % len(a.b)
+                a.L(lab); a.w(0x4A79, *abs_l(0x819D6)); a.bcc_s(BEQ, lab)
+            def edges():                                            # d3 = just pressed: P1 bits 0-6, $100 Start
+                a.w(0x3439, *abs_l(0x81B82), 0x0242, 0x007F)
+                a.w(0x3039, *abs_l(0x81B7E), 0x0240, 0x0020, 0xE748, 0x8440)   # lsl #3 -> $100; or
+                a.w(0x3602, 0x3239, *abs_l(RAM_PPREV), 0x4641, 0xC641, 0x33C2, *abs_l(RAM_PPREV))
+            a.L('pause_hook')
+            a.w(0x0839, 0x0007, *abs_l(0x81CFD)); a.bcc_w(BNE, 'ph_rts')     # title / attract: as before
+            a.L('ph_dip')
+            a.w(0x0839, 0x0006, *abs_l(0x180009)); a.bcc_s(BNE, 'ph_dip')   # DIP pause, as before
+            a.w(0x48E7, 0xFFFE)                                     # movem.l d0-d7/a0-a6,-(sp)
+            edges()
+            a.w(0x0C39, 0x0004, *abs_l(0x81CFD)); a.bcc_w(BNE, 'ph_x')      # normal play only
+            a.w(0x0803, 0x0008); a.bcc_w(BEQ, 'ph_x')               # Start just pressed?
+            a.w(0x33FC, 1, *abs_l(RAM_PAUSED))
+            a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BEQ, 'ph_menu')
+            # ORIGINAL: plain pause until Start again
+            a.L('ph_plain')
+            wait_frame(); edges()
+            a.w(0x0803, 0x0008); a.bcc_s(BEQ, 'ph_plain')
+            a.bcc_w(BRA, 'ph_go')
+            # AJAX REV.: dim, menu
+            a.L('ph_menu')
+            a.w(0x41F9, *abs_l(0x144000), 0x43F9, *abs_l(SAVE_BGPAL))   # save + dim bg palettes
+            a.L('ph_bg')
+            a.w(0x3010, 0x32C0)                                     # move.w (a0),d0; move.w d0,(a1)+
+            a.w(0x3208, 0xEA49, 0x0241, 0x003F)                     # d1 = palette number ((a0 & $FFFF) >> 5 & $3F)
+            a.w(0x0C41, 0x002F); a.bcc_s(BEQ, 'ph_bgk')             # text palettes $2F/$30 stay bright
+            a.w(0x0C41, 0x0030); a.bcc_s(BEQ, 'ph_bgk')
+            a.w(0xE248, 0x0240, 0x3DEF, 0x3080)                     # lsr #1; andi #$3DEF: half brightness
+            a.L('ph_bgk')
+            a.w(0x5488)                                             # addq.l #2,a0
+            a.w(0xB1FC, *abs_l(0x144800)); a.bcc_s(BCS, 'ph_bg')    # cmpa.l #end,a0
+            a.w(0x41F9, *abs_l(0x146000), 0x43F9, *abs_l(SAVE_SPPAL))   # sprites: all dimmed
+            a.L('ph_sp')
+            a.w(0x3010, 0x32C0, 0xE248, 0x0240, 0x3DEF, 0x30C0)
+            a.w(0xB1FC, *abs_l(0x146800)); a.bcc_s(BCS, 'ph_sp')
+            # save the text rows the menu covers (VRAM is readable through $100004, as $2C18 does)
+            a.w(0x43F9, *abs_l(SAVE_TEXT), 0x3E3C, 0x3000 + (39 - P_ROWS[0]))     # d7 = offset col 0
+            a.w(0x7C00 | (P_ROWS[1] - P_ROWS[0] - 1))               # moveq #rows-1,d6
+            a.L('ph_sr')
+            a.w(0x3A07, 0x781D)                                     # move.w d7,d5; moveq #29,d4
+            a.L('ph_sc')
+            a.w(0x33C5, *abs_l(0x100002), 0x22F9, *abs_l(0x100004), 0x0645, 0x0040)
+            a.w(0x51CC); a.fix.append(('w2', len(a.b), 'ph_sc')); a.w(0)
+            a.w(0x5347)                                             # subq.w #1,d7: next row down
+            a.w(0x51CE); a.fix.append(('w2', len(a.b), 'ph_sr')); a.w(0)
+            a.w(0x4279, *abs_l(RAM_PCUR))
+            a.L('ph_draw')
+            for row in range(P_ROWS[0], P_ROWS[1]): pr('blank', 0, row, GREY_A)
+            for i, t in enumerate(P_ITEMS):
+                a.w(0x3A3C, GREY_A, 0x0C79, i, *abs_l(RAM_PCUR)); a.w(0x6604, 0x3A3C, ORANGE_A)
+                pr('p%d' % i, (30 - len(t)) // 2, P_ROW0 + 2 * i)
+            a.L('ph_loop')
+            wait_frame(); edges()
+            a.w(0x0803, 0x0005); a.bcc_w(BNE, 'ph_resume')          # B: back to the game
+            a.w(0x0803, 0x0000); a.bcc_s(BEQ, 'ph_nu')
+            a.w(0x5379, *abs_l(RAM_PCUR)); a.bcc_w(BPL, 'ph_draw')
+            a.w(0x33FC, len(P_ITEMS) - 1, *abs_l(RAM_PCUR)); a.bcc_w(BRA, 'ph_draw')
+            a.L('ph_nu')
+            a.w(0x0803, 0x0001); a.bcc_s(BEQ, 'ph_nd')
+            a.w(0x5279, *abs_l(RAM_PCUR), 0x0C79, len(P_ITEMS), *abs_l(RAM_PCUR)); a.bcc_w(BCS, 'ph_draw')
+            a.w(0x4279, *abs_l(RAM_PCUR)); a.bcc_w(BRA, 'ph_draw')
+            a.L('ph_nd')
+            a.w(0x0243, 0x0110); a.bcc_w(BEQ, 'ph_loop')            # A / Start: confirm
+            a.w(0x0C79, P_ITEMS.index('TITLE'), *abs_l(RAM_PCUR)); a.bcc_w(BEQ, 'ph_title')
+            a.L('ph_resume')
+            a.bcc_w(BSR, 'ph_restore')
+            for digit in (2, 1):                                    # 2, 1 countdown over the restored game
+                a.w(0x41F9); a.fix.append(('l', len(a.b), 'str_d%d' % digit)); a.l(0)
+                a.w(0x383C, voff(14, 13), 0x3A3C, ORANGE_A); a.bcc_w(BSR, 'mn_pr')
+                a.w(0x3E3C, 29)                                     # moveq won't do: 30 frames each
+                lab = 'cd%d' % digit
+                a.L(lab); wait_frame(); a.w(0x51CF); a.fix.append(('w2', len(a.b), lab)); a.w(0)
+            a.bcc_w(BSR, 'ph_text_back')                            # put the digit's cell back
+            a.L('ph_go')
+            edges()                                                 # don't let the confirm press fire later
+            a.w(0x4279, *abs_l(RAM_PAUSED))
+            a.L('ph_x')
+            a.w(0x4CDF, 0x7FFF)                                     # movem.l (sp)+,d0-d7/a0-a6
+            a.L('ph_rts')
+            a.w(0x4E75)
+            # TITLE: what the game does after a game over without a name entry ($9B8-$9F0: objects off,
+            # screen reset, state $0080/$0000, the flow task restarted), from this same scheduler level
+            a.L('ph_title')
+            a.bcc_w(BSR, 'ph_restore')
+            a.w(0x4279, *abs_l(RAM_PAUSED))
+            a.w(0x4CDF, 0x7FFF)
+            a.w(0x4EB9, *abs_l(0xC6A))                              # tasks 1-$21 off, object RAM cleared, sprites off
+            a.w(0x303C, 0x009E, 0x4EB9, *abs_l(0x2ED0))             # sound commands of the game-over path ($B8C)
+            a.w(0x303C, 0x00A1, 0x4EB9, *abs_l(0x2ED0))
+            a.w(0x08B9, 0x0000, *abs_l(0x81CFD), 0x08B9, 0x0000, *abs_l(0x81D01))   # as $B9C-$BA4
+            a.w(0x4EF9, *abs_l(0x9CA))                              # where the game-over path enters ($BCA); its bra $2624 returns to our caller
+            a.L('ph_restore')                                       # palettes and text back
+            a.w(0x41F9, *abs_l(0x144000), 0x43F9, *abs_l(SAVE_BGPAL), 0x323C, 0x03FF)
+            a.L('pr_p'); a.w(0x30D9); a.w(0x51C9); a.fix.append(('w2', len(a.b), 'pr_p')); a.w(0)
+            a.w(0x41F9, *abs_l(0x146000), 0x43F9, *abs_l(SAVE_SPPAL), 0x323C, 0x03FF)
+            a.L('pr_q'); a.w(0x30D9); a.w(0x51C9); a.fix.append(('w2', len(a.b), 'pr_q')); a.w(0)
+            a.L('ph_text_back')
+            a.w(0x43F9, *abs_l(SAVE_TEXT), 0x3E3C, 0x3000 + (39 - P_ROWS[0]), 0x7C00 | (P_ROWS[1] - P_ROWS[0] - 1))
+            a.L('pt_r')
+            a.w(0x3A07, 0x781D)
+            a.L('pt_c')
+            a.w(0x33C5, *abs_l(0x100002), 0x23D9, *abs_l(0x100004), 0x0645, 0x0040)
+            a.w(0x51CC); a.fix.append(('w2', len(a.b), 'pt_c')); a.w(0)
+            a.w(0x5347)
+            a.w(0x51CE); a.fix.append(('w2', len(a.b), 'pt_r')); a.w(0)
+            a.w(0x4E75)
         # strings
         for name, b in strs.items():
             a.L('str_' + name); a.b += b
@@ -897,6 +1033,10 @@ def build(rom):
               struct.pack('>HIH', 0x4EB9, a.labels['mn_who'], 0x600C) +
             (struct.pack('>HIHI', 0x4EF9, a.labels['hb_boxbox'], 0x4EF9, a.labels['hb_point']) if HITBOX else b'\x4e\x71' * 6),
             'title menu: no ONE PLAYER line over it (+ hitbox jmp stubs at $F4E/$F54)')
+        if PAUSE:
+            patch(rom, 0x17C, '6100 2DC2 6100 167E', jsr_nop(a.labels['irq_col'], 8), 'pause: no collisions while paused (vblank IRQ)')
+            patch(rom, 0x21E, '0839 0007 0008 1CFD 660A 0839 0006 0018 0009 66F6',
+                  struct.pack('>HIH', 0x4EB9, a.labels['pause_hook'], 0x6000 | (0x232 - 0x226)) + b'\x4e\x71' * 6, 'pause: Start in play (DIP pause kept)')
         patch(rom, 0x2C58, '303C 3064 223C 7002 15D0', struct.pack('>HI', 0x4EF9, a.labels['logo_wrap']) + b'\x4e\x71' * 2, 'title logo: AJAX REV. under it')
         patch(rom, 0xF66, '3039 0008 1B7E', struct.pack('>HI', 0x4EB9, a.labels['menu_tick']), 'title menu: push-start screen reads Start')
     if SHIP_SPEED:
