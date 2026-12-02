@@ -317,3 +317,17 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   flame tip: $50/$43 (HP 96/64) die in 2-3 frames, $4B/$4D (176/224) burn down in ~1000-1300
   frames (the tip only touches on $50 frames: 1 hit / 6 frames there); off: no damage. 45k frames
   of normal play clean.
+
+## Score table and training (decided 2026-12-02, not built yet)
+- Anti-cheat: a game started from Training starts at 0, never enters the score table, asks no name,
+  never updates the HIGH SCORE on the HUD, shows TRAINING during play, and its last boss returns to
+  the training menu (no ending). (Proposed; playtester agreed to the direction, confirm the ending part.)
+- Separate 20-entry table per rules; ORIGINAL keeps Taito's table untouched. The HUD HIGH SCORE
+  follows the table of the current rules.
+- Ajax Rev. table must be recognisable even with the title cropped out: dark purple background
+  (~14,6,30), pink headers + "TOP PLAYERS", cyan ranks, white scores, "AJAX REV." in the bomb
+  palette's green (72,232,152, half brightness for the shading), on the title row.
+- Behind the table: bomb frames 06 + 08 (the two wide-star frames) drawn together so they form an X,
+  dimmed (~18% brightness, own darkened sprite palette), centred on the table. Playtester picked this
+  over the skull ("too on the nose"), the tall star and the bubble ring. Mock-up: art/score_table_mockup.png
+  (left panel).
