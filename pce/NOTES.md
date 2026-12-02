@@ -1,0 +1,83 @@
+# PC Engine reverse-engineering notes
+
+Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1FFF).
+
+## ROM
+- `Tatsujin (Japan) (En).pce`, 512 KB ($80000), no copier header, CRC32 `A6088275`, SHA-1 `dda768075fbf8c0624e2c1f217b1092513b1c942`.
+  Taito 1992, licensed from Toaplan. English text.
+- Reset vector $E000 (bank 0 at MPR7). IRQ1 (VDC) $E0A9, IRQ2/timer/NMI all $E07F (RTI): the timer is unused,
+  so the sound driver runs from vblank.
+- Blank runs (physical offsets), not yet proven unused: $1367E-$137FF (386 x $FF) and $13EFE-$13FFF (258)
+  in bank 9 (= $767E / $7EFE while the sound driver runs), $0BDDE-$0BFFF (546, bank 5), $1D6E0-$1DFFF
+  (2336, bank $0E), and many $00/$FF runs in banks $30-$3F.
+
+## Memory map in play
+- MPR0 $FF (I/O), MPR1 $F8 (RAM, zero page $2000, stack $2100), MPR7 bank 0 (fixed).
+- `$E2CB`: maps banks A..A+4 into MPR2-MPR6 ($4000-$DFFF), A stored in $04. Sound driver uses A = 8
+  (banks 8-12 at $4000-$DFFF).
+
+## Vblank handler $E0A9
+- Raster IRQ path $E080. Joypad read at $E0F0: $05 = held (high nibble directions, low nibble buttons),
+  $0F = newly pressed. Run+Select = soft reset ($E132).
+- `$E310` (bank 8 mapped): posts the frame's queued effect ($7B, $FF = none) to the driver, then runs the driver.
+- `$A2` bit 7: built-in CPU meter (sets BG colour 0 at a raster line). Debug leftover.
+
+## Sound
+- **PlaySound `$E2ED`** (fixed bank, A = id): id < $10 = music, sent at once to the driver.
+  Effects (id >= $10): the lowest id requested this frame wins and waits in `$7B` until vblank.
+  `$E2DC` = stop all sound.
+- Driver in bank 8. `$4CFD` request: music -> `$B8`, effects -> ring `$B9-$BC` (4 slots). `$4D61` takes one
+  request per frame. `$4E01` = per-frame update.
+- Sound table `$5223` (bank 8): 2 bytes per id -> list of 3-byte entries (track, data ptr), ended by a byte >= $80.
+  Data pointers may be in bank 9 ($6000-$7FFF).
+- 12 tracks: 0-5 music, 6-11 effects. Track n and track n+6 share PSG channel n. `$515F` = channel bit per track.
+  `$BD` = active music tracks (bit 7 = "now updating effect tracks"), `$BE` = active effect tracks.
+  While an effect track is on, the music track of that channel keeps running silently (shadow volume
+  `$36B7,X`, shadow frequency `$3699,X*2`) and is restored when the effect ends (`$5103`).
+- `$36C2` = $FF blocks new effects (set by a music command, e.g. during the launch jingle).
+- Track data: notes $00-$53, $54 = rest, $60-$7F = noise (`$0807` = $80 | n&$1F), $80-$BF = length from table
+  `$5277` (0,1,2,3,4,6,8,12,16,24,32,48,64,96,128,192 frames), $C0-$EF set balance/flags, $F0-$FF commands
+  (table `$4FCD`): F0 envelope, F1 waveform, **F2 volume attenuation (`$3669,X`; volume = envelope - nn)**,
+  F3 transpose, F4/F5 loop count/loop back, F6/F7 call/return, F8 jump, F9 fine tune, FB/FC hold flags, FF end of track.
+- When an effect starts, its tracks' attenuation is zeroed (`$4DA6`) and the PSG main volume set to $FF.
+- Ids: $01-$0A music (6 tracks each). Effects $10-$29: almost all use tracks 10+11 (PSG channels 4 and 5);
+  $1E/$21/$26/$27 track 11 only, $24/$25 track 10 only, $23/$28/$29 all six effect tracks.
+
+### Why the music gets drowned out (measured in pcesim, stage 1, 40 s holding fire)
+- Shot = effect **$1F**, requested every 5 frames. Two layers: tone on channel 4 (`9:7415`, `F2 04`, 8 frames)
+  and noise on channel 5 (`9:7427`, `F2 07`, 9 frames). Each new shot restarts them, so channels 4 and 5 are
+  held by effects about 75% of the time (1822 and 1862 of 2400 frames) while firing.
+- Effect volume on those channels: about 25-27 (tone) and 22-24 (noise) out of 31. Music channels run at about 21.
+- Stage 1 music layout: channels 0-2 melody/harmony (290-660 Hz), channel 3 bass, channel 4 drums (noise) plus
+  fills, channel 5 fills and some noise. The shot never takes the melody or bass; it is too loud and it mutes
+  the drums.
+- Other effects: $19 (hits/explosions, tracks 10+11), $21 (track 11). Death/big effects ($23, $28, $29) take
+  all six channels.
+
+## Player
+- `$54` lives. `$56` bombs (refilled from `$4B` on respawn). `$57` = respawn grace: the collision test
+  `1:4AEB` skips the death while it is nonzero (poke `$57` = 1 for invincible test runs).
+- Death: `1:4B19` stops all sound, sets player sprite `$2200` = $32, `$2230` = $68. Respawn `1:57F9`.
+- Button II = shot (auto repeat every 5 frames when held), I = bomb.
+
+## Tools
+- `tools/dis6280.py`: HuC6280 disassembler. `--cov` mode disassembles what pcesim executed, at the logical
+  address it ran at (`out/full.dis`, regenerate from `pcesim.coverage()`).
+- `tools/pcesim`: headless PC Engine (see its docstring): frames, pad, RAM peek/poke, save states, PC hit
+  counts, breakpoint log, RAM write log, PSG register log and channel state, screenshots, MP4 clips with audio.
+  PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
+
+## Status
+- Trial A "soft shot": both shot layers 8 steps (12 dB) quieter. CRC32 `D06AF58B`.
+- Trial B "drums back" (current default): shot keeps only its noise layer, 6 steps (9 dB) quieter; channel 4
+  stays with the music. CRC32 `D79C08F8`.
+- Nothing above has been heard on real hardware or a reference emulator yet.
+
+## Open decisions
+- Shot sound: A, B, or a mix; whether to make it an option (music/effects balance in OPTIONS, per RULESET).
+- Check other stages' music layout (which channels carry melody) before settling on B.
+- Other loud effects ($19 explosions) may need the same treatment.
+
+## Backlog
+- RULESET items (controls, chips, speed, bombs, hitbox, menus).
+- Find free RAM outside the game-start clear for options.

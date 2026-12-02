@@ -5,3 +5,4 @@
 *.zip
 /out/
 __pycache__/
+*.pce

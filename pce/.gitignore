@@ -1,0 +1,5 @@
+out/
+rom/
+*.pce
+tools/pcesim/libpcesim.so
+__pycache__/
