@@ -50,6 +50,16 @@ original board.
 In the menus A or Start confirms, B goes back. **OPTIONS → RULES: ORIGINAL** turns every Ajax Rev. change
 off (and uses the original score table).
 
+## Playing it in MAME
+
+Stock MAME (0.227 or newer) with your untouched `truxton.zip`: put the three files from `release/mame/`
+(`tatsujin_ajax_rev.lua`, `tatsujin_ajax_rev_hi.bin`, `tatsujin_ajax_rev_patch.txt`) in one folder and run
+
+    mame truxton -autoboot_script "C:\path\to\tatsujin_ajax_rev.lua"
+
+The script patches the loaded ROMs in memory and supplies the extra 256 KB of program, so MAME shows no
+checksum warning. It is built from the same patch as the `.mra`.
+
 ## Building
 Release: `scripts/release.sh truxton.zip` writes `release/Tatsujin Ajax Rev.mra` (commit it only for a
 build the playtester has approved). Trial builds: `NAME='Tatsujin Ajax Rev. (trial N)' python3 build_patch.py truxton.zip build`.
