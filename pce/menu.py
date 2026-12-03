@@ -59,6 +59,17 @@ TRACKS = [(0x02, 'STAGE 1', 21 + 2 * 3040, 1), (0x03, 'STAGE 2', 1061 + 2 * 3760
           (0x09, 'GAME OVER', 200 + 90, 0), (0x0A, 'CONTINUE', 904 + 90, 0),
           (0x08, 'ENDING', 2224 + 90, 0), (0x01, 'LAUNCH', 960, 0)]
 
+# Training: the game's own respawn points (area = stage * 20 + section, as in the restart table 0:F637 and the
+# start area $4D -> $53). Measured in pcesim: every area in the table started from $4D, grouped by the start
+# position it lands on ($78/$79 after the stage build); the last of each stage is the boss restart (BOSS).
+TRAIN_POINTS = [[0, 1, 3, 5, 8, 10, 13], [21, 23, 25, 26, 28, 30, 32, 35, 37],
+                [44, 46, 47, 48, 49, 50, 51, 53, 55], [61, 63, 64, 65, 68, 72, 74],
+                [80, 81, 84, 86, 89, 91, 93, 97]]
+TRAM = 0x3BE0                     # training RAM (kept through the game): see TR_* below
+TR = dict(INTRAIN=TRAM + 0, TRSPAWN=TRAM + 1, TRAREA=TRAM + 2, TRWPN=TRAM + 3, TRPOW=TRAM + 4, TRCNT=TRAM + 5,
+          BLOCKB=TRAM + 6, TRSTG=TRAM + 7, TRPT=TRAM + 8, TRCUR=TRAM + 9, TRCNTV=TRAM + 10, TRVLO=TRAM + 11,
+          TRVHI=TRAM + 12)                # TRAM + 13: countdown patterns loaded ($A5), build_patch
+
 SUB = 'A J A X   R E V .'
 SUB_X = 7 * 8 + 5                 # pixel x of the first letter: centres the text on the logo (x 127.5)
 
@@ -138,6 +149,18 @@ def build_menu(rom, org, s):
         data['s_pl%d' % i] = rec(26, 4, line)
     data['s_noplay'] = rec(26, 4, ' ' * 24)
     data['m_one'] = chars('ONE') + [0xFF]; data['m_all'] = chars('ALL') + [0xFF]
+    data['s_thead'] = rec(16, (32 - 15) // 2, 'T R A I N I N G')
+    data['s_tprompt'] = rec(28, (32 - 28) // 2, '< > CHANGE  I START  II BACK')
+    for i, l in enumerate(['STAGE', 'POINT', 'WEAPON', 'POWER', 'RULES']):
+        data['s_tl%d' % i] = rec(18 + 2 * i, 3, l.ljust(13))
+    for i in range(5): data['ts_%d' % i] = chars(str(i + 1)) + [0xFF]
+    for si, pts in enumerate(TRAIN_POINTS):
+        for j in range(len(pts)):
+            data['tp%d_%d' % (si, j)] = chars('BOSS' if j == len(pts) - 1 else '%02d' % (j + 1)) + [0xFF]
+    for i, w in enumerate(['RED', 'GREEN', 'BLUE']): data['tw_%d' % i] = chars(w) + [0xFF]
+    t = list(rom[0xF637 - 0xE000:0xF637 - 0xE000 + 100])
+    for si, pts in enumerate(TRAIN_POINTS):
+        for a in pts: assert a in t and a // 20 in (si, si + 1), (si, a)
     labels = ['LEVEL', 'EXTEND', 'RULES', 'HITBOX', 'SHIP SPEED']
     for i, l in enumerate(labels):
         data['s_l%d' % i] = rec(18 + 2 * i, 3, l.ljust(13))
@@ -167,9 +190,10 @@ def build_menu(rom, org, s):
            'M_DIR = $%04X' % (RAM + 6), 'M_ROW = $%04X' % (RAM + 7), 'M_SEL = $%04X' % (RAM + 9),
            'M_MCUR = $%04X' % (RAM + 10), 'M_TRK = $%04X' % (RAM + 11), 'M_MODE = $%04X' % (RAM + 12),
            'M_PLAY = $%04X' % (RAM + 13), 'M_CL = $%04X' % (RAM + 14), 'M_CH = $%04X' % (RAM + 15),
-           'NTRK = %d' % len(TRACKS), 'PLAYSND = $E2ED',
+           'NTRK = %d' % len(TRACKS), 'PLAYSND = $E2ED', 'RULESV = $%04X' % s['RAM_RULES'],
            'BUF = $%04X' % (RAM + 0x10), 'GLR = $%04X' % (RAM + 0x190), 'NSUB = %d' % nsub,
            'TILEV = $%04X' % TILE_VRAM, 'TLEN = %d' % len(tdata), 'RARROW = $%02X' % tn['>']]
+    src += ['%s = $%04X' % (k, v) for k, v in TR.items()]
     src.append(ASM)
     # tables
     rows_src = [18, 19, 20, 22, 24, 27]; rows_dst = [20, 21, 22, 24, 26, 28]
@@ -193,6 +217,22 @@ def build_menu(rom, org, s):
     src.append('play_hi: .db ' + ','.join('>s_pl%d' % i for i in range(len(TRACKS))))
     tbl('trk_id', [t[0] for t in TRACKS]); tbl('trk_lo', [t[2] for t in TRACKS]); tbl('trk_hi', [t[2] >> 8 for t in TRACKS])
     tbl('trk_loop', [t[3] for t in TRACKS])
+    src.append('tl_lo: .db ' + ','.join('<s_tl%d' % i for i in range(5)))
+    src.append('tl_hi: .db ' + ','.join('>s_tl%d' % i for i in range(5)))
+    src.append('tvs: .dw ' + ','.join('ts_%d' % i for i in range(5)))
+    for si, pts in enumerate(TRAIN_POINTS):
+        src.append('tvp%d: .dw %s' % (si, ','.join('tp%d_%d' % (si, j) for j in range(len(pts)))))
+    src.append('tvw: .dw tw_0,tw_1,tw_2')
+    src.append('tvn: .dw ts_0,ts_1,ts_2')
+    src.append('tri_alo: .db <TRSTG,<TRPT,<TRWPN,<TRPOW,<RULESV')
+    src.append('tri_ahi: .db >TRSTG,>TRPT,>TRWPN,>TRPOW,>RULESV')
+    src.append('tri_cnt: .db 5,0,3,3,2')
+    src.append('tri_vlo: .db <tvs,0,<tvw,<tvn,<vt2'); src.append('tri_vhi: .db >tvs,0,>tvw,>tvn,>vt2')
+    src.append('tp_vlo: .db ' + ','.join('<tvp%d' % i for i in range(5)))
+    src.append('tp_vhi: .db ' + ','.join('>tvp%d' % i for i in range(5)))
+    tbl('tp_n', [len(p) for p in TRAIN_POINTS])
+    base = [sum(len(p) for p in TRAIN_POINTS[:i]) for i in range(5)]
+    tbl('tp_base', base); tbl('tp_area', [a for p in TRAIN_POINTS for a in p])
     for i, vl in enumerate(vals):
         src.append('vt%d: .dw %s' % (i, ','.join('v%d_%d' % (i, j) for j in range(len(vl)))))
     for k, v in data.items():
@@ -211,6 +251,8 @@ menu:
     JSR gfx_load
     JSR snap_rows
     STZ M_CUR
+    STZ INTRAIN             ; back on the title: no training game running
+    STZ TRCNT
     LDA PHYS
     AND #$0B
     STA M_PREV              ; a button still held from before does not count as a press
@@ -249,9 +291,13 @@ act_btn:
     CMP #2
     BEQ go_mus
     CMP #3
-    BNE loop                ; TRAINING: not built yet
+    BEQ go_opt
+    JSR training            ; carry set: start the training game
+    BCS start_tr
+    JMP t_redraw
+go_opt:
     JSR options
-    BRA t_redraw
+    JMP t_redraw
 go_mus:
     JSR music
     JMP t_redraw
@@ -266,6 +312,9 @@ idle:
     STA EXITC
     BRA leave
 start:
+    STZ $4D                 ; normal game: stage 1 from the start
+    STZ INTRAIN
+start_tr:
     STZ EXITC
 leave:
     JSR clear_rows
@@ -931,4 +980,160 @@ dp_none:
     LDA #>s_noplay
     STA PTR+1
     JMP putstr
+
+; ---------------------------------------------------------------- training
+; out: carry set = start a training game ($4D = start area, training flags set), clear = back to the title
+training:
+    LDA #$20
+    STA M_PAL
+    JSR clear_rows
+    JSR draw_sub
+    LDA #$20
+    STA M_PAL
+    LDA #<s_thead
+    STA PTR
+    LDA #>s_thead
+    STA PTR+1
+    JSR putstr
+    LDA #<s_tprompt
+    STA PTR
+    LDA #>s_tprompt
+    STA PTR+1
+    JSR putstr
+    JSR draw_tr
+tr_l:
+    JSR WAITV
+    JSR input
+    LDA M_NEW
+    AND #$02                ; II: back
+    BEQ tr_n2
+    CLC
+    RTS
+tr_n2:
+    LDA M_NEW
+    AND #$09                ; I or Run: start
+    BEQ tr_n3
+    LDX TRSTG
+    LDA tp_base,X
+    CLC
+    ADC TRPT
+    TAX
+    LDA tp_area,X
+    STA $4D
+    STA TRAREA
+    LDA #1
+    STA INTRAIN
+    STA TRSPAWN
+    INC $50                 ; training does not use up a credit
+    SEC
+    RTS
+tr_n3:
+    LDA NEWP
+    AND #$10                ; up
+    BEQ tr_dn
+    DEC TRCUR
+    BPL tr_r
+    LDA #4
+    STA TRCUR
+    BRA tr_r
+tr_dn:
+    LDA NEWP
+    AND #$40                ; down
+    BEQ tr_lr
+    INC TRCUR
+    LDA TRCUR
+    CMP #5
+    BCC tr_r
+    STZ TRCUR
+    BRA tr_r
+tr_lr:
+    LDA #$FF
+    STA M_DIR
+    LDA NEWP
+    AND #$80                ; left
+    BNE tr_ch
+    LDA #$01
+    STA M_DIR
+    LDA NEWP
+    AND #$20                ; right
+    BEQ tr_l
+tr_ch:
+    LDX TRCUR
+    JSR tr_item
+    LDA (PTR)
+    CLC
+    ADC M_DIR
+    BPL tr_c1
+    LDA TRCNTV
+    DEC A
+tr_c1:
+    CMP TRCNTV
+    BCC tr_c2
+    LDA #0
+tr_c2:
+    STA (PTR)
+    LDA TRCUR
+    BNE tr_r
+    STZ TRPT                ; new stage: first point
+tr_r:
+    JSR draw_tr
+    JMP tr_l
+
+; X = row: PTR = its variable, TRCNTV = number of values, TRVLO/HI = its value-string table
+tr_item:
+    LDA tri_alo,X
+    STA PTR
+    LDA tri_ahi,X
+    STA PTR+1
+    LDA tri_cnt,X
+    STA TRCNTV
+    LDA tri_vlo,X
+    STA TRVLO
+    LDA tri_vhi,X
+    STA TRVHI
+    CPX #1
+    BNE ti_d
+    LDY TRSTG               ; POINT: depends on the stage
+    LDA tp_n,Y
+    STA TRCNTV
+    LDA tp_vlo,Y
+    STA TRVLO
+    LDA tp_vhi,Y
+    STA TRVHI
+ti_d:
+    RTS
+
+draw_tr:
+    LDX #0
+dr_l:
+    PHX
+    LDA #$20
+    STZ M_SEL
+    CPX TRCUR
+    BNE dr_p
+    LDA #$40
+    INC M_SEL
+dr_p:
+    STA M_PAL
+    LDA tl_lo,X
+    STA PTR
+    LDA tl_hi,X
+    STA PTR+1
+    JSR putstr
+    PLX
+    PHX
+    JSR tr_item
+    LDA (PTR)
+    ASL A
+    TAY
+    LDA TRVLO
+    STA PTR
+    LDA TRVHI
+    STA PTR+1
+    JSR val_at
+    PLX
+    INX
+    CPX #5
+    BNE dr_l
+    RTS
 '''

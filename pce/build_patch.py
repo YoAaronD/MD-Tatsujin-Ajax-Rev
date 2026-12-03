@@ -7,6 +7,7 @@ Every setting sits at the top. Every patch lists its address, the original bytes
 Reverse-engineering notes: pce/NOTES.md.
 """
 import sys, zlib, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 
 # ---------------------------------------------------------------- settings
 NAME = 'Tatsujin Ajax Rev.'
@@ -99,6 +100,8 @@ MENU = True
 # 8 Mbit map linearly, no mapper. Checked in pcesim: with banks $40-$7F filled with $FF the original runs
 # identically (12 saved states across all five stages, bosses and the ending; boot, title and 3 attract demos).
 ROM_BYTES = 0x100000
+TRAIN_HOLD = 120                 # frames to hold I + II + Run for the training restart (2 s)
+CD_VRAM = 0x0E00                 # countdown digit sprite patterns (2 x 64 words; $0C00-$0FFF is never written by the game)
 MENU_BANK = 0x44                 # title menu / Options / music player, at $C000 (banks $40-$44 mapped while it runs)
 
 RAM_CODE = 0x3800                # gameplay code copied into RAM at boot ($36C4-$3FFF is never written after the boot clear)
@@ -217,6 +220,7 @@ def build(src):
     add_ram_loader(r)
     if MENU:
         add_menu(r, src)
+        add_training(r)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
     if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST or SILENT_SHOTS:
@@ -641,6 +645,7 @@ def add_hitbox(r):
     r.patch(MK_PAT_BANK, a.org, b'\xFF' * len(code), code, 'hitbox marker code + pattern (bank $0E padding)')
     r.b0e_pc = a.org + len(code)
     L = a.labels
+    r.mk_labels = dict(L)
     # ---- fixed-bank stub at the sprite renderer: start writes at entry 5 and write the marker first
     s5 = Asm(0xFFCC)
     s5.db(0x43, 0x40, 0x48)                     # TMA #$40 / PHA
@@ -670,6 +675,7 @@ def add_ram_loader(r):
     blob = a.done()
     assert org + len(blob) <= 0xE000
     r.patch(MK_PAT_BANK, org, b'\xFF' * len(blob), blob, 'RAM code loader + image (bank $0E)')
+    r.loader_init = a.labels['init']
     # fixed-bank stub in the dead tail of the original pad routine (0:E125-E134, unreachable since the new controls)
     st = Asm(0xE125)
     st.db(0x43, 0x40, 0x48, 0xA9, MK_PAT_BANK, 0x53, 0x40)     # TMA #$40 / PHA / LDA #$0E / TAM #$40
@@ -708,6 +714,217 @@ def add_menu(r, src):
     r.patch(0, 0xE9E1, orig[:len(sc)], sc, 'title wait loop -> menu')
     # the hidden options screen (Select held at Run) is replaced by the menu's Options
     r.patch(0, 0xEA37, [0xA5, 0x05, 0x29, 0x04, 0xD0, 0x0C], [0xA5, 0x05, 0x29, 0x00, 0xD0, 0x0C], 'no Select+Run options')
+
+def free_tail(r, bank, lo=0xC000):
+    """First free ($FF) address after the last used byte of a bank mapped at lo (2 bytes gap)."""
+    b0 = phys(bank, lo); i = b0 + 0x2000
+    while i > b0 and r.d[i - 1] == 0xFF: i -= 1
+    return lo + (i - b0) + 2
+
+def add_training(r):
+    import menu
+    from asm6280 import assemble
+    T = menu.TR
+    # first spawn of a training game: weapon and power from the Training screen (as the demo does at 1:5825)
+    org = free_tail(r, 5)
+    src = '\n'.join(['%s = $%04X' % (k, v) for k, v in T.items()] + ['''
+sp_hook:
+    LDA $A5
+    BNE sp_demo             ; attract demo: original path (1:5825 stores A in $57)
+    LDA TRSPAWN
+    BEQ sp_skip
+    STZ TRSPAWN
+    LDA TRWPN
+    STA $59                 ; weapon 0 red, 1 green, 2 blue
+    LDA TRPOW
+    STA $5D                 ; power level 0-2
+sp_skip:
+    PLA
+    PLA
+    JMP $582F
+sp_demo:
+    RTS
+'''])
+    code, lab = assemble(src, org)
+    assert org + len(code) <= 0xE000, 'bank 5 full'
+    r.patch(5, org, b'\xFF' * len(code), code, 'training: weapon/power at the first spawn')
+    h = lab['sp_hook']
+    r.patch(1, 0x5821, [0xA5, 0xA5, 0xF0, 0x0A], [0x20, h & 0xFF, h >> 8, 0xEA], 'spawn -> training weapon/power')
+
+    # quick restart: hold I + II + Run for TRAIN_HOLD frames in a training game. Runs every vblank (bank $0E,
+    # after the RAM loader). Countdown "2", "1" in the marker's sprite entry. Restart: stack reset, sound reset
+    # ($E2DC, which also maps banks 1-5 back), then the game start at $E390 (reads $4D). II (bomb) is ignored
+    # after the restart until it is released.
+    org = free_tail(r, 0x0E)
+    pat = countdown_patterns()
+    mk_ld = r.mk_labels['mk_ld']
+    src = '\n'.join(['%s = $%04X' % (k, v) for k, v in T.items()] + [
+        'PHYS = $36F4', 'HOLD = %d' % TRAIN_HOLD, 'INIT = $%04X' % r.loader_init, 'MK_LD = $%04X' % mk_ld,
+        'RULES = $%04X' % RAM_RULES, 'CDL = $%04X' % (menu.TRAM + 13), 'CDV = $%04X' % CD_VRAM, 'CDV2 = $%04X' % (CD_VRAM + 0x40), '''
+vb:
+    JSR INIT
+    LDA BLOCKB
+    BEQ vb_1
+    LDA PHYS
+    AND #$02
+    BNE vb_blk
+    STZ BLOCKB
+    BRA vb_1
+vb_blk:
+    LDA $05
+    AND #$FE                ; game I = bomb
+    STA $05
+    LDA $0F
+    AND #$FE
+    STA $0F
+vb_1:
+    LDA INTRAIN
+    BEQ vb_clr
+    LDA $A5
+    BNE vb_clr
+    LDA PHYS
+    AND #$0B
+    CMP #$0B                ; I + II + Run held
+    BNE vb_clr
+    INC TRCNT
+    LDA TRCNT
+    CMP #HOLD
+    BCS tr_go
+    BBR7 $BD,vb_d           ; paused (sound driver pause bit): the renderer is stopped, draw the digit here
+    JSR cd_load
+    JSR mawr5
+    JSR cd_write
+    LDA #$13                ; SATB: DMA the sprite table again
+    STA $0000
+    STZ $0002
+    LDA #$08
+    STA $0003
+    LDA $03
+    STA $0000
+vb_d:
+    RTS
+vb_clr:
+    STZ TRCNT
+    RTS
+
+tr_go:
+    LDX #$FF
+    TXS
+    LDA #>($E390-1)
+    PHA
+    LDA #<($E390-1)
+    PHA
+    STZ TRCNT
+    LDA #1
+    STA TRSPAWN
+    STA BLOCKB
+    STA $04                 ; $E2DC maps banks 1-5 back from this
+    LDA TRAREA
+    STA $4D
+    CLI
+    JMP $E2DC
+
+; marker entry 5: while the restart is held, a big countdown digit in the middle of the screen instead
+cd_chk:
+    LDA TRCNT
+    BNE cd_on
+    LDA RULES
+    JMP MK_LD+3
+cd_on:
+    JSR cd_load
+    JSR mawr5
+    JMP cd_write
+
+; digit patterns into VRAM once (VRAM $0C00-$0FFF is never written by the game)
+cd_load:
+    LDA CDL
+    CMP #$A5
+    BEQ cl_d
+    LDA #0
+    STA $03
+    STA $0000
+    LDA #<CDV
+    STA $0002
+    LDA #>CDV
+    STA $0003
+    LDA #2
+    STA $03
+    STA $0000
+    TIA cdpat,$0002,256
+    LDA #$A5
+    STA CDL
+cl_d:
+    RTS
+
+mawr5:
+    LDA #0
+    STA $03
+    STA $0000
+    LDA #$14
+    STA $0002
+    LDA #$08
+    STA $0003
+    LDA #2
+    STA $03
+    STA $0000
+    RTS
+
+cd_write:
+    LDA #<(112-8+64)
+    STA $0002
+    LDA #>(112-8+64)
+    STA $0003
+    LDA #<(128-8+32)
+    STA $0002
+    LDA #>(128-8+32)
+    STA $0003
+    LDA TRCNT
+    CMP #HOLD//2
+    LDA #(CDV>>5)&$FF
+    BCC cd_p
+    LDA #(CDV2>>5)&$FF
+cd_p:
+    STA $0002
+    LDA #CDV>>13
+    STA $0003
+    LDA $59
+    AND #$0F
+    ORA #$80
+    STA $0002
+    STZ $0003
+    RTS
+'''] + ['cdpat: .db ' + ','.join('$%02X' % b for b in pat)])
+    code, lab = assemble(src, org)
+    assert org + len(code) <= 0xE000, 'bank $0E full'
+    r.patch(0x0E, org, b'\xFF' * len(code), code, 'training restart + countdown (bank $0E)')
+    v = lab['vb']
+    r.patch(0, 0xE12D, [r.loader_init & 0xFF, r.loader_init >> 8], [v & 0xFF, v >> 8], 'vblank stub -> training check')
+    c = lab['cd_chk']
+    rl = RAM_RULES
+    r.patch(0x0E, mk_ld, [0xAD, rl & 0xFF, rl >> 8], [0x4C, c & 0xFF, c >> 8], 'marker -> countdown check')
+
+def countdown_patterns():
+    """'2' and '1' from the game's font, doubled to 16x16, white (15) with a dark outline (7): 2 sprite patterns."""
+    import menu
+    rom = open(SRC_PATH, 'rb').read()
+    if len(rom) % 0x2000 == 512: rom = rom[512:]
+    out = b''
+    for ch in '21':
+        g = menu.glyph(rom, ord(ch))
+        big = [[1 if g[y // 2][x // 2] else 0 for x in range(16)] for y in range(16)]
+        px = [[0] * 16 for _ in range(16)]
+        for y in range(16):
+            for x in range(16):
+                if big[y][x]: px[y][x] = 15
+                elif any(0 <= y + dy < 16 and 0 <= x + dx < 16 and big[y + dy][x + dx]
+                         for dy in (-1, 0, 1) for dx in (-1, 0, 1)): px[y][x] = 7
+        planes = [[0] * 16 for _ in range(4)]
+        for y in range(16):
+            for x in range(16):
+                for b in range(4):
+                    if px[y][x] >> b & 1: planes[b][y] |= 0x8000 >> x
+        out += bytes(b for pl in planes for w in pl for b in (w & 0xFF, w >> 8))
+    return out
 
 def add_music_priority(r):
     a = Asm(FREE_BANK9)
@@ -759,7 +976,11 @@ def add_music_priority(r):
     r.patch(8, 0x4F40, [0xFF, 0xBD, 0x08, 0xA4, 0xC0, 0xB9, 0x5F, 0x51, 0x1C, 0xC1, 0x36],
             [0x20, k & 0xFF, k >> 8, 0x80, 0x06, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA], 'music note on -> keyon')
 
+SRC_PATH = None
+
 def main():
+    global SRC_PATH
+    SRC_PATH = sys.argv[1]
     src = open(sys.argv[1], 'rb').read()
     orig, out, r = build(src)
     open(sys.argv[2], 'wb').write(out)

@@ -233,7 +233,36 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   (10 s, reset by any press) -> attract demo; no timeout inside Options.
 - Options: LEVEL `$4C`, EXTEND `$48`, RULES `$36F7`, HITBOX `$36FB`, SHIP SPEED `$36F8` ((choice - default) mod 5).
   Left/Right change at once; Up/Down wrap. RAPID dropped (the I button is rapid), EXIT dropped (II backs out).
-- TRAINING is on the menu but does nothing yet.
+- TRAINING: see Training below.
+
+## Training
+- Game start: `$4D` (debug start area, 0 normally) -> `$53` at `0:E394`; area = stage * 20 + section. `0:E3DE`
+  splits it into `$52` (stage 0-4) and the section; section 0 = full stage start (`E432`), else a mid-stage
+  start (`E5B5`, as a continue). If the restart table entry for that area is in another 20-block, the start
+  moves to that block's section 19. The attract demo starts mid-stage the same way (areas `0:E5D7` = 23, 37, 17).
+- Death rewind `0:F538`: area from the scroll position (`$76/$77`), restart = `F637[area]` (or the next entry if
+  they differ by 2+). Start position after the build: `$78/$79`.
+- Training points = every area in `F637`, started from `$4D` in pcesim and grouped by the start position they land
+  on: stage 1 [0 1 3 5 8 10 13], 2 [21 23 25 26 28 30 32 35 37], 3 [44 46-51 53 55], 4 [61 63 64 65 68 72 74],
+  5 [80 81 84 86 89 91 93 97] (7/9/9/7/8). The last of each stage is the boss restart (BOSS): boss music 39 / 16 /
+  24 / 7 / 28 s after the start (the game's own boss restart, not the fight itself). Area 0 = the launch start.
+- Spawn `1:57F9`: on the first spawn the demo sets `$59` weapon (from `$A6`) and `$5D` = 2 at `1:5825`. Hook
+  `1:5821` -> bank 5: in a training game, first spawn only (`TRSPAWN`), `$59` = weapon, `$5D` = power - 1.
+- Screen (menu.py `training`): STAGE / POINT / WEAPON / POWER / RULES (RULES = the Options setting); I or Run
+  starts (sets `$4D`, INTRAIN, TRSPAWN; `INC $50` so the game's `DEC $50` leaves the credits alone), II backs out.
+  GAME START clears `$4D` and INTRAIN; the menu clears INTRAIN on entry. RAM `$3BE0-$3BED` (menu.TR).
+- Quick restart (vblank, bank $0E `vb`, called by the `0:E125` stub instead of the RAM loader, which it calls
+  first): in a training game hold I + II + Run (physical `$36F4` = $0B) for 120 frames: stack reset, `$04` = 1,
+  `$4D` = the point, `JMP $E2DC` (sound reset, banks 1-5 back) with `$E390` (game start) as the return address.
+  Afterwards II (game bomb bit 0 of `$05`/`$0F`) is masked until released (BLOCKB).
+- Countdown: "2" / "1" (font digits doubled, white 15 with outline 7) at VRAM $0E00/$0E40, in the marker's sprite
+  entry 5 at the screen centre. Run pauses the game, which stops the sprite renderer: while `$BD` bit 7 is set
+  (the sound driver's pause bit, set only while paused) the vblank code writes entry 5 itself and re-arms the
+  SAT DMA (reg $13); otherwise the marker routine (`mk_ld` -> `cd_chk`) draws it.
+- pcesim: all 40 points start in the right stage with the right song and the chosen weapon/power; BOSS points
+  reach the boss music; restart from a paused game (countdown 2 -> 1, same point, weapon, power; bomb held
+  through the restart not fired); soft reset clears training; GAME START afterwards = stage 1 with the launch;
+  the combo does nothing in a normal game; demo and 100 s bot play (both rules) unchanged.
 
 ## ROM size
 - The build pads the 4 Mbit original to 8 Mbit (1 MB; banks $40-$7F all $FF). HuCards up to 8 Mbit map linearly.
@@ -306,7 +335,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
-- Build `74952F99` (8 Mbit): release + booster + title menu, Options, music player. Previous menu build `8D5B4BB2`.
+- Build `59B71702` (8 Mbit): release + booster + title menu, Options, music player, Training. Previous: `74952F99` (no Training), `8D5B4BB2`.
 - Booster trial `27F73F90` (release `1AE98198` + BOOSTER).
 - Release `8778C3F3` -> `1AE98198` (the sound hook also stores the current song). Trials: weapon bonus modes
   `2F619CB9`, blue boss HP 85 `F42B2EDD`.
