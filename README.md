@@ -24,22 +24,27 @@ No ROM is included in this repo.
 
 ## Intro
 
-*Tatsujin* (*Truxton* in the West) is a landmark 1988 vertical shooting game from legendary STG house Toaplan. It's got a ton of charm, but it's a hard game to love today. If you didn't grow up on it, that ship may have already sailed. Until now... 
+*Tatsujin* (*Truxton* in the West) is a landmark 1988 vertical shooting game from legendary STG house Toaplan.
 
-The various versions of the game all bring something a bit different to the table, but none moreso than the Mega Drive version. Maybe it's the music which is quirkily fast, maybe it's the color palette that's a bit brighter than the arcade version, maybe it's the max power red weapon which trivializes enemies coming up from behind or on the side of you. It's just an amazing experience. 
+The conventions are familiar for shooting games of the era: Your ship starts out positively crawling. Power-ups slowly trickle in and your ship becomes faster and gradually more powerful. But when you die, it's all gone. This disheartening feeling of starting from zero late in the game is very, very real. Your hitbox is massive (you can take a death if a bullet goes too near the front of your wings in the arcade version, for example) and of course invisible. The only way to practice certain segments of the game is to get there and grind it out the old fashioned way. It's the toughest love there is in STGs. It's got a ton of charm, but it's a hard game to love today. If you didn't grow up on it, that ship may have already sailed. Until now... 
 
-In all versions of Tatsujin, your ship starts out crawling. Power-ups slowly trickle in, but when you die, it's all gone. This disheartening feeling of starting from zero late in the game is very, very real. Your hitbox is massive (you can literally take a death if a bullet goes near the front of your wings, for example) and of course invisible. The only way to practice certain segments of the game is to grind it out the old fashioned way. It's the toughest love there is in STGs.  
+Tatsujin Ajax Rev. keeps everything you love about Tatsujin - the visuals, stages, enemies, bosses, and incredible music. The primary aim was to make it more accessible, but keep a substantial degree of challenge. The following features were implemented with that objective in mind:
 
-Tatsujin Ajax Rev. keeps everything you love about Tatsujin - the visuals, stages, enemies, bosses, and music, but aims to make it more accessible while keeping a substantial degree of challenge:
+- **Focus and rapid shot** Hold A for a more powerful(?) shot that slows the ship for threading bullets, or C for full movement speed rapid fire. 
+- **Pick your speed** Choose one of the original five ship speeds in Options. 
+- **Faster power-ups** 3 P chips per level instead of 5. Every chip carrier drops something useful.
+- **A hitbox you can see** ~60% smaller hitbox (depending on version) with a visual marker in your weapon's color.
+- **Training mode** Start at any stage, checkpoint or boss with any weapon and power level. Hold A+B+C+Start to restart instantly. Of course useful for practicing the original game as well.
+- **Music player** Listen to single tracks, or the soundtrack the whole way through. 
+- **Pause menu** Access options in game.
+- **Real time rank display**
+- **A handful of other gameplay tweaks and balances** 
 
-- **Focus and rapid shot.** Hold A for a more powerful(?) shot that slows the ship for threading bullets (some semblance micrododging in Tatsujin...?), or C for full-speed rapid fire. 
-- **Pick your speed.** Choose one of the original five ship speeds in Options. 
-- **Faster power-ups.** 3 P chips per level instead of 5. Every chip carrier drops something useful.
-- **A hitbox you can see.** ~60% smaller hitbox with a visual marker in your weapon's color.
-- **Music the way it was meant to be heard.** MD Tatsujin soundtrack was famously composed at 50hz. Thus, it sounds like it's on speed when you listen to it on an NTSC system. Choose 50hz or 60hz in the menu, even on the fly.  
-- **Training mode.** Start at any stage, checkpoint or boss with any weapon and power level. Hold A+B+C+Start to restart instantly. Of course useful for practicing the original game as well.
-- **Pause menu, music player and real time rank display.**
-- **A handful of other gameplay tweaks and balances.** 
+Megadrive Exclusive Features:
+- **Music the way it was meant to be heard.** MD Tatsujin soundtrack was famously composed at 50hz. Thus, it sounds like it's on speed when you listen to it on an NTSC system. Choose 50hz or 60hz in the menu, even on the fly in game.  
+
+PC Engine Exclusive Features:
+- **Improved audio mix** The soundtrack was hilariously and painfully broken in the PC Engine version of Tatsujin. The sound effects often take priority of sound channels in the most obnoxious way possible. I dare you to use green in this version at all. The music takes priority in Ajax Rev. 
 
 Set **RULES: ORIGINAL** in Options to turn every Ajax Rev. gameplay change off and go back to original MD mode.
 
