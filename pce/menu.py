@@ -70,6 +70,42 @@ TR = dict(INTRAIN=TRAM + 0, TRSPAWN=TRAM + 1, TRAREA=TRAM + 2, TRWPN=TRAM + 3, T
           BLOCKB=TRAM + 6, TRSTG=TRAM + 7, TRPT=TRAM + 8, TRCUR=TRAM + 9, TRCNTV=TRAM + 10, TRVLO=TRAM + 11,
           TRVHI=TRAM + 12)                # TRAM + 13: countdown patterns loaded ($A5), build_patch
 
+# Pause menu (AJAX REV. rules; ORIGINAL keeps the plain pause). Sprites over the dimmed game: 2 letters per 16x16
+# pattern (top 8 rows), selected item in the orange palette (sprite palette 15), the rest white (14).
+PAUSE_ITEMS = ['RESUME', 'RESTART STAGE', 'TITLE']
+PAUSE_Y = [92, 108, 124]          # screen y of each line
+PZ = dict(PZACT=0x3703, PZCUR=0x3704, PZT=0x3705, PZHID=0x3706, PZPRV=0x3707, PZNEW=0x3708, PZK=0x3709,
+          PZL=0x370A, PZH=0x370B, PZB=0x370C, PZN=0x370E, PZ26=0x370F, PZ27=0x3710, PZBLK=0x3711, PZBLKH=0x3719,
+          PZPAL=0x3728, PZSAT2=0x3770, PZBITS=0x3A00, PZMAP=0x3B00, PZSAT=0x3B40, PZSV=0x3C00, TRAMP=0x3960, PZUSE=0x37E0, PZPW=0x37E2, PZPO=0x37E3)
+PZ_WHITE = [0, mk(7, 5, 7), mk(7, 7, 7), mk(7, 6, 7), mk(7, 5, 7), mk(7, 4, 7), mk(7, 3, 7), mk(1, 1, 1)] + [0] * 7 + [mk(7, 7, 7)]
+PZ_ORANGE = PAL4[:7] + [mk(1, 1, 1)] + [0] * 7 + [mk(7, 7, 7)]
+
+
+def pause_data(rom):
+    """-> (pattern bytes for the unique letter pairs, sprite list [(item, y, x, pattern index)])"""
+    pairs, sprites = [], []
+    for item, (text, y) in enumerate(zip(PAUSE_ITEMS, PAUSE_Y)):
+        x0 = (256 - len(text) * 8) // 2
+        t = text + (' ' if len(text) % 2 else '')
+        for k in range(0, len(t), 2):
+            pr = t[k:k + 2]
+            if pr not in pairs: pairs.append(pr)
+            sprites.append((item, y + 64, x0 + k * 8 + 32, pairs.index(pr)))
+    assert len(pairs) == 10, pairs
+    pats = b''
+    for pr in pairs:
+        planes = [[0] * 16 for _ in range(4)]
+        for c, ch in enumerate(pr):
+            if ch == ' ': continue
+            g = glyph(rom, ord(ch))
+            for y in range(8):
+                for x in range(8):
+                    v = g[y][x]
+                    for b in range(4):
+                        if v >> b & 1: planes[b][y] |= 0x8000 >> (c * 8 + x)
+        pats += bytes(b for pl in planes for w in pl for b in (w & 0xFF, w >> 8))
+    return pats, sprites
+
 SUB = 'A J A X   R E V .'
 SUB_X = 7 * 8 + 5                 # pixel x of the first letter: centres the text on the logo (x 127.5)
 
@@ -111,6 +147,7 @@ def tiles(rom):
 def build_menu(rom, org, s):
     """rom = original ROM bytes; org = load address (bank $0E at $C000); s = dict of RAM addresses/settings."""
     tdata, tn, sub_cells = tiles(rom)
+    pz_pat, pz_spr = pause_data(rom)
     assert TILE0 + len(tdata) // 32 <= 0x100
 
     def chars(text):
@@ -184,7 +221,7 @@ def build_menu(rom, org, s):
     src = ['VDC_AR = $0000', 'VDC_L = $0002', 'VDC_H = $0003',
            'VCE_AL = $0402', 'VCE_AH = $0403', 'VCE_DL = $0404', 'VCE_DH = $0405',
            'REG = $03', 'NEWP = $0F', 'PTR = $26', 'TIM1 = $29', 'TIM2 = $2A', 'EXITC = $2B',
-           'PHYS = $%04X' % s['PHYS'], 'WAITV = $E164',
+           'PHYS = $%04X' % s['PHYS'], 'WAITV = $E164', 'MKLOAD = $%04X' % s['MK_LOADED'],
            'M_CUR = $%04X' % (RAM + 0), 'M_OCUR = $%04X' % (RAM + 1), 'M_PREV = $%04X' % (RAM + 2),
            'M_PAL = $%04X' % (RAM + 3), 'M_NEW = $%04X' % (RAM + 4), 'M_CNT = $%04X' % (RAM + 5),
            'M_DIR = $%04X' % (RAM + 6), 'M_ROW = $%04X' % (RAM + 7), 'M_SEL = $%04X' % (RAM + 9),
@@ -194,7 +231,18 @@ def build_menu(rom, org, s):
            'BUF = $%04X' % (RAM + 0x10), 'GLR = $%04X' % (RAM + 0x190), 'NSUB = %d' % nsub,
            'TILEV = $%04X' % TILE_VRAM, 'TLEN = %d' % len(tdata), 'RARROW = $%02X' % tn['>']]
     src += ['%s = $%04X' % (k, v) for k, v in TR.items()]
+    src += ['%s = $%04X' % (k, v) for k, v in PZ.items()]
+    src += ['MB4 = $%02X' % s['MB4'], 'HOLD = %d' % s['HOLD'], 'NSPR = %d' % len(pz_spr)]
     src.append(ASM)
+    src.append(PAUSE_ASM)
+    src.append('pz_sy: .db ' + ','.join('$%02X' % y for _, y, _, _ in pz_spr))
+    src.append('pz_sx: .db ' + ','.join('$%02X' % x for _, _, x, _ in pz_spr))
+    src.append('pz_sp: .db ' + ','.join('%d' % pi for _, _, _, pi in pz_spr))
+    src.append('pz_si: .db ' + ','.join('%d' % it for it, _, _, _ in pz_spr))
+    src.append('pzpals: .dw ' + ','.join('$%03X' % c for c in PZ_WHITE + PZ_ORANGE))
+    src.append('pzpat: .db ' + ','.join('$%02X' % b for b in pz_pat))
+    src.append('pzcd: .db ' + ','.join('$%02X' % b for b in s['CDPAT']))
+    src.append('bitm: .db 1,2,4,8,16,32,64,128')
     # tables
     rows_src = [18, 19, 20, 22, 24, 27]; rows_dst = [20, 21, 22, 24, 26, 28]
     def tbl(name, vs): src.append('%s: .db %s' % (name, ','.join('$%02X' % (v & 0xFF) for v in vs)))
@@ -318,6 +366,25 @@ start_tr:
     STZ EXITC
 leave:
     JSR clear_rows
+    SEI                     ; VRAM $0C00-$0FFF back from ROM (bank $0A $0800, as at boot): the starfield tiles
+    TMA #$20
+    PHA
+    LDA #$0A
+    TAM #$20
+    LDA #0
+    STA REG
+    STA VDC_AR
+    STZ VDC_L
+    LDA #$0C
+    STA VDC_H
+    LDA #2
+    STA REG
+    STA VDC_AR
+    TIA $A800,VDC_L,$0800
+    PLA
+    TAM #$20
+    CLI
+    STZ MKLOAD              ; marker pattern goes back in when the game draws it
     LDX #0
 rs_l:
     LDA row_slo,X
@@ -1136,4 +1203,910 @@ dr_p:
     CPX #5
     BNE dr_l
     RTS
+'''
+
+PAUSE_ASM = r'''
+; ---------------------------------------------------------------- pause menu
+; from the game's pause (0:E6E6 stub, banks MB4.. mapped): Run pressed while the ship is flying
+pause:
+    LDA RULESV
+    BEQ pz_m
+    JSR $E32C               ; ORIGINAL: the game's own pause loop
+    TII tramp_s,TRAMP,tramp_e-tramp_s
+zpo_l:
+    JSR WAITV
+    JSR TRAMP               ; palette cycling ($E5DA leaves banks $0A-$0E mapped: the trampoline maps ours back)
+    LDA NEWP
+    AND #$08
+    BEQ zpo_l
+    JMP $E33B
+tramp_s:
+    JSR $E5DA
+    LDA #MB4
+    JSR $E2CB
+    RTS
+tramp_e:
+
+pz_m:
+    JSR $E32C               ; sound pause
+    LDA #1
+    STA PZACT
+    LDA PTR
+    STA PZ26
+    LDA PTR+1
+    STA PZ27
+    LDA PHYS
+    AND #$0B
+    STA PZPRV
+    STZ PZCUR
+    STZ PZHID
+    JSR pz_satsave
+    JSR pz_pick
+    JSR pz_dim
+    JSR pz_text
+    JSR pz_draw
+pz_l:
+    JSR WAITV
+    LDA TRCNT               ; training hold (counted in vblank)
+    BEQ pz_nt
+    CMP #HOLD
+    BCC pz_cd
+    JMP pz_trgo
+pz_cd:
+    LDA PZHID
+    BNE pz_cd2
+    JSR pz_hide
+    JSR pz_digits
+    LDA #1
+    STA PZHID
+pz_cd2:
+    LDX #0
+    LDA TRCNT
+    CMP #HOLD//2
+    BCC pz_cd3
+    INX
+pz_cd3:
+    JSR pz_digit
+    BRA pz_l
+pz_nt:
+    LDA PZHID
+    BEQ pz_in
+    STZ PZHID
+    JSR pz_text
+    JSR pz_draw
+pz_in:
+    LDA PZPRV
+    EOR #$FF
+    STA PZNEW
+    LDA PHYS
+    AND #$0B
+    STA PZPRV
+    AND PZNEW
+    STA PZNEW
+    AND #$02                ; II: resume
+    BEQ pz_n2
+    JMP pz_resume
+pz_n2:
+    LDA PZNEW
+    AND #$09                ; I or Run
+    BEQ pz_ud
+    LDA PZCUR
+    BNE pz_n3
+    JMP pz_resume
+pz_n3:
+    CMP #1
+    BNE pz_n4
+    JMP pz_restart
+pz_n4:
+    JMP pz_title
+pz_ud:
+    LDA NEWP
+    AND #$10
+    BEQ pz_dn
+    DEC PZCUR
+    BPL pz_r
+    LDA #2
+    STA PZCUR
+    BRA pz_r
+pz_dn:
+    LDA NEWP
+    AND #$40
+    BEQ pz_l2
+    INC PZCUR
+    LDA PZCUR
+    CMP #3
+    BCC pz_r
+    STZ PZCUR
+pz_r:
+    JSR pz_draw
+pz_l2:
+    JMP pz_l
+
+pz_resume:
+    JSR pz_hide
+    JSR pz_digits
+    LDA #80
+    STA PZT
+zpr_l:
+    JSR WAITV
+    LDX #0
+    LDA PZT
+    CMP #41
+    BCS zpr_d
+    INX
+zpr_d:
+    JSR pz_digit
+    DEC PZT
+    BNE zpr_l
+    JSR pz_restore
+    LDA PHYS
+    AND #$02
+    BEQ zpr_x
+    LDA #1
+    STA BLOCKB              ; II still held: no bomb until it is released
+zpr_x:
+    JMP $E33B               ; sound back on
+
+pz_restart:                 ; from zero at the start of the current stage
+    LDX $52
+    LDA tp_base,X
+    TAX
+    LDA tp_area,X
+    PHA
+    JSR pz_restore
+    STZ TRSPAWN
+    PLA
+    STA $4D
+    BRA pz_go
+pz_trgo:                    ; training hold reached: back to the training point
+    JSR pz_restore
+    STZ TRCNT
+    LDA #1
+    STA TRSPAWN
+    STA BLOCKB
+    LDA TRAREA
+    STA $4D
+pz_go:
+    LDX #$FF
+    TXS
+    LDA #>($E390-1)
+    PHA
+    LDA #<($E390-1)
+    PHA
+    LDA #1
+    STA $04
+    JMP $E2DC               ; sound reset, banks 1-5 back, then the game start
+pz_title:
+    JSR pz_restore
+    LDX #$FF
+    TXS
+    JMP $E371               ; the attract demo's way back to the title
+
+; ---- everything back
+pz_restore:
+    JSR pz_undim
+    JSR pz_satrest
+    JSR pz_blkrest
+    LDA PZ26
+    STA PTR
+    LDA PZ27
+    STA PTR+1
+    STZ PZACT
+    RTS
+
+; ---- VDC helpers (A = low, X = high)
+pz_mawr:
+    LDY #0
+    STY REG
+    STY VDC_AR
+    STA VDC_L
+    STX VDC_H
+    LDY #2
+    STY REG
+    STY VDC_AR
+    RTS
+pz_marr:
+    LDY #1
+    STY REG
+    STY VDC_AR
+    STA VDC_L
+    STX VDC_H
+    LDY #2
+    STY REG
+    STY VDC_AR
+    RTS
+pz_satb:                    ; SAT DMA again (the renderer is stopped while paused)
+    LDA #$13
+    STA REG
+    STA VDC_AR
+    STZ VDC_L
+    LDA #$08
+    STA VDC_H
+    LDA #2
+    STA REG
+    STA VDC_AR
+    RTS
+
+; ---- palettes: halve every colour, keep the dropped low bits (3 per entry) to put them back exactly
+pz_dim:
+    LDX PZPW
+    LDY #0
+    JSR zpal_save
+    LDX PZPO
+    LDY #32
+    JSR zpal_save
+    STZ PZL
+    STZ PZH
+zdm_l:
+    LDA PZL
+    STA VCE_AL
+    LDA PZH
+    STA VCE_AH
+    LDA VCE_DL
+    STA PZB
+    LDA VCE_DH
+    AND #1
+    STA PZB+1
+    LDA PZB
+    AND #1
+    STA PZK
+    LDA PZB
+    LSR A
+    LSR A
+    AND #2
+    ORA PZK
+    STA PZK
+    LDA PZB
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    AND #4
+    ORA PZK
+    STA PZK
+    LDA PZH
+    LSR A
+    LDA PZL
+    ROR A
+    TAY
+    LDA PZL
+    AND #1
+    BEQ zdm_ev
+    LDA PZK
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ORA PZBITS,Y
+    STA PZBITS,Y
+    BRA zdm_w
+zdm_ev:
+    LDA PZK
+    STA PZBITS,Y
+zdm_w:
+    LSR PZB+1
+    ROR PZB
+    LDA PZL
+    STA VCE_AL
+    LDA PZH
+    STA VCE_AH
+    LDA PZB
+    AND #$DB
+    STA VCE_DL
+    STZ VCE_DH
+    INC PZL
+    BEQ zdm_l_h
+    JMP zdm_l
+zdm_l_h:
+    INC PZH
+    LDA PZH
+    CMP #2
+    BEQ zdm_l_x
+    JMP zdm_l
+zdm_l_x:
+    LDX PZPW
+    LDY #0
+    JSR zpal_ours
+    LDX PZPO
+    LDY #32
+    JMP zpal_ours
+
+zpal_addr:                  ; X = sprite palette -> VCE address 256 + X * 16
+    TXA
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA VCE_AL
+    LDA #1
+    STA VCE_AH
+    RTS
+zpal_save:                  ; X = palette, Y = offset in PZPAL
+    JSR zpal_addr
+    LDX #16
+zqs_l:
+    LDA VCE_DL
+    STA PZPAL,Y
+    INY
+    LDA VCE_DH
+    AND #1
+    STA PZPAL,Y
+    INY
+    DEX
+    BNE zqs_l
+    RTS
+zpal_ours:                  ; X = palette, Y = 0 white / 32 orange (offset in pzpals)
+    JSR zpal_addr
+    LDX #16
+zpu_l:
+    LDA pzpals,Y
+    STA VCE_DL
+    INY
+    LDA pzpals,Y
+    STA VCE_DH
+    INY
+    DEX
+    BNE zpu_l
+    RTS
+zpal_back:                  ; X = palette, Y = offset in PZPAL
+    JSR zpal_addr
+    LDX #16
+zqb_l:
+    LDA PZPAL,Y
+    STA VCE_DL
+    INY
+    LDA PZPAL,Y
+    STA VCE_DH
+    INY
+    DEX
+    BNE zqb_l
+    RTS
+
+pz_undim:
+    STZ PZL
+    STZ PZH
+zud_l:
+    LDA PZL
+    STA VCE_AL
+    LDA PZH
+    STA VCE_AH
+    LDA VCE_DL
+    STA PZB
+    LDA VCE_DH
+    AND #1
+    STA PZB+1
+    LDA PZH
+    LSR A
+    LDA PZL
+    ROR A
+    TAY
+    LDA PZBITS,Y
+    LDX PZL
+    PHA
+    TXA
+    AND #1
+    BEQ zud_ev
+    PLA
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    BRA zud_k
+zud_ev:
+    PLA
+zud_k:
+    AND #7
+    STA PZK
+    ASL PZB
+    ROL PZB+1
+    LDA PZK
+    AND #1
+    ORA PZB
+    STA PZB
+    LDA PZK
+    AND #2
+    ASL A
+    ASL A
+    ORA PZB
+    STA PZB
+    LDA PZK
+    AND #4
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ORA PZB
+    STA PZB
+    LDA PZL
+    STA VCE_AL
+    LDA PZH
+    STA VCE_AH
+    LDA PZB
+    STA VCE_DL
+    LDA PZB+1
+    STA VCE_DH
+    INC PZL
+    BEQ zud_l_h
+    JMP zud_l
+zud_l_h:
+    INC PZH
+    LDA PZH
+    CMP #2
+    BEQ zud_l_x
+    JMP zud_l
+zud_l_x:
+    LDX PZPW
+    LDY #0
+    JSR zpal_back
+    LDX PZPO
+    LDY #32
+    JMP zpal_back
+
+; ---- sprite table entries 6.. (NSPR of them) saved / restored
+pz_satsave:                 ; entries 6.. (text goes there) and the last NSPR entries (the game's 6.. move there)
+    LDA #$18
+    LDX #$08
+    JSR pz_marr
+    LDX #0
+zss_l:
+    LDA VDC_L
+    STA PZSAT,X
+    INX
+    LDA VDC_H
+    STA PZSAT,X
+    INX
+    CPX #NSPR*8
+    BNE zss_l
+    LDA #<($0800+(64-NSPR)*4)
+    LDX #>($0800+(64-NSPR)*4)
+    JSR pz_marr
+    LDX #0
+zs2_l:
+    LDA VDC_L
+    STA PZSAT2,X
+    INX
+    LDA VDC_H
+    STA PZSAT2,X
+    INX
+    CPX #NSPR*8
+    BNE zs2_l
+    LDA #<($0800+(64-NSPR)*4)
+    LDX #>($0800+(64-NSPR)*4)
+    JSR pz_mawr
+    LDX #0
+zs3_l:
+    LDA PZSAT,X
+    STA VDC_L
+    INX
+    LDA PZSAT,X
+    STA VDC_H
+    INX
+    CPX #NSPR*8
+    BNE zs3_l
+    RTS
+pz_satrest:
+    LDA #$18
+    LDX #$08
+    JSR pz_mawr
+    LDX #0
+zsr_l:
+    LDA PZSAT,X
+    STA VDC_L
+    INX
+    LDA PZSAT,X
+    STA VDC_H
+    INX
+    CPX #NSPR*8
+    BNE zsr_l
+    LDA #<($0800+(64-NSPR)*4)
+    LDX #>($0800+(64-NSPR)*4)
+    JSR pz_mawr
+    LDX #0
+zr2_l:
+    LDA PZSAT2,X
+    STA VDC_L
+    INX
+    LDA PZSAT2,X
+    STA VDC_H
+    INX
+    CPX #NSPR*8
+    BNE zr2_l
+    JMP pz_satb
+
+; ---- pick 8 pattern blocks (64 words) that nothing on screen uses: mark every block the BAT and the SAT use
+pz_mark:                    ; block PZL (low) / PZH (bit 8)
+    LDA PZL
+    LSR A
+    LSR A
+    LSR A
+    LDY PZH
+    BEQ zmk_1
+    ORA #$20
+zmk_1:
+    TAY
+    LDA PZL
+    AND #7
+    TAX
+    LDA bitm,X
+    ORA PZMAP,Y
+    STA PZMAP,Y
+    RTS
+pz_pick:
+    LDX #63
+zpk_z:
+    STZ PZMAP,X
+    DEX
+    BPL zpk_z
+    LDA #0
+    TAX
+    JSR pz_marr             ; BAT: 64 x 32 words
+    LDA #8
+    STA PZN
+    LDX #0
+zpb_l:
+    LDA VDC_L
+    STA PZL
+    LDA VDC_H
+    AND #7
+    ASL A
+    ASL A
+    ASL A
+    STA PZH
+    LDA PZL
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    ORA PZH
+    TAY
+    LDA PZL
+    LSR A
+    LSR A
+    AND #7
+    PHX
+    TAX
+    LDA bitm,X
+    PLX
+    ORA PZMAP,Y
+    STA PZMAP,Y
+    INX
+    BNE zpb_l
+    DEC PZN
+    BNE zpb_l
+    STZ PZUSE
+    STZ PZUSE+1
+    LDA #0
+    LDX #$08
+    JSR pz_marr             ; SAT: 64 entries
+    LDA #64
+    STA PZN
+zps_l:
+    LDA VDC_L
+    LDA VDC_H
+    LDA VDC_L
+    LDA VDC_H
+    LDA VDC_L               ; pattern: block = word >> 1
+    STA PZL
+    LDA VDC_H
+    AND #3
+    LSR A
+    ROR PZL
+    STA PZH
+    LDA VDC_L               ; attr low: palette in bits 0-3
+    AND #$0F
+    TAX
+    CPX #8
+    BCS zpu_h
+    LDA bitm,X
+    ORA PZUSE
+    STA PZUSE
+    BRA zpu_d
+zpu_h:
+    LDA bitm-8,X
+    ORA PZUSE+1
+    STA PZUSE+1
+zpu_d:
+    LDA VDC_H               ; attr high: bit 0 = 32 wide, bits 4-5 = height
+    STA PZB
+    AND #1                  ; 32 wide: 2 blocks per row
+    INC A
+    STA PZK
+    LDA PZB
+    AND #$30
+    BEQ zps_c
+    ASL PZK
+    CMP #$10
+    BEQ zps_c
+    ASL PZK
+zps_c:
+    JSR pz_mark
+    INC PZL
+    BNE zps_c2
+    INC PZH
+zps_c2:
+    DEC PZK
+    BNE zps_c
+    DEC PZN
+    BNE zps_l
+    LDA #14                 ; text palettes: two sprite palettes nothing on screen uses (15 down)
+    STA PZPW
+    LDA #15
+    STA PZPO
+    LDA #$FF
+    STA PZK
+    LDX #15
+zch_l:
+    CPX #8
+    BCS zch_h
+    LDA bitm,X
+    AND PZUSE
+    BRA zch_t
+zch_h:
+    LDA bitm-8,X
+    AND PZUSE+1
+zch_t:
+    BNE zch_n
+    LDA PZK
+    BPL zch_2
+    STX PZK
+    BRA zch_n
+zch_2:
+    STX PZPW
+    LDA PZK
+    STA PZPO
+    BRA zch_d
+zch_n:
+    DEX
+    BPL zch_l
+zch_d:
+    ; pick: blocks 38 ($0980) up
+    STZ PZN
+    LDA #38
+    STA PZL
+    STZ PZH
+zpp_l:
+    LDA PZL
+    LSR A
+    LSR A
+    LSR A
+    LDY PZH
+    BEQ zpp_1
+    ORA #$20
+zpp_1:
+    TAY
+    LDA PZL
+    AND #7
+    TAX
+    LDA bitm,X
+    AND PZMAP,Y
+    BNE zpp_n
+    LDX PZN
+    LDA PZL
+    STA PZBLK,X
+    LDA PZH
+    STA PZBLKH,X
+    INX
+    STX PZN
+    CPX #8
+    BEQ zpp_s
+zpp_n:
+    INC PZL
+    BNE zpp_l
+    INC PZH
+    LDA PZH
+    CMP #2
+    BNE zpp_l
+zpp_s:
+    LDX #0                  ; save them
+zsv_l:
+    PHX
+    JSR pz_baddr
+    JSR pz_marr
+    PLX
+    PHX
+    JSR pz_sptr
+    LDY #0
+zsv_r:
+    LDA VDC_L
+    STA (PTR),Y
+    INY
+    LDA VDC_H
+    STA (PTR),Y
+    INY
+    BPL zsv_r
+    PLX
+    INX
+    CPX #8
+    BNE zsv_l
+    RTS
+pz_blkrest:
+    LDX #0
+zbl_l:
+    PHX
+    JSR pz_baddr
+    JSR pz_mawr
+    PLX
+    PHX
+    JSR pz_sptr
+    LDY #0
+zbl_r:
+    LDA (PTR),Y
+    STA VDC_L
+    INY
+    LDA (PTR),Y
+    STA VDC_H
+    INY
+    BPL zbl_r
+    PLX
+    INX
+    CPX #8
+    BNE zbl_l
+    RTS
+pz_baddr:                   ; X = slot -> A/X = VRAM address of its block (block * 64)
+    LDA PZBLK,X
+    STA PZB
+    LDA PZBLKH,X
+    STA PZB+1
+    LDA PZB
+    LSR PZB+1
+    ROR A
+    LSR PZB+1
+    ROR A
+    PHA
+    LDA PZB
+    AND #3
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    PLX
+    RTS
+pz_sptr:                    ; X = slot -> PTR = PZSV + slot * 128
+    TXA
+    AND #1
+    BEQ zsp_e
+    LDA #$80
+zsp_e:
+    STA PTR
+    TXA
+    LSR A
+    CLC
+    ADC #>PZSV
+    STA PTR+1
+    RTS
+
+; ---- letter patterns: 8 into the picked blocks, 2 into $0900 / $0940 (never shown by the game)
+pz_text:
+    LDX #0
+ztx_l:
+    PHX
+    JSR pz_baddr
+    JSR pz_mawr
+    PLX
+    PHX
+    TXA                     ; PTR = pzpat + slot * 128
+    LSR A
+    STA PZB
+    LDA #0
+    ROR A
+    CLC
+    ADC #<pzpat
+    STA PTR
+    LDA PZB
+    ADC #>pzpat
+    STA PTR+1
+    LDY #0
+ztx_r:
+    LDA (PTR),Y
+    STA VDC_L
+    INY
+    LDA (PTR),Y
+    STA VDC_H
+    INY
+    BPL ztx_r
+    PLX
+    INX
+    CPX #8
+    BNE ztx_l
+    LDA #$00
+    LDX #$09
+    JSR pz_mawr
+    TIA pzpat+8*128,VDC_L,256
+    RTS
+pz_digits:
+    LDA #$00
+    LDX #$09
+    JSR pz_mawr
+    TIA pzcd,VDC_L,256
+    RTS
+
+; ---- sprites: letters (entries 6..), or one countdown digit (X = 0 "2", 1 "1")
+pz_draw:
+    LDA #$18
+    LDX #$08
+    JSR pz_mawr
+    LDX #0
+zdw_l:
+    LDA pz_sy,X
+    STA VDC_L
+    STZ VDC_H
+    LDA pz_sx,X
+    STA VDC_L
+    STZ VDC_H
+    LDY pz_sp,X             ; pattern index -> address >> 5
+    CPY #8
+    BCC zdw_b
+    TYA
+    SEC
+    SBC #8
+    ASL A
+    CLC
+    ADC #$48                ; $0900 >> 5
+    STA VDC_L
+    STZ VDC_H
+    BRA zdw_a
+zdw_b:
+    LDA PZBLK,Y
+    ASL A
+    STA VDC_L
+    LDA PZBLKH,Y
+    ROL A
+    STA VDC_H
+zdw_a:
+    LDA PZPW
+    LDY pz_si,X
+    CPY PZCUR
+    BNE zdw_p
+    LDA PZPO
+zdw_p:
+    ORA #$80
+    STA VDC_L
+    STZ VDC_H
+    INX
+    CPX #NSPR
+    BNE zdw_l
+    JMP pz_satb
+pz_hide:
+    LDA #$18
+    LDX #$08
+    JSR pz_mawr
+    LDX #NSPR*4
+zhd_l:
+    STZ VDC_L
+    STZ VDC_H
+    DEX
+    BNE zhd_l
+    JMP pz_satb
+pz_digit:                   ; entry 5 (marker / vblank countdown) cleared, digit in entry 6
+    PHX
+    LDA #$14
+    LDX #$08
+    JSR pz_mawr
+    LDX #4
+zdg_z:
+    STZ VDC_L
+    STZ VDC_H
+    DEX
+    BNE zdg_z
+    PLX
+    LDA #<(112-8+64)
+    STA VDC_L
+    STZ VDC_H
+    LDA #<(128-8+32)
+    STA VDC_L
+    STZ VDC_H
+    TXA
+    ASL A
+    CLC
+    ADC #$48
+    STA VDC_L
+    STZ VDC_H
+    LDA PZPW
+    ORA #$80
+    STA VDC_L
+    STZ VDC_H
+    JMP pz_satb
 '''

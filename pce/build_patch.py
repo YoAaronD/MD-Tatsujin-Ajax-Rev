@@ -87,7 +87,10 @@ HITBOX_DY = 2
 RAM_HITBOX_HIDE = 0x36FB         # HITBOX option: 0 = SHOW, 1 = HIDE (marker only)
 RAM_MK_LOADED = 0x36FA           # $A5 once the marker pattern is in VRAM
 MARKER_PNG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'arcade', 'art', 'marker.png')
-MK_VRAM = 0x0C00
+# VRAM $0C00-$0FFF = BG tiles $C0-$FF loaded once at boot (0:E367, from bank $0A $0800): the starfield uses most
+# of them. Tiles $EC-$EF ($0EC0) are never shown in play (pcesim scan of the BAT and SAT from all 40 training
+# points, title, demos, ending), so the marker lives there; only the ending overwrites it (reloaded via the flag).
+MK_VRAM = 0x0EC0
 MK_PAT_BANK, MK_PAT_OFF = 0x0E, 0x16E0   # marker pattern (128 bytes) in bank $0E's $FF tail padding (never executed)                 # $0C00-$0FFF never written by the game (39k frames, title/demo/play)
 # arcade marker index -> ship palette index (0 red / 1 green / 2 blue share this layout; 12/13 = animated flame)
 MK_MAP = {1: 5, 2: 4, 3: 15, 4: 14, 5: 3, 6: 6, 7: 2, 8: 7, 9: 8, 10: 7}
@@ -101,7 +104,7 @@ MENU = True
 # identically (12 saved states across all five stages, bosses and the ending; boot, title and 3 attract demos).
 ROM_BYTES = 0x100000
 TRAIN_HOLD = 120                 # frames to hold I + II + Run for the training restart (2 s)
-CD_VRAM = 0x0E00                 # countdown digit sprite patterns (2 x 64 words; $0C00-$0FFF is never written by the game)
+CD_VRAM = 0x0900                 # countdown digit sprite patterns (2 x 64 words): $0900-$097F is never shown in the whole game
 MENU_BANK = 0x44                 # title menu / Options / music player, at $C000 (banks $40-$44 mapped while it runs)
 
 RAM_CODE = 0x3800                # gameplay code copied into RAM at boot ($36C4-$3FFF is never written after the boot clear)
@@ -190,6 +193,7 @@ def build(src):
     if len(src) % 0x2000 == 512: src = src[512:]
     assert zlib.crc32(src) == SOURCE_CRC, 'unexpected ROM (CRC %08X)' % zlib.crc32(src)
     r = Rom(src + b'\xFF' * (ROM_BYTES - len(src)))
+    r.src = bytes(src)
 
     # --- shot sound ($1F). Sound table $5223 (bank 8, 2 bytes per id) -> list of (track, ptr) entries.
     # Track 10 = PSG channel 4 (tone layer at $7415), track 11 = channel 5 (noise layer at $7427), bank 9.
@@ -695,7 +699,8 @@ def add_menu(r, src):
     import menu
     assert NEW_CONTROLS, 'the menu reads the physical buttons from the new pad routine ($36F4)'
     org = 0xC000
-    code, lab = menu.build_menu(bytes(src), org, {'PHYS': 0x36F4, 'RAM_RULES': RAM_RULES,
+    code, lab = menu.build_menu(bytes(src), org, {'PHYS': 0x36F4, 'RAM_RULES': RAM_RULES, 'MK_LOADED': RAM_MK_LOADED,
+        'MB4': MENU_BANK - 4, 'HOLD': TRAIN_HOLD, 'CDPAT': countdown_patterns(bytes(src)),
         'RAM_HITBOX_HIDE': RAM_HITBOX_HIDE, 'RAM_SPEEDSEL': RAM_SPEEDSEL, 'SPEED_DEFAULT': SHIP_SPEED_DEFAULT})
     assert org + len(code) <= 0xE000, 'menu bank full: %X' % (org + len(code))
     r.patch(MENU_BANK, org, b'\xFF' * len(code), code, 'title menu, options, music player (new bank)')
@@ -712,6 +717,16 @@ def add_menu(r, src):
     sc = st.done()
     orig = bytes.fromhex('2064E1A50F2908D00EC629D0F3A93C8529C62AD0EBE62B')
     r.patch(0, 0xE9E1, orig[:len(sc)], sc, 'title wait loop -> menu')
+    # the game's pause (0:E6E6-E6F7: sound pause, wait for Run with palette cycling, sound back) -> pause menu
+    st = Asm(0xE6E6)
+    st.db(0xA5, 0x04, 0x48, 0xA9, MENU_BANK - 4); st.abs(0x20, 0xE2CB)
+    st.abs(0x20, lab['pause'])
+    st.db(0x68); st.abs(0x20, 0xE2CB); st.db(0x60)
+    sc = st.done()
+    orig = bytes.fromhex('202CE32064E120DAE5A50F2908F0F4203BE3')
+    assert len(sc) <= len(orig)
+    r.patch(0, 0xE6E6, orig[:len(sc)], sc, 'pause -> pause menu')
+    assert RAM_CODE + len(r.ram_code) <= 0x3960, 'RAM code runs into the pause trampoline'
     # the hidden options screen (Select held at Run) is replaced by the menu's Options
     r.patch(0, 0xEA37, [0xA5, 0x05, 0x29, 0x04, 0xD0, 0x0C], [0xA5, 0x05, 0x29, 0x00, 0xD0, 0x0C], 'no Select+Run options')
 
@@ -756,9 +771,9 @@ sp_demo:
     # ($E2DC, which also maps banks 1-5 back), then the game start at $E390 (reads $4D). II (bomb) is ignored
     # after the restart until it is released.
     org = free_tail(r, 0x0E)
-    pat = countdown_patterns()
+    pat = countdown_patterns(r.src)
     mk_ld = r.mk_labels['mk_ld']
-    src = '\n'.join(['%s = $%04X' % (k, v) for k, v in T.items()] + [
+    src = '\n'.join(['%s = $%04X' % (k, v) for k, v in T.items()] + ['PZACT = $%04X' % menu.PZ['PZACT'],
         'PHYS = $36F4', 'HOLD = %d' % TRAIN_HOLD, 'INIT = $%04X' % r.loader_init, 'MK_LD = $%04X' % mk_ld,
         'RULES = $%04X' % RAM_RULES, 'CDL = $%04X' % (menu.TRAM + 13), 'CDV = $%04X' % CD_VRAM, 'CDV2 = $%04X' % (CD_VRAM + 0x40), '''
 vb:
@@ -788,8 +803,22 @@ vb_1:
     BNE vb_clr
     INC TRCNT
     LDA TRCNT
+    CMP #1
+    BNE vb_c
+    STZ CDL                 ; reload the digits each time (a game start clears that VRAM)
+vb_c:
     CMP #HOLD
-    BCS tr_go
+    BCC vb_e
+    LDA PZACT
+    BNE vb_cap              ; pause menu open: it restores everything and restarts itself
+    JMP tr_go
+vb_cap:
+    LDA #HOLD
+    STA TRCNT
+    RTS
+vb_e:
+    LDA PZACT
+    BNE vb_d                ; pause menu open: it draws the countdown (no VRAM writes from here)
     BBR7 $BD,vb_d           ; paused (sound driver pause bit): the renderer is stopped, draw the digit here
     JSR cd_load
     JSR mawr5
@@ -903,11 +932,9 @@ cd_p:
     rl = RAM_RULES
     r.patch(0x0E, mk_ld, [0xAD, rl & 0xFF, rl >> 8], [0x4C, c & 0xFF, c >> 8], 'marker -> countdown check')
 
-def countdown_patterns():
+def countdown_patterns(rom):
     """'2' and '1' from the game's font, doubled to 16x16, white (15) with a dark outline (7): 2 sprite patterns."""
     import menu
-    rom = open(SRC_PATH, 'rb').read()
-    if len(rom) % 0x2000 == 512: rom = rom[512:]
     out = b''
     for ch in '21':
         g = menu.glyph(rom, ord(ch))

@@ -264,6 +264,41 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   through the restart not fired); soft reset clears training; GAME START afterwards = stage 1 with the launch;
   the combo does nothing in a normal game; demo and 100 s bot play (both rules) unchanged.
 
+## VRAM $0C00-$0FFF (fixed 2026-12-03)
+- It is NOT free: boot (`0:E367`) loads BG tiles $C0-$FF there from bank $0A $0800, and the starfield (and other
+  stage tiles) use most of them in every stage; only the ending rewrites it (`0:E4DC`). Earlier builds overwrote it
+  (marker at $0C00 since the hitbox build, title-menu tiles from $0C40 since 0014, countdown at $0E00 since 0016),
+  so stars showed as slashes / letter pieces. pcesim: display test of every 64-word block (zeroed, frame compared)
+  and a BAT/SAT scan from all 40 training points, title, demos, ending.
+- Now: the title menu copies the boot data back on exit (bank $0A mapped at MPR5 with interrupts off, TIA) and
+  clears the marker flag; marker at $0EC0 (tiles $EC-$EF: never shown in play); countdown digits at $0900 / $0940
+  (never shown in the whole game), reloaded at each count. Never-shown blocks in the whole game: $0900, $0940,
+  $2FC0 only.
+
+## Pause menu (PAUSE, AJAX REV. rules)
+- Game pause `0:E6D2-E6F8`: Run while the ship flies -> `JSR $E32C` (sound pause, sets `$BD` bit 7), loop `$E164` +
+  `$E5DA` (palette cycling; leaves banks $0A-$0E mapped) until Run, `JSR $E33B`. Hooked at `0:E6E6`: banks
+  $40-$44 via `$E2CB`, `JSR pause` (menu.py), banks back.
+- ORIGINAL: the same loop, `$E5DA` called through a 9-byte RAM trampoline (`$3960`) that maps the menu bank back.
+- AJAX REV.: RESUME / RESTART STAGE / TITLE as sprites over the dimmed game (selected orange, others white, no arrow).
+  Up/Down, I or Run confirm, II = RESUME. RESUME: "2", "1" (40 frames each), then everything back and `$E33B`;
+  II held -> bomb blocked until released. RESTART STAGE: from zero at the stage's first point (`$4D`, no weapon
+  override), restart chain as Training. TITLE: stack reset, `JMP $E371` (the attract demo's way back): options and
+  training settings are kept. Training hold (I+II+Run) still works in the menu (the menu draws the countdown and
+  restarts; the vblank code only counts while `PZACT` is set).
+- Dimming: every CRAM entry halved ((v >> 1) & $DB), the 3 dropped low bits kept (2 entries per byte, 256 bytes):
+  restored exactly. Text palettes: two sprite palettes no SAT entry uses (from 15 down), saved and restored.
+- Letters: 10 patterns (2 letters each, top half): 2 in $0900 / $0940, 8 in blocks picked at pause time that the
+  BAT and SAT do not use (block map from all 2048 BAT words and 64 SAT entries incl. 32-wide / tall sprites), saved
+  to RAM ($3C00-$3FFF) and restored. SAT entries 6-18 carry the text; the game's entries there are copied to
+  51-63 (saved) so the ship and enemies stay visible behind it.
+- RAM: `$3703-$37E3`, `$3A00-$3BA7`, `$3C00-$3FFF` (menu.PZ). `$E5DA` palette cycling is not run while the menu is
+  open (the game is still).
+- pcesim: 20 pause/resume cycles in all five stages: CRAM and VRAM identical afterwards (except the game's own
+  cycling and HUD tiles); restart stage (stage 3 from zero, song 4), training hold from the menu (training point,
+  weapon, power), title (options kept, next game clean), ORIGINAL plain pause, 100 s bot play with pauses.
+- Assembler: BBR/BBS now refuse an operand that is not zero page (a `BBR0 PZB` on RAM $370C had tested zp $0C).
+
 ## ROM size
 - The build pads the 4 Mbit original to 8 Mbit (1 MB; banks $40-$7F all $FF). HuCards up to 8 Mbit map linearly.
   The game never reads banks $40+: with them filled with $FF instead of mirroring $00-$3F, pcesim ran identically
@@ -335,7 +370,8 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
-- Build `59B71702` (8 Mbit): release + booster + title menu, Options, music player, Training. Previous: `74952F99` (no Training), `8D5B4BB2`.
+- Build `5BF94A48` (8 Mbit): release + booster + menus, music player, Training, pause menu; starfield fix.
+  Previous: `59B71702` (Training), `74952F99`, `8D5B4BB2`.
 - Booster trial `27F73F90` (release `1AE98198` + BOOSTER).
 - Release `8778C3F3` -> `1AE98198` (the sound hook also stores the current song). Trials: weapon bonus modes
   `2F619CB9`, blue boss HP 85 `F42B2EDD`.

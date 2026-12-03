@@ -154,6 +154,7 @@ def _stmt(mn, arg, pc, syms, pas, n, dec):
         return bytes([modes['rel'], rel(t, pc + 2)])
     if 'zrel' in modes:
         zp, lab = _split_args(arg)
+        if not _short(zp): raise AsmError('%s needs a zero-page operand, not %s' % (mn, zp))
         z = val(zp) or 0; t = val(lab) or 0
         return bytes([modes['zrel'], z & 0xFF, rel(t, pc + 3)])
     if 'blk' in modes:
