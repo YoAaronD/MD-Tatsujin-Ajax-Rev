@@ -92,8 +92,14 @@ MK_PAT_BANK, MK_PAT_OFF = 0x0E, 0x16E0   # marker pattern (128 bytes) in bank $0
 MK_MAP = {1: 5, 2: 4, 3: 15, 4: 14, 5: 3, 6: 6, 7: 2, 8: 7, 9: 8, 10: 7}
 
 # Title menu (GAME START / TRAINING / MUSIC / OPTIONS) and Options (LEVEL, EXTEND, RULES, HITBOX, SHIP SPEED),
-# replacing PUSH RUN BUTTON and the hidden Select+Run options screen. Code: pce/menu.py, in bank $0E.
+# replacing PUSH RUN BUTTON and the hidden Select+Run options screen. Code: pce/menu.py, in MENU_BANK.
 MENU = True
+
+# ROM size: the 4 Mbit original is padded to 8 Mbit (banks $40-$7F, all $FF) for new code and data. HuCards up to
+# 8 Mbit map linearly, no mapper. Checked in pcesim: with banks $40-$7F filled with $FF the original runs
+# identically (12 saved states across all five stages, bosses and the ending; boot, title and 3 attract demos).
+ROM_BYTES = 0x100000
+MENU_BANK = 0x44                 # title menu / Options / music player, at $C000 (banks $40-$44 mapped while it runs)
 
 RAM_CODE = 0x3800                # gameplay code copied into RAM at boot ($36C4-$3FFF is never written after the boot clear)
 RAM_CODE_FLAG = 0x36FF           # $5A once copied
@@ -143,6 +149,11 @@ class Asm:
 
 def make_ips(orig, new):
     out = bytearray(b'PATCH')
+    if len(new) > len(orig):                     # grow the file: fill the new area with $FF first (RLE records)
+        for a in range(len(orig), len(new), 0xFFFF):
+            ln = min(0xFFFF, len(new) - a)
+            out += a.to_bytes(3, 'big') + b'\0\0' + ln.to_bytes(2, 'big') + b'\xFF'
+        orig = bytes(orig) + b'\xFF' * (len(new) - len(orig))
     i, n = 0, len(new)
     while i < n:
         if i < len(orig) and orig[i] == new[i]:
@@ -175,7 +186,7 @@ def apply_ips(orig, ips):
 def build(src):
     if len(src) % 0x2000 == 512: src = src[512:]
     assert zlib.crc32(src) == SOURCE_CRC, 'unexpected ROM (CRC %08X)' % zlib.crc32(src)
-    r = Rom(src)
+    r = Rom(src + b'\xFF' * (ROM_BYTES - len(src)))
 
     # --- shot sound ($1F). Sound table $5223 (bank 8, 2 bytes per id) -> list of (track, ptr) entries.
     # Track 10 = PSG channel 4 (tone layer at $7415), track 11 = channel 5 (noise layer at $7427), bank 9.
@@ -677,21 +688,17 @@ def add_ram_loader(r):
 def add_menu(r, src):
     import menu
     assert NEW_CONTROLS, 'the menu reads the physical buttons from the new pad routine ($36F4)'
-    b0 = phys(0x0E, 0xC000)
-    end = b0 + 0x2000
-    org = end
-    while org > b0 and r.d[org - 1] == 0xFF: org -= 1
-    org = 0xC000 + (org - b0) + 2                # leave a gap after the last used byte
+    org = 0xC000
     code, lab = menu.build_menu(bytes(src), org, {'PHYS': 0x36F4, 'RAM_RULES': RAM_RULES,
         'RAM_HITBOX_HIDE': RAM_HITBOX_HIDE, 'RAM_SPEEDSEL': RAM_SPEEDSEL, 'SPEED_DEFAULT': SHIP_SPEED_DEFAULT})
-    assert org + len(code) <= 0xE000, 'bank $0E full: %X' % (org + len(code))
-    r.patch(0x0E, org, b'\xFF' * len(code), code, 'title menu + options (bank $0E)')
+    assert org + len(code) <= 0xE000, 'menu bank full: %X' % (org + len(code))
+    r.patch(MENU_BANK, org, b'\xFF' * len(code), code, 'title menu, options, music player (new bank)')
     r.menu_end = org + len(code)
-    # title wait loop (0:E9E1-E9F7: wait for Run or a 10 s timeout) -> menu in bank $0E, then the original exit.
+    # title wait loop (0:E9E1-E9F7: wait for Run or a 10 s timeout) -> menu, then the original exit.
     # Banks go through the game's own mapper ($E2CB: 5 banks from A into MPR2-6, shadow $04), because the vblank
-    # handler remaps MPR2-6 from $04 after the sound driver: $0A-$0E puts bank $0E at $C000.
+    # handler remaps MPR2-6 from $04 after the sound driver: MENU_BANK - 4 .. MENU_BANK puts the menu at $C000.
     st = Asm(0xE9E1)
-    st.db(0xA5, 0x04, 0x48, 0xA9, 0x0A)                 # LDA $04 / PHA / LDA #$0A
+    st.db(0xA5, 0x04, 0x48, 0xA9, MENU_BANK - 4)       # LDA $04 / PHA / LDA #first bank
     st.abs(0x20, 0xE2CB)
     st.abs(0x20, lab['menu'])
     st.db(0x68); st.abs(0x20, 0xE2CB)                   # PLA / JSR $E2CB (banks back)

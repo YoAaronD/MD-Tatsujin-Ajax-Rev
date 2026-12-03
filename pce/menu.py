@@ -49,6 +49,16 @@ def enc(px):
     return bytes(b)
 
 
+# Music player: (song id, name, ALL-mode length in frames, loops). Measured in pcesim from the PSG registers
+# (driver request at the title, 9000 frames): loop = smallest exact repeat, intro = frames before it.
+# Songs: intro + 2 loops. Jingles: last note + 90 frames. LAUNCH (id 1) runs 960 frames and then continues into
+# the stage 1 song, so it is cut there (the game itself switches to stage 1 after 711 frames).
+TRACKS = [(0x02, 'STAGE 1', 21 + 2 * 3040, 1), (0x03, 'STAGE 2', 1061 + 2 * 3760, 1),
+          (0x04, 'STAGE 3', 341 + 2 * 2560, 1), (0x05, 'STAGE 4', 793 + 2 * 3456, 1),
+          (0x06, 'STAGE 5', 1301 + 2 * 3520, 1), (0x07, 'BOSS', 821 + 2 * 2240, 1),
+          (0x09, 'GAME OVER', 200 + 90, 0), (0x0A, 'CONTINUE', 904 + 90, 0),
+          (0x08, 'ENDING', 2224 + 90, 0), (0x01, 'LAUNCH', 960, 0)]
+
 SUB = 'A J A X   R E V .'
 SUB_X = 7 * 8 + 5                 # pixel x of the first letter: centres the text on the logo (x 127.5)
 
@@ -119,6 +129,15 @@ def build_menu(rom, org, s):
     data['s_i2'] = rec(18, 5, 'MUSIC'); data['s_i3'] = rec(18, 19, 'OPTIONS')
     data['s_head'] = rec(16, (32 - 13) // 2, 'O P T I O N S')
     data['s_prompt'] = rec(28, (32 - 20) // 2, '< > CHANGE   II BACK')
+    data['s_mhead'] = rec(16, (32 - 9) // 2, 'M U S I C')
+    for i, l in enumerate(['TRACK', 'MODE', 'PLAY', 'STOP']):
+        data['s_ml%d' % i] = rec(18 + 2 * i, 3, l.ljust(13))
+    for i, (sid, name, ln, lp) in enumerate(TRACKS):
+        data['t_%d' % i] = chars(name) + [0xFF]
+        line = ('PLAYING  ' + name).center(24)
+        data['s_pl%d' % i] = rec(26, 4, line)
+    data['s_noplay'] = rec(26, 4, ' ' * 24)
+    data['m_one'] = chars('ONE') + [0xFF]; data['m_all'] = chars('ALL') + [0xFF]
     labels = ['LEVEL', 'EXTEND', 'RULES', 'HITBOX', 'SHIP SPEED']
     for i, l in enumerate(labels):
         data['s_l%d' % i] = rec(18 + 2 * i, 3, l.ljust(13))
@@ -146,6 +165,9 @@ def build_menu(rom, org, s):
            'M_CUR = $%04X' % (RAM + 0), 'M_OCUR = $%04X' % (RAM + 1), 'M_PREV = $%04X' % (RAM + 2),
            'M_PAL = $%04X' % (RAM + 3), 'M_NEW = $%04X' % (RAM + 4), 'M_CNT = $%04X' % (RAM + 5),
            'M_DIR = $%04X' % (RAM + 6), 'M_ROW = $%04X' % (RAM + 7), 'M_SEL = $%04X' % (RAM + 9),
+           'M_MCUR = $%04X' % (RAM + 10), 'M_TRK = $%04X' % (RAM + 11), 'M_MODE = $%04X' % (RAM + 12),
+           'M_PLAY = $%04X' % (RAM + 13), 'M_CL = $%04X' % (RAM + 14), 'M_CH = $%04X' % (RAM + 15),
+           'NTRK = %d' % len(TRACKS), 'PLAYSND = $E2ED',
            'BUF = $%04X' % (RAM + 0x10), 'GLR = $%04X' % (RAM + 0x190), 'NSUB = %d' % nsub,
            'TILEV = $%04X' % TILE_VRAM, 'TLEN = %d' % len(tdata), 'RARROW = $%02X' % tn['>']]
     src.append(ASM)
@@ -162,6 +184,15 @@ def build_menu(rom, org, s):
     tbl('adr_lo', addrs); tbl('adr_hi', [a >> 8 for a in addrs]); tbl('cnt', counts)
     src.append('vt_lo: .db ' + ','.join('<vt%d' % i for i in range(5)))
     src.append('vt_hi: .db ' + ','.join('>vt%d' % i for i in range(5)))
+    src.append('mlab_lo: .db ' + ','.join('<s_ml%d' % i for i in range(4)))
+    src.append('mlab_hi: .db ' + ','.join('>s_ml%d' % i for i in range(4)))
+    src.append('mvt_lo: .db <mvt0,<mvt1'); src.append('mvt_hi: .db >mvt0,>mvt1')
+    src.append('mvt0: .dw ' + ','.join('t_%d' % i for i in range(len(TRACKS))))
+    src.append('mvt1: .dw m_one,m_all')
+    src.append('play_lo: .db ' + ','.join('<s_pl%d' % i for i in range(len(TRACKS))))
+    src.append('play_hi: .db ' + ','.join('>s_pl%d' % i for i in range(len(TRACKS))))
+    tbl('trk_id', [t[0] for t in TRACKS]); tbl('trk_lo', [t[2] for t in TRACKS]); tbl('trk_hi', [t[2] >> 8 for t in TRACKS])
+    tbl('trk_loop', [t[3] for t in TRACKS])
     for i, vl in enumerate(vals):
         src.append('vt%d: .dw %s' % (i, ','.join('v%d_%d' % (i, j) for j in range(len(vl)))))
     for k, v in data.items():
@@ -215,10 +246,15 @@ act_btn:
     BEQ loop
     LDA M_CUR
     BEQ start
+    CMP #2
+    BEQ go_mus
     CMP #3
-    BNE loop                ; TRAINING / MUSIC: not built yet
+    BNE loop                ; TRAINING: not built yet
     JSR options
     BRA t_redraw
+go_mus:
+    JSR music
+    JMP t_redraw
 idle:
     DEC TIM1
     BNE loop
@@ -630,15 +666,6 @@ do_p:
     LDA lab_hi,X
     STA PTR+1
     JSR putstr              ; label, padded to column 16
-    STZ M_CNT
-    LDA #$20
-    LDY M_SEL
-    BEQ do_a
-    LDA #$28                ; left arrow
-do_a:
-    JSR putc
-    LDA #$20
-    JSR putc
     PLX
     PHX
     JSR ptr_var
@@ -649,6 +676,15 @@ do_a:
     STA PTR
     LDA vt_hi,X
     STA PTR+1
+    JSR val_at
+    PLX
+    INX
+    CPX #5
+    BNE do_l
+    RTS
+
+; PTR -> table of string pointers, Y = 2 * index: write "< VALUE >" (or without arrows) and pad to 14 cells
+val_at:
     LDA (PTR),Y
     PHA
     INY
@@ -656,26 +692,243 @@ do_a:
     STA PTR+1
     PLA
     STA PTR
+    STZ M_CNT
+    LDA #$20
+    LDY M_SEL
+    BEQ va_a
+    LDA #$28                ; left arrow
+va_a:
+    JSR putc
+    LDA #$20
+    JSR putc
     JSR putchars
     LDA #$20
     JSR putc
     LDA #$20
     LDY M_SEL
-    BEQ do_b
+    BEQ va_b
     LDA #RARROW
-do_b:
+va_b:
     JSR putc
-do_pad:
+va_pad:
     LDA M_CNT
     CMP #14
-    BCS do_n
+    BCS va_d
     LDA #$20
     JSR putc
-    BRA do_pad
-do_n:
+    BRA va_pad
+va_d:
+    RTS
+
+; ---------------------------------------------------------------- music player
+; rows TRACK / MODE / PLAY / STOP; I or Run on TRACK or PLAY plays the track, on STOP stops, on MODE switches
+; ONE / ALL. ONE: songs loop, jingles play once. ALL: each track for its measured length (intro + 2 loops,
+; jingles + 1.5 s), then the next. Line 26 shows what is playing. II stops the music and goes back.
+music:
+    STZ M_MCUR
+    LDA #$FF
+    STA M_PLAY
+    JSR clear_rows
+    JSR draw_sub
+    LDA #$20
+    STA M_PAL
+    LDA #<s_mhead
+    STA PTR
+    LDA #>s_mhead
+    STA PTR+1
+    JSR putstr
+    LDA #<s_prompt
+    STA PTR
+    LDA #>s_prompt
+    STA PTR+1
+    JSR putstr
+    JSR draw_mus
+    JSR draw_playing
+mu_l:
+    JSR WAITV
+    JSR mu_tick
+    JSR input
+    LDA M_NEW
+    AND #$02                ; II: stop and go back
+    BEQ mu_n2
+    JMP mu_stop_x
+mu_r:
+    JSR draw_mus
+    JMP mu_l
+mu_n2:
+    LDA NEWP
+    AND #$10                ; up
+    BEQ mu_dn
+    DEC M_MCUR
+    BPL mu_r
+    LDA #3
+    STA M_MCUR
+    JMP mu_r
+mu_dn:
+    LDA NEWP
+    AND #$40                ; down
+    BEQ mu_lr
+    INC M_MCUR
+    LDA M_MCUR
+    CMP #4
+    BCC mu_r
+    STZ M_MCUR
+    JMP mu_r
+mu_lr:
+    LDA NEWP
+    AND #$A0                ; left / right
+    BEQ mu_btn
+    LDX M_MCUR
+    BEQ mu_trk
+    CPX #1
+    BNE mu_btn
+    LDA M_MODE
+    EOR #1
+    STA M_MODE
+    JMP mu_r
+mu_trk:
+    AND #$80
+    BEQ mu_tr
+    DEC M_TRK
+    BPL mu_r
+    LDA #NTRK-1
+    STA M_TRK
+    JMP mu_r
+mu_tr:
+    INC M_TRK
+    LDA M_TRK
+    CMP #NTRK
+    BCC mu_r
+    STZ M_TRK
+    JMP mu_r
+mu_btn:
+    LDA M_NEW
+    AND #$09                ; I or Run
+    BNE mu_b2
+    JMP mu_l
+mu_b2:
+    LDA M_MCUR
+    CMP #1
+    BEQ mu_mode
+    CMP #3
+    BEQ mu_stop
+    LDX M_TRK
+    JSR play_trk
+    JMP mu_l
+mu_mode:
+    LDA M_MODE
+    EOR #1
+    STA M_MODE
+    JMP mu_r
+mu_stop:
+    JSR stop_mus
+    JMP mu_l
+mu_stop_x:
+    JSR stop_mus
+    RTS
+
+; X = track index
+play_trk:
+    STX M_PLAY
+    LDA trk_lo,X
+    STA M_CL
+    LDA trk_hi,X
+    STA M_CH
+    LDA trk_id,X
+    JSR PLAYSND
+    JMP draw_playing
+
+stop_mus:
+    LDA #$FF
+    STA M_PLAY
+    CLA
+    JSR PLAYSND
+    JMP draw_playing
+
+; once per frame: count the playing track down
+mu_tick:
+    LDX M_PLAY
+    BMI mt_d
+    LDA M_CL
+    BNE mt_1
+    DEC M_CH
+mt_1:
+    DEC M_CL
+    LDA M_CL
+    ORA M_CH
+    BNE mt_d
+    LDA M_MODE
+    BEQ mt_one
+    INX                     ; ALL: next track
+    CPX #NTRK
+    BCC mt_p
+    LDX #0
+mt_p:
+    JMP play_trk
+mt_one:
+    LDA trk_loop,X
+    BEQ stop_mus            ; jingle finished
+    LDA trk_lo,X            ; looping song: keep going
+    STA M_CL
+    LDA trk_hi,X
+    STA M_CH
+mt_d:
+    RTS
+
+draw_mus:
+    LDX #0
+dm_l:
+    PHX
+    LDA #$20
+    STZ M_SEL
+    CPX M_MCUR
+    BNE dm_p
+    LDA #$40
+    INC M_SEL
+dm_p:
+    STA M_PAL
+    LDA mlab_lo,X
+    STA PTR
+    LDA mlab_hi,X
+    STA PTR+1
+    JSR putstr
+    PLX
+    PHX
+    CPX #2
+    BCS dm_n
+    LDA mvt_lo,X
+    STA PTR
+    LDA mvt_hi,X
+    STA PTR+1
+    LDA M_TRK
+    CPX #0
+    BEQ dm_v
+    LDA M_MODE
+dm_v:
+    ASL A
+    TAY
+    JSR val_at
+dm_n:
     PLX
     INX
-    CPX #5
-    BNE do_l
+    CPX #4
+    BNE dm_l
     RTS
+
+draw_playing:
+    LDA #$50
+    STA M_PAL
+    LDX M_PLAY
+    BMI dp_none
+    LDA play_lo,X
+    STA PTR
+    LDA play_hi,X
+    STA PTR+1
+    JMP putstr
+dp_none:
+    LDA #<s_noplay
+    STA PTR
+    LDA #>s_noplay
+    STA PTR+1
+    JMP putstr
 '''

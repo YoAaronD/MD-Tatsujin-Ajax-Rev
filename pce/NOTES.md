@@ -233,7 +233,28 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   (10 s, reset by any press) -> attract demo; no timeout inside Options.
 - Options: LEVEL `$4C`, EXTEND `$48`, RULES `$36F7`, HITBOX `$36FB`, SHIP SPEED `$36F8` ((choice - default) mod 5).
   Left/Right change at once; Up/Down wrap. RAPID dropped (the I button is rapid), EXIT dropped (II backs out).
-- TRAINING and MUSIC are on the menu but do nothing yet.
+- TRAINING is on the menu but does nothing yet.
+
+## ROM size
+- The build pads the 4 Mbit original to 8 Mbit (1 MB; banks $40-$7F all $FF). HuCards up to 8 Mbit map linearly.
+  The game never reads banks $40+: with them filled with $FF instead of mirroring $00-$3F, pcesim ran identically
+  from 12 saved states (all five stages, bosses, ending) and through boot, title and 3 attract demos.
+- The menu code moved from bank $0E to bank $44 (`MENU_BANK`, $C000; banks $40-$44 mapped through `$E2CB`).
+  Banks $40-$43 and $45-$7F are free for Training, the pause menu and the rest.
+- IPS: the new area is written as $FF RLE records first, then the changes.
+
+## Songs and the music player (MENU)
+- Music ids (PlaySound `$E2ED` A < $10; 0 = stop; blocked while `$6F` != 0): 1 launch (960 frames, then flows
+  into the stage 1 song; the game switches to song 2 after 711), 2-6 stages 1-5, 7 boss, 8 ending, 9 game over,
+  $0A continue. No miss jingle (death is effect $28). Stage song comes from the stage script (`$7A`, `0:F429`).
+  Title sting = effect $29 (four channels, 1.4 s), left out of the player.
+- Loops (pcesim, PSG registers, smallest exact repeat; frames): 2 intro 21 + 3040, 3 1061 + 3760, 4 341 + 2560,
+  5 793 + 3456, 6 1301 + 3520, 7 821 + 2240. Jingles end: 8 at 2224, 9 at 200, $0A at 904.
+- Player (title menu MUSIC): TRACK (STAGE 1-5, BOSS, GAME OVER, CONTINUE, ENDING, LAUNCH), MODE ONE / ALL,
+  PLAY, STOP; line 26 "PLAYING <name>". ONE: songs loop, jingles play once and the line clears. ALL: intro +
+  2 loops (jingles + 90 frames, launch 960), then the next track. II stops the music and goes back.
+- pcesim: STAGE 1 plays (6 channels), GAME OVER ends in ONE, ALL goes GAME OVER -> CONTINUE at 290 frames, II
+  stops all channels; a game started afterwards plays launch then stage 1 as normal.
 - pcesim checks: Run / I on GAME START start the game; II, Select, III (6-button) do nothing; Select + Run starts
   the game (old screen gone); 10 s idle -> demo -> back to the menu; all values cycle and wrap and land in RAM;
   100 s bot play from power-on under AJAX REV. and under ORIGINAL (set in Options): marker shown / hidden.
@@ -285,7 +306,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
-- Menu build `8D5B4BB2` (release `1AE98198` + booster + title menu and Options).
+- Build `74952F99` (8 Mbit): release + booster + title menu, Options, music player. Previous menu build `8D5B4BB2`.
 - Booster trial `27F73F90` (release `1AE98198` + BOOSTER).
 - Release `8778C3F3` -> `1AE98198` (the sound hook also stores the current song). Trials: weapon bonus modes
   `2F619CB9`, blue boss HP 85 `F42B2EDD`.
