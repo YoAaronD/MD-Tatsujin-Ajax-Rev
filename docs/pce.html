@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tatsujin ajax rev</title>
+<style>
+  body{background:#000;color:#c0c0c0;font:13px/1.35 "Courier New",Courier,monospace;margin:16px}
+  @media (max-width:520px){body{font-size:2.55vw;margin:8px}}
+  pre{margin:0;font:inherit;white-space:pre}
+  .hd{color:#fff}
+  a{color:#ff0} a:visited{color:#cc0}
+  .dim,.dim a{color:#777}
+  .ok{color:#0f0} .err{color:#f44}
+  input[type=file]{font:inherit;color:#c0c0c0;background:#000;max-width:60vw}
+  body.over{background:#001400}
+</style>
+</head>
+<body>
+<pre class="hd"> ______________________________________________
+|                                              |
+|         T A T S U J I N   ajax rev.          |
+|______________________________________________|</pre>
+<pre>
+
+ for: pc engine tatsujin (hucard)
+ rom: world (jp/us) - crc32 A6088275
+
+ select rom ......... <input type="file" id="file" accept=".pce,.zip"><span id="drop"></span>
+ status ............. <span id="status">waiting. (or drop the file anywhere)</span>
+ <span id="prog"></span><span id="get" hidden>get ................ <a id="save" hidden>tatsujin ajax rev.pce</a></span>
+
+ supported:
+<span id="versions"></span>
+ nothing leaves your machine.
+ ______________________________________________
+ <span class="dim">build e4376e0 / <a href="https://github.com/YoAaronD/Tatsujin-Ajax-Rev">src</a></span>
+</pre>
+<script>
+{
+const VERSIONS = [{"name": "Japan (HuCard, HC92052)", "crc": "A6088275", "out": "5BF94A48", "ips": "UEFUQ0gIAAAAAP///wj//wAA////Cf/+AAD///8K//0AAP///wv//AAA////DP/7AAD///8N//oAAP///w7/+QAA////D//4AAAACP8AAPAAQkwg/6kBjQAQqQONABCpAY0AEEho6q0AECkPqpwAEEho6q0AECkPYEit8TbwA2ioYGgFXqhgQ0BIqQ5TQCCE2WhTQAABMwACNeEABuYAEKUESKlAIMviIMvGaCDL4mAACeEAEqUESKlAIMviIADAaCDL4kz46QAKOgABAAAY+gABFAAZCgAEIMz/6gAa1wABKAAfIAC+pQWFCiDz4I7zNo30NiDz4I71No32NqAPrfM20Aus9Dau9Tat9jaAFq31NtALrPY2rvM2rfQ2gAau9Tat9jZJDykPjfQ2mEkPKQGN8Tat9DYpBPAFqQGN8Tat9DYpDI32Nq30NikC8AWpAQz2Nq30NikBDfE28AWpAgz2NopJDykPCgoKCg32NoUFRQolBYUPrfQ2KQzJDNAN7vI2rfI2yTyQBkwL4JzyNkwl4UNASKkOU0Ag4NZoU0CpOoUrYAAqfgACAzgAKxUABCCc3uoALEEAEiDaOOrq6urq6urq6urq6urq6gAs+QARIAo56urq6urq6urq6urq6uoAOCEABCBG3+oAOM0AAyB63gA/cwAFIFre6uoAP5kABSBp3urqAFFKAAQgD97qAFGfAAIe3gBR0AAEIO/d6gBR+wADIODdAFLiAAL+3QC94AFkGkit9zbQBGjJA2BoyQVgrfc20AWlVckCYKVVyQRgrfc20AmlXckCsANM+XFM5HKt9zbQBWhoTORypV4w92Ct9zbQL6VdyQKQCaVVyQKQA0w76Kz5NrlV3sjABZACoACM+TbJAPADTFLoqRSFJqlxhSdgTC/oAQABAQCt9zbQBKlZgAKpT51gK2Ct9zbQBr1gK8lZYL1gK8lPYEit8TbwA2ioYK33NtAK2q74Nr2X3oVe+mgFXqhgQGCAACCt9zbQea2AKRhpB438Nq3gKRhpCY39NjilKeUyyQawGjilLOU1yQawERilMmUpao3+NhilNWUsaoAhrfw2xTKwAqUyxSmQAqUpjf42rf02xTWwAqU1xSyQAqUsOO39NhhpB8kOsCPaqq3+Njjt/DZJgN0o35AS3Tbf8AKwC/qlV9ABYGhoTCxL+mhoYH18e3p5eXl5eXl6e3x9goOEhYaGhoaGhoWEg4IAv0YAHKWl0Bet4TvwDZzhO63jO4VZreQ7hV1oaEwvWGABDYoACCBQf+rq6urqARJDAAFuARJFAAGxARJHAAH8ARJJAAEoARJLAAFaARJNAAGCARJPAAHOARJRAAEtARJTAAFkARJVAAG3ARJXAAEGARJZAAFVARJbAAGhARJdAAHXARJhAAESARJjAAE7ARJnAAF2ATQsAAENATRbAAEOATVbAAELATVpAAELAT9QACHJEJAZSKq9cX/wCF++Cc3wNrAEaGhoYI3wNmiAA40AN6ABP3IAKYwBCIzDNmA4/Wk2EAFiYAMDAwMDAwMDAwMDAwMAAAAAAgMEAwMDAwQEAdbgATet+jbJpfA8qQCFA40AAKnAjQIAqQ6NAwCpAoUDjQAA45bXAgCAAKmljfo2qQCFA40AAKkUjQIAqQiNAwCpAoUDjQAATBzaDfs20GKtMCLJWNBbrQAiyY3QVK3QJMkB0E2toCQYaTqNAgCpAGkAjQMArRAkOOUejfw2rUAk5R+N/Tat/DYYaRiNAgCt/TZpACkDjQMAqXaNAgCpAI0DAKVZKQ8JgI0CAKkAjQMAYKIInAIAytD6YOAH+B88PY5wBmQH6IPBS8JD0oPBF+AmYA5xvDz4H+AH4Af4Hzw9jnDGZyfsU8qbyZPZE8g35OZjDnG8PPgf4AfgB/gfPDwOcAZgx+Pjx+PH48fjx8fjBmAOcDw8+B/gBwAA4AcwDAgQBCAGYAJAAkACQAJABmAEIAgQMAzgBwAArQHYGAAPNsla8AxzKtgAOFgBqVqNAdgoAVo2YEzrSq33NtD4rTAiyVjQ8a0AIsmN0OqtgCkYaQeN/Dat4CkYaQeN/Tat/DYYaQTFMpDO8Myt/DY46QTFKbDCrf02GGkUxTWQuPC2rf02GGkIxSywrBilNWUsajjt/TbJCJBHvbAj0CK9gCPJJLAbaGi9wCKdACK98CKdMCKe4CZkOakZIO3iTCNR7gI3rQI3yQOQFpwCNzi9gCPpAZ2AI72wI+kAnbAjMMVM60oYbQE3jQE3yUCQB+lAjQE3OGAYYK33NtASrfE2pFnAAdACSQEpAfADqRBgqQBgGL2AI/mAI52AI72wI+kAnbAjIMA4IKw4kBIYvYAj+YAjnYAjvbAj6QCdsCO9sCNgOL2AI+kBnYAjvbAj6QCdsCMgwDiN/Dat9zbQFa0AN8kH0A6t/DbwBKkegAKpC438Nq38NiCsOJAROL2AI+kBnYAjvbAj6QCdsCO9sCNgAdmEAHogFtit5jvwGK30NikC0AWc5juADKUFKf6FBaUPKf6FD63gO/BQpaXQTK30NikLyQvQQ+7lO63lO8kB0AOc7TvJeJAOrQM30ANM/dmpeI3lO2CtAzfQHn+9GyAw2iBc2iB12qkTjQAAnAIAqQiNAwClA40AAGCc5TtgogHZ/wGqmqnjSKmPSJzlO6kBjeE7jeY7hQSt4juFTVhM3OKt5TvQBq33Nkwm1yAw2iBc2kx12q3tO8ml8CSpAIUDjQAAqQCNAgCpCY0DAKkChQONAADjqdoCAAABqaWN7TtgqQCFA40AAKkUjQIAqQiNAwCpAoUDjQAAYKmojQIAqQCNAwCpmI0CAKkAjQMAreU7yTypSJACqUqNAgCpAI0DAKVZKQ8JgI0CAJwDAGD4H/5//n9+eH54/nn+efgH+AfgH+Af/n/+f/5//n8AAPgf/n/+f354fnj+ef55+Af4B+Af4B/+f/5//n/+fwAA+B/+f/5/fnh+eP55/nn4B/gH4B/gH/5//n/+f/5/AADwD/APPDA8MDwwPDDwAPAAwAPAAwAPAA/8P/w/AAAAAOAf4B/gH+AH4AfgB+AH4AfgB+AH4AfgB+AH4AfgBwAA4B/gH+Af4AfgB+AH4AfgB+AH4AfgB+AH4AfgB+AHAADgH+Af4B/gB+AH4AfgB+AH4AfgB+AH4AfgB+AH4AcAAMAPwA/AA8ADwAPAA8ADwAPAA8ADwAPAA8ADwAMAAAAACIAAAOggZOEg+8Ag5cGcADqc4Duc5Tut9DYpC40COiB7wiDbwCBk4SDkwKUPKfANBDrwTSDbwKUPKVDwC60AOkkCjQA6IKvCpQ8poPALrQA6SQGNADogq8KtBDopCfDFrQA68C7JAvASyQPwCCCSxbAmTBrAIM7CTBrAIOzDTBrAxinQoKk8hSnGKtCYqQGFK4AHZE2c4DtkKyDLwXhDIEipClMgqQCFA40AAJwCAKkMjQMAqQKFA40AAOMAqAIAAAhoUyBYnPo2ogC9RNSNBzq9StSNCDogI8Lo4AbQ7GCpPIUpqQqFKmCtAjpJCIDpAYiNBDqt9DYpC40COi0EOo0EOmCpQI0CBJwDBKIAvVDajQQE6L1Q2o0FBOjgQNDuqQCFA40AAKlAjQIAqQyNAwCpAoUDjQAA45DaAgBAAKIAvffVoAAgfsG9CdagICB+waAfuZA7CgoKjQU6ubA7SkpKSkoNBTqZkDuIEObavS3WSL0b1vogtsHjkDsCACAA+ujgEtC7YNpIqQGFA40AAGhICgoKCo0CAGhKSkpKCVCNAwCpAoUDjQAAohCtAgCZkDvIrQMAmZA7yMrQ7/pgoACEA4wAAI0CAI4DAKAChAOMAABgqYCiAyC2waAEogCpBpwCAI0DAMrQ94jQ9GCiAKkBhQONAAC9RNSNAgC9StSNAwCpAoUDjQAAvVzUhSa9YtSFJ6AArQIAkSbIrQMAkSbIwEDQ8OjgBtDFYNq9XNSFJr1i1IUnrQc6rgg6ILbBoACxJo0CAMixJo0DAMjAQNDw+mCNAgDJwK0DOrACCQWNAwDuBTpgoAGxJqqyJiC2waACgAKgALEmyQiCcgC48AYgS8LIgPRgIMvBIJvCIKvCogC9UNSNBzq9VtSNCDogI8Lo4AbQ7GCpUI0DOqnihSap1YUnTF7CogCpIOwAOtACqUCNAzq9aNSFJr1s1IUn2iBewvro4ATQ4GCcATogy8Egm8KpII0DOqlphSap1oUnIF7CqXmFJqnWhScgXsIga8MgZOEg5MCtBDopAtBdpQ8pEPAMzgE6EE2pBI0BOoBGpQ8pQPAP7gE6rQE6yQWQNpwBOoAxqQiDKwDFjQY6pQ8pgNALqQGNBjqlDykg8LauATogYMOyJhhtBjoQBL2E1DrdhNSQAqkAkiYga8OAlmC9etSFJr1/1IUnYKIA2qkgnAk67AE60AWpQO4JOo0DOr1w1IUmvXXUhScgXsL62iBgw7ImCqi9idSFJr2O1IUnIKrD+ujgBdDEYLEmSMixJoUnaIUmnAU6qSCsCTrwAqkoIEvCqSAgS8IgbMKpICBLwqkgrAk68AKpxCBLwq0FOskOsAepICBLwoDyYJwKOqkIg/EA840NOiDLwSCbwqkgjQM6qZCFJqnWhScgXsKpeYUmqdaFJyBewiAoxSBwxSBk4SDvxCDkwK0EOikC8AlMx8QgKMVMG8SlDykQ8A3OCjoQ76kDjQo6TC7EpQ8pQPAQ7go6rQo6yQSQ15wKOkwuxKUPKaDwNa4KOvAP4AHQLK0MOkkBjQw6TC7EKYDwDc4LOhCuqQmNCzpMLsTuCzqtCzrJCpCcnAs6TC7ErQQ6KQnQA0wbxK0KOskB8A3JA/AUrgs6IMvETBvErQw6SQGNDDpMLsQg48RMG8Qg48Rgjg06vdXUjQ46vd/UjQ86vcvUIO3iTHDFqQiE5QEzjQ06YiDt4kxwxa4NOjAzrQ460APODzrODjqtDjoNDzrQIK0MOvAK6OAKkAKiAEzLxL3p1PDIvdXUjQ46vd/UjQ86YKIA2qkgnAk67Ao60AWpQO4JOo0DOr2T1IUmvZfUhScgXsL62uACsBm9m9SFJr2d1IUnrQs64ADwA60MOgqoIKrD+ujgBNC7YKlQjQM6rg06MA29t9SFJr3B1IUnTF7CqTiFJqnYhSdMXsKpII0DOiDLwSCbwqkgjQM6qVuFJqnYhScgXsKpbYUmqdiFJyBewiCMxiBk4SDkwK0EOikC8AIYYK0EOikJ8B+u5zu9i9UYbeg7qr2Q1YVNjeI7qQGN4DuN4TvmUDhgpQ8pEPAMzuk7EFWpBI3pO4BOpQ8pQPAP7uk7rek7yQWQPpzpO4A5qQiGGQFIjQY6pQ8pgNALqQGNBjqlDykg8I6u6TsgVsayJhhtBjoQBK3qOzrN6juQAqkAkiat6TvQA5zoOyCMxky7xb1j1YUmvWjVhSe9bdWN6ju9ctWN6zu9d9WN7DvgAdAVrOc7uYbVjeo7uXzVjes7uYHVjew7YKIA2qkgnAk67Ok70AWpQO4JOo0DOr3z1IUmvfjUhScgXsL62iBWxrImCqit6zuFJq3sO4UnIKrD+ujgBdDEYK33NvAiICzjc+nGYDkJACBk4SBgOaUPKQjw9Ew74yDa5alAIMviYCAs46kBjQM3pSaNDzelJ40QN630NikLjQc3nAQ3nAY3IEXKIO7KIInIIMXMIBjNIGThreU78CbJeJADTAXIrQY30Asgds0gCc2pAY0GN6IAreU7yTyQAeggi82A0q0GN/AJnAY3IMXMIBjNrQc3SQiHYgC3jQg3rfQ2KQuNBzctCDeNCDcpAvADTL7HrQg3KQnwEq0EN9ADTL7HyQHQA0zwx0woyKUPKRDwDM4ENxAaqQKNBDeAE6UPKUDwEO4EN60EN8kDkAOcBDcgGM1MIccgds0gCc2pUI0FNyBk4aIArQU3ySmwAeggi83OBTfQ6yAxyK30NikC8AWpAY3mO0w746ZSvYvVqr2Q1UggMcic4TtohU2AEyAxyJzlO6kBjeE7jeY7reI7hU2iCIgaABKaqeNIqY9IqQGFBEzc4iAxyKIIiC0DmZpMceMgmckgl8ogasytDzeFJq0QN4UnnAM3YKAAhAOMAACNAgCOAwCgAoQDjAAAYKABhAOMAACNAgCOAwCgAoQDjAAAYKkThQONAACcAgCpCI0DAKkChQONAABgruI3oAAgUsmu4zegICBSyZwKN5wLN60KN40CBK0LN40DBK0EBI0MN60FBCkBjQ03rQw3KQGNCTetDDdKSikCDQk3jQk3rQw3SkpKSikEDQk3jQk3rQs3Sq0KN2qorQo3KQHwD60JNwoKCgoZADqZADqABq0JN5kAOk4NN24MN60KN40CBK0LN40DBK0MNynbjQQEnAUE7go38ANMn8juCzetCzfJAvADTJ/IruI3oAAga8mu4zegIExryYoKCgoKjQIEqQGNAwRgIETJohCtBASZKDfIrQUEKQGZKDfIytDtYCBEyaIQufzNjQQEyLn8zY0FBMjK0O9gIETJohC5KDeNBATIuSg3jQUEyMrQ72CcCjecCzetCjeNAgStCzeNAwStBASNDDetBQQpAY0NN60LN0qtCjdqqLkAOq4KN0iKKQHwB2hKSkpKgAFoKQeNCTcODDcuDTetCTcpAQ0MN40MN60JNykCCgoNDDeNDDetCTcpBAoKCgoNDDeNDDetCjeNAgStCzeNAwStDDeNBAStDTeNBQTuCjfwA0yfye4LN60LN8kC8ANMn8mu4jegACCCya7jN6AgTILJqRiiCCBdyKIArQIAnUA76K0DAJ1AO+jgaNDuqcyiCCBdyKIArQIAnXA36K0DAJ1wN+jgaNDuqcyiCCBIyKIAvUA7jQIA6L1AO40DAOjgaNDuYKkYogggSMiiAL1AO40CAOi9QDuNAwDo4GjQ7qnMogggSMiiAL1wN40CAOi9cDeNAwDo4GjQ7kxyyK0KN0pKSqwLN/ACCSCorQo3KQeqvTzUGQA7mQA7YKI/ngA7yhD6qQCqIF3IqQiNDjeiAK0CAI0KN60DACkHCgoKjQs3rQo3SkpKSkoNCzeorQo3SkopB9qqvTzU+hkAO5kAO+jQzc4ON9DInOA3nOE3qQCiCCBdyKlAjQ43rQIArQMArQIArQMArQIAjQo3rQMAKQNKbgo3jQs3rQIAKQ+q4AiwC7081A3gN43gN4AJvTTUDeE3jeE3rQMAjQw3KQEajQk3rQw3KTDwCg4JN8kQ8AMOCTcg0MruCjfQA+4LN84JN9Dwzg430JKpDo3iN6kPjeM3qQiLxwI5jQk3og/gCLAIvTzULeA3gAa9NNQt4TfQFa0JNxAFjgk3gAuO4jetCTeN4zeAA8oQ1JwON6kmjQo3nAs3rQo3SkpKrAs38AIJIKitCjcpB6q9PNQ5ADvQF64ON60KN50RN60LN50ZN+iODjfgCPAP7go30MjuCzetCzfJAtC+ogDaII/MIF3I+togtMygAK0CAJEmyK0DAJEmyBDy+ujgCNDeYKIA2iCPzCBIyPraILTMoACxJo0CAMixJo0DAMgQ8vro4AjQ3mC9ETeNDDe9GTeNDTetDDdODTdqTg03akitDDcpAwoKCgoKCvpgiikB8AKpgIUmikoYaTyFJ2CiANogj8wgSMj62opKjQw3qQBqGGk8hSatDDdpzoUnoACxJo0CAMixJo0DAMgQ8vro4AjQzakAogkgSMjjPNICAAABYKkAogkgSMjjPNMCAAABYKkYogggSMiiAL3IzY0CAJwDAL3VzY0CAJwDALzizcAIkBCYOOkIChhpSI0CAJwDAIAOuRE3Co0CALkZNyqNAwCt4je8783MBDfQA63jNwmAjQIAnAMA6OAN0K5McsipGKIIIEjIojScAgCcAwDK0PdMcsjaqRSiCCBIyKIEnAIAnAMAytD3+qmojQIAnAMAqZiNAgCcAwCKChhpSI0CAJwDAK3iNwmAjQIAnAMATHLInJycrKysrKysrLy8vIiYqGx8jJysvMyMnKwAAQIAAwQFAwYHCAkHAAAAAQEBAQEBAQICAgAAfwEIjgEABwG/AX8BPwEIjgkAEQBJAAAAAAAAAAAAAAAAAAAACI4bAB8BAAD+Af0BvAF7AToB+QBJAAAAAAAAAAAAAAAAAAAACI47BmYBPnxgZgAAfnwAAGBmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGZ+fAAAAAB+ZgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGxgZn5mAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABkPGRiAABkDAAAZGYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABkMGQMAAAAADg8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABkZmRmODwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD5iYHYAAH5qAABgYgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGB+fmoAAAAAfmIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGBiYGJ+YgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfjwYYgAAGAwAABhmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGDAYDAAAAAAYPAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGGYYZhg8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB8DmYeAAB8ZgAAZmYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmNnxmAAAAAGZmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABsfmZmZmYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB+ABgAAAAYAAAAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYABgAAAAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYABgAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHA4gHgAAbmYAACZmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYDZuZgAAQAA8ZgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZn5mZjxmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPgBgAAAAfgAAAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAB+AAAAAAB+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYABgAH4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABh+GBgAABgYAAAYGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgYGBgAAAAAGBgAAAAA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"}];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STEPS = ['checking...', 'patching...', 'verifying...'];
+const prog = n => { $('status').textContent = STEPS.slice(0, n).join(' '); return new Promise(r => setTimeout(r, n ? 380 : 0)); };
+$('versions').innerHTML = VERSIONS.map(v =>
+  `   ${esc(v.name.toLowerCase())}  ${esc(v.crc)} -> ${esc(v.out)}\n`).join('');
+
+const TABLE = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function crc32(b){ let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = TABLE[(c ^ b[i]) & 255] ^ (c >>> 8); return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).toUpperCase().padStart(8, '0'); }
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+function applyIps(rom, ips){
+  const tag = String.fromCharCode(...ips.slice(0, 5));
+  if (tag !== 'PATCH') throw new Error('bad patch data');
+  let p = 5, size = rom.length;            // Redux grows the ROM (512 KB -> 1 MB): size the output first
+  for (;;){
+    const off = (ips[p] << 16) | (ips[p+1] << 8) | ips[p+2]; p += 3;
+    if (off === 0x454F46) break;
+    let n = (ips[p] << 8) | ips[p+1]; p += 2;
+    if (n === 0){ n = (ips[p] << 8) | ips[p+1]; p += 3; } else p += n;
+    size = Math.max(size, off + n);
+  }
+  const out = new Uint8Array(size); out.set(rom);
+  p = 5;
+  for (;;){
+    const off = (ips[p] << 16) | (ips[p+1] << 8) | ips[p+2]; p += 3;
+    if (off === 0x454F46) break;
+    let n = (ips[p] << 8) | ips[p+1]; p += 2;
+    if (n === 0){ const rl = (ips[p] << 8) | ips[p+1], val = ips[p+2]; p += 3; out.fill(val, off, off + rl); }
+    else { out.set(ips.subarray(p, p + n), off); p += n; }
+  }
+  return out;
+}
+
+async function unzipFirstRom(buf){
+  const d = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let e = buf.length - 22; while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a readable zip file');
+  let p = d.getUint32(e + 16, true); const count = d.getUint16(e + 10, true);
+  for (let i = 0; i < count; i++){
+    const method = d.getUint16(p + 10, true), csize = d.getUint32(p + 20, true);
+    const nlen = d.getUint16(p + 28, true), xlen = d.getUint16(p + 30, true), clen = d.getUint16(p + 32, true);
+    const local = d.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nlen));
+    p += 46 + nlen + xlen + clen;
+    if (!/\.pce$/i.test(name)) continue;
+    const start = local + 30 + d.getUint16(local + 26, true) + d.getUint16(local + 28, true);
+    const data = buf.subarray(start, start + csize);
+    if (method === 0) return { name, data };
+    if (method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('this zip needs unpacking first');
+    const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return { name, data: new Uint8Array(await new Response(ds).arrayBuffer()) };
+  }
+  throw new Error('no ROM file found inside the zip');
+}
+
+let url = null, outBlob = null, outName = '';
+// Inside the claude.ai viewer, downloads go through its 'downloads' capability; elsewhere
+// (GitHub Pages) the plain <a download> link works as usual.
+let dl = null;
+if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(x => { dl = x; }, () => {});
+function show(html){ $('status').innerHTML = html; }
+
+async function handle(file){
+  $('save').hidden = true; $('get').hidden = true; if (url) { URL.revokeObjectURL(url); url = null; }
+  await prog(0);
+  try{
+    let name = file.name, data = new Uint8Array(await file.arrayBuffer());
+    if (/\.zip$/i.test(name)) ({ name, data } = await unzipFirstRom(data));
+    if (data.length % 0x2000 === 512) data = data.subarray(512);   // copier header
+    await prog(1);
+    const crc = crc32(data);
+    const already = VERSIONS.find(v => v.out === crc);
+    if (already){ show(`<span class="ok">already patched.</span> nothing to do.`); return; }
+    const v = VERSIONS.find(v => v.crc === crc);
+    if (!v) throw new Error(`unknown rom (crc32 ${crc}). see supported, below.`);
+    const out = applyIps(data, b64(v.ips));
+    await prog(2);
+    const got = crc32(out);
+    if (got !== v.out) throw new Error(`patched ROM has CRC32 ${got}, expected ${v.out}; nothing was saved`);
+    await prog(3);
+    outName = "tatsujin ajax rev.pce";
+    outBlob = new Blob([out], { type: 'application/octet-stream' });
+    url = URL.createObjectURL(outBlob);
+    const a = $('save'); a.href = url; a.download = outName; a.hidden = false;
+    show(`<span class="ok">ok. patched. verified.</span>\n crc32 .............. ${esc(crc)} -> ${esc(got)}`);
+    $('get').hidden = false;
+  } catch (err){
+    show(`<span class="err">error. ${esc(err.message.toLowerCase())}</span>`);
+  }
+}
+
+$('save').addEventListener('click', async e => {
+  if (!dl || !outBlob) return;            // normal browser download via the link
+  e.preventDefault();
+  try { await dl.save({ filename: outName, data: outBlob }); }
+  catch (err) { if (err && err.code !== 'declined') show(`<span class="err">can't save here (${esc(err.code || 'error')}). use the github page.</span>`); }
+});
+
+const drop = document.body;
+$('file').addEventListener('change', e => e.target.files[0] && handle(e.target.files[0]));
+['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => e.dataTransfer.files[0] && handle(e.dataTransfer.files[0]));
+}
+</script>
+</body>
+</html>

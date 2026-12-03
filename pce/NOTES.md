@@ -299,6 +299,12 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   weapon, power), title (options kept, next game clean), ORIGINAL plain pause, 100 s bot play with pauses.
 - Assembler: BBR/BBS now refuse an operand that is not zero page (a `BBR0 PZB` on RAM $370C had tested zp $0C).
 
+## Patcher
+- `docs/pce.html`, built by `pce/tools/make_patcher.py <rom>` from the MD page's template (`md/tools/
+  patcher_template.html`): PCE text, .pce / .zip, a 512-byte copier header is stripped. The patch is also written
+  to `pce/patch/tatsujin_ajax_rev.ips`. Checked with node: the page's own IPS code turns A6088275 into the build's
+  CRC. The MD page (`docs/index.html`) is unchanged; no link between them yet.
+
 ## ROM size
 - The build pads the 4 Mbit original to 8 Mbit (1 MB; banks $40-$7F all $FF). HuCards up to 8 Mbit map linearly.
   The game never reads banks $40+: with them filled with $FF instead of mirroring $00-$3F, pcesim ran identically
@@ -397,9 +403,9 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - Nothing above has been heard on real hardware or a reference emulator yet.
 
 ## Open decisions
-- Shot sound: A, B, or a mix; whether to make it an option (music/effects balance in OPTIONS, per RULESET).
-- Check other stages' music layout (which channels carry melody) before settling on B.
-- Other loud effects ($19 explosions) may need the same treatment.
+- Bomb coverage (arcade request): not decided for PCE.
+- Everything marked trial in RULESET waits for the playtester's hardware test.
+- (Settled: sound = the Gunhed approach, SILENT_SHOTS + EFFECTS_ON_CH5 + EFFECT_PRIORITY.)
 
 ## Backlog
 - RULESET items (controls, chips, speed, bombs, hitbox, menus).
