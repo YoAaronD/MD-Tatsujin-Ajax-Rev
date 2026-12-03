@@ -105,6 +105,7 @@ MENU = True
 ROM_BYTES = 0x100000
 # RANK nn under the score, AJAX REV. rules (pce/rankhud.py)
 RANK_HUD = True
+SPRITE_FLICKER = True            # AJAX REV.: reverse the object draw order on odd frames, so a full line flickers instead of dropping
 TRAIN_HOLD = 120                 # frames to hold I + II + Run for the training restart (2 s)
 CD_VRAM = 0x0900                 # countdown digit sprite patterns (2 x 64 words): $0900-$097F is never shown in the whole game
 MENU_BANK = 0x44                 # title menu / Options / music player, at $C000 (banks $40-$44 mapped while it runs)
@@ -230,6 +231,8 @@ def build(src):
         if RANK_HUD:
             add_rank_hud(r)
         add_marker_guard(r)
+        if SPRITE_FLICKER:
+            add_flicker(r)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
     if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST or SILENT_SHOTS:
@@ -996,6 +999,62 @@ mg_x:
     m = lab['mkpre']
     rl = RAM_MK_LOADED
     r.patch(0x0E, mk, [0xAD, rl & 0xFF, rl >> 8], [0x4C, m & 0xFF, m >> 8], 'marker entry -> flying check')
+
+def add_flicker(r):
+    """Under AJAX REV. rules, reverse the game's object draw list ($2BF0, $FF-terminated) on odd frames.
+    Object 0 (the player) stays first. Runs from the marker stub at 0:FFCC, after the list is built (0:FA4B)."""
+    from asm6280 import assemble
+    org = free_tail(r, 0x0E)
+    mk = r.mk_labels['mk']
+    src = """
+RULES = $%04X
+LIST = $2BF0
+HI = $2C
+fl:
+    LDA RULES
+    BNE fl_out
+    LDA $01
+    LSR A
+    BCC fl_out
+    CLX
+    LDA LIST
+    BNE fl_s
+    INX                     ; keep the player first
+fl_s:
+    TXA
+    TAY
+fl_e:
+    LDA LIST,Y
+    BMI fl_f
+    INY
+    BRA fl_e
+fl_f:
+    STY HI
+    CPX HI
+    BEQ fl_out              ; nothing to reverse
+    DEY
+    STY HI
+fl_r:
+    CPX HI
+    BCS fl_out
+    LDA LIST,X
+    PHA
+    LDA LIST,Y
+    STA LIST,X
+    PLA
+    STA LIST,Y
+    INX
+    DEY
+    STY HI
+    BRA fl_r
+fl_out:
+    JMP $%04X
+""" % (RAM_RULES, mk)
+    code, lab = assemble(src, org)
+    assert org + len(code) <= 0xE000, 'bank $0E full'
+    r.patch(0x0E, org, b'\xFF' * len(code), code, 'sprite flicker: reverse draw order on odd frames (bank $0E)')
+    fl = lab['fl']
+    r.patch(0, 0xFFD4, [mk & 0xFF, mk >> 8], [fl & 0xFF, fl >> 8], 'marker stub -> flicker, then marker')
 
 def add_rank_hud(r):
     import menu, rankhud

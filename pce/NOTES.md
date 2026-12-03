@@ -309,6 +309,18 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   only), and the marker pattern loaded during the wipe into tiles $EC-$EF, which the wipe uses (now only while the
   ship flies; when it isn't, the boot tiles go back from bank $0A).
 
+## Sprite flicker (SPRITE_FLICKER, AJAX REV. rules)
+- The VDC shows 16 sprite cells per line (a 32-wide sprite counts as 2). The game draws objects in the same order every
+  frame (list at $2BF0, built by 0:FA4B; big enemies sort last), so on a crowded line the same sprite vanishes for as long
+  as the crowding lasts. Seen in stage 1 with the two big ships (Beetle with the sprite limit on).
+- Fix: on odd frames ($01 bit 0) the list is reversed, except object 0 (the player), which stays first. A dropped sprite
+  now flickers instead of vanishing. Runs from the marker stub (0:FFCC -> bank $0E `fl` -> marker). ORIGINAL rules: off.
+- Cost: where sprites overlap, their front/back order alternates every frame.
+- Checked in pcesim: ORIGINAL rules give the same sprite table as before, every frame for 3600 frames; under AJAX REV.
+  the same sprites are drawn, order reversed on odd frames. pcesim does not apply the 16-per-line limit itself.
+- Known: the game's score routine (0:FC04) zeroes the bottom 8 rows of the score cells every 4th frame and the rank
+  HUD redraws them after, so the RANK label can show a blank letter for a frame. Not fixed yet.
+
 ## Rank (RANK_HUD)
 - PCE rank = `$51` (difficulty: LEVEL `$4C` copied at game start `0:E398`; the demo uses 3; +1 per loop at `0:E4AF`,
   max 3) with `$52` (stage). Readers in bank 4 (enemy bullets / fire rate): 4L+S+10, 4L+S+14 (shot speed),
@@ -399,7 +411,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
-- Build `2DB8B733` (8 Mbit): release + booster + menus, music player, Training, pause menu, rank HUD; starfield + wipe fixes.
+- Build `9D832300` (8 Mbit): release + booster + menus, music player, Training, pause menu, rank HUD; starfield + wipe fixes; sprite flicker.
   Previous: `C2D55118`, `5BF94A48` (no rank HUD), `59B71702` (Training), `74952F99`, `8D5B4BB2`.
 - Booster trial `27F73F90` (release `1AE98198` + BOOSTER).
 - Release `8778C3F3` -> `1AE98198` (the sound hook also stores the current song). Trials: weapon bonus modes
