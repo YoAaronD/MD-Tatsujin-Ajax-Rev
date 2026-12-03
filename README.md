@@ -93,7 +93,7 @@ Set **RULES: ORIGINAL** in Options to turn every Ajax Rev. gameplay change off a
 
 ## Note on AI usage
 
-Many, many hours were spent on planning, sprite work, research, play testing, and poring over Assembly during this project. The majority of the work of reverse engineering the game and writing the 68000 patch code was done with the assistance of AI tooling. Every balance, tweak, and adjustment was informed by hundreds of hours of playing the various versions of Tatsujin (and countless other STGs) over decades, experience which no AI could ever reproduce. Further, every build of the game was play tested by me, often to completion, and every change was made at my direction. Finally, if it matters, in real life, my career is in software engineering. :) 
+Many, many hours were spent on planning, sprite work, research, play testing, and poring over Assembly during this project. The majority of the work of reverse engineering the game and writing the 68000 patch code was done with the assistance of AI tooling. Every balance, tweak, and adjustment was informed by hundreds of hours of playing the various versions of Tatsujin (and countless other STGs) over decades, experience which no AI could ever reproduce. Further, every build of the game was play tested by me, often to completion, and every code change was made at my direction. Finally, if it matters, in real life, my career is in software engineering. :) 
 
 ## Building from source
 
