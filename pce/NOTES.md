@@ -299,6 +299,16 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   weapon, power), title (options kept, next game clean), ORIGINAL plain pause, 100 s bot play with pauses.
 - Assembler: BBR/BBS now refuse an operand that is not zero page (a `BBR0 PZB` on RAM $370C had tested zp $0C).
 
+## Checks against the original (2026-12-03)
+- pcesim runs ONE emulator per process (the C core is a shared library with one state): two PCE() objects are the
+  same machine. Comparisons must run in separate processes. The 8 Mbit check was redone that way: original vs
+  $FF-padded ROM identical (12 states x 1200 frames + 6000 frames boot/title/demos).
+- No-input run from GAME START, ORIGINAL rules vs the original ROM (separate processes): identical for 6000 frames
+  except the opening panel wipe, whose random panel order differs (RNG). Found and fixed on the way:
+  the title menu cleared all 64 BAT columns of rows 14-29 (columns 32-63 hold the panel-wipe tiles; now 0-31
+  only), and the marker pattern loaded during the wipe into tiles $EC-$EF, which the wipe uses (now only while the
+  ship flies; when it isn't, the boot tiles go back from bank $0A).
+
 ## Rank (RANK_HUD)
 - PCE rank = `$51` (difficulty: LEVEL `$4C` copied at game start `0:E398`; the demo uses 3; +1 per loop at `0:E4AF`,
   max 3) with `$52` (stage). Readers in bank 4 (enemy bullets / fire rate): 4L+S+10, 4L+S+14 (shot speed),
@@ -389,8 +399,8 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
-- Build `C2D55118` (8 Mbit): release + booster + menus, music player, Training, pause menu, rank HUD; starfield fix.
-  Previous: `5BF94A48` (no rank HUD), `59B71702` (Training), `74952F99`, `8D5B4BB2`.
+- Build `2DB8B733` (8 Mbit): release + booster + menus, music player, Training, pause menu, rank HUD; starfield + wipe fixes.
+  Previous: `C2D55118`, `5BF94A48` (no rank HUD), `59B71702` (Training), `74952F99`, `8D5B4BB2`.
 - Booster trial `27F73F90` (release `1AE98198` + BOOSTER).
 - Release `8778C3F3` -> `1AE98198` (the sound hook also stores the current song). Trials: weapon bonus modes
   `2F619CB9`, blue boss HP 85 `F42B2EDD`.

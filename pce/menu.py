@@ -530,21 +530,35 @@ mawr:
     STY VDC_AR
     RTS
 
-; rows 14-29 (all 64 columns) -> blank tile $0600
+; rows 14-29, visible columns 0-31 only -> blank tile $0600 (columns 32-63 hold the panel-wipe graphics)
 clear_rows:
-    LDA #<(14*64)
-    LDX #>(14*64)
+    LDA #14
+    STA M_CNT
+cr_r:
+    LDA M_CNT               ; MAWR = row * 64
+    LSR A
+    LSR A
+    TAX
+    LDA M_CNT
+    AND #3
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
     JSR mawr
-    LDY #4
-    LDX #0
+    LDX #32
     LDA #$06
 cr_l:
     STZ VDC_L
     STA VDC_H
     DEX
     BNE cr_l
-    DEY
-    BNE cr_l
+    INC M_CNT
+    LDA M_CNT
+    CMP #30
+    BNE cr_r
     RTS
 
 ; copy the original title rows (logo, copyright, credit) into BUF

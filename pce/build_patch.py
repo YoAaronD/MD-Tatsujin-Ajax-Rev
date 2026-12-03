@@ -229,6 +229,7 @@ def build(src):
         add_training(r)
         if RANK_HUD:
             add_rank_hud(r)
+        add_marker_guard(r)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
     if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST or SILENT_SHOTS:
@@ -936,6 +937,65 @@ cd_p:
     c = lab['cd_chk']
     rl = RAM_RULES
     r.patch(0x0E, mk_ld, [0xAD, rl & 0xFF, rl >> 8], [0x4C, c & 0xFF, c >> 8], 'marker -> countdown check')
+
+def add_marker_guard(r):
+    """The marker pattern sits in BG tiles $EC-$EF (boot data from bank $0A), which the metal-panel wipes use.
+    Load it only while the ship is flying; whenever it isn't, put the boot tiles back (once)."""
+    from asm6280 import assemble
+    L = r.mk_labels
+    mk, mk_ld = L['mk'], L['mk_ld']
+    org = free_tail(r, 0x0E)
+    src = '\n'.join(['LOADED = $%04X' % RAM_MK_LOADED, 'MKV = $%04X' % MK_VRAM,
+                      'SRC = $%04X' % (0xA800 + (MK_VRAM - 0x0C00) * 2), 'MK3 = $%04X' % (mk + 3), 'MKLD = $%04X' % mk_ld, '''
+mkpre:
+    LDA $2230
+    CMP #$58                ; ship flying (handler $588D)
+    BNE mg_no
+    LDA LOADED
+    JMP MK3
+mg_no:
+    LDA LOADED
+    CMP #$A5
+    BNE mg_x
+    SEI                     ; boot tiles back: bank $0A at $A000 (interrupts off: vblank remaps MPR2-6)
+    TMA #$20
+    PHA
+    LDA #$0A
+    TAM #$20
+    LDA #0
+    STA $03
+    STA $0000
+    LDA #<MKV
+    STA $0002
+    LDA #>MKV
+    STA $0003
+    LDA #2
+    STA $03
+    STA $0000
+    TIA SRC,$0002,128
+    LDA #0                  ; MAWR back to SAT entry 5
+    STA $03
+    STA $0000
+    LDA #$14
+    STA $0002
+    LDA #$08
+    STA $0003
+    LDA #2
+    STA $03
+    STA $0000
+    PLA
+    TAM #$20
+    CLI
+    STZ LOADED
+mg_x:
+    JMP MKLD
+'''])
+    code, lab = assemble(src, org)
+    assert org + len(code) <= 0xE000, 'bank $0E full'
+    r.patch(0x0E, org, b'\xFF' * len(code), code, 'marker pattern only while flying (bank $0E)')
+    m = lab['mkpre']
+    rl = RAM_MK_LOADED
+    r.patch(0x0E, mk, [0xAD, rl & 0xFF, rl >> 8], [0x4C, m & 0xFF, m >> 8], 'marker entry -> flying check')
 
 def add_rank_hud(r):
     import menu, rankhud
