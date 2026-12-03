@@ -1,12 +1,14 @@
 Tatsujin Ajax Rev. (arcade) for MAME
 
-Your truxton.zip is not changed. The script patches the ROMs in memory when MAME starts
-and supplies the extra 256 KB of program the hack needs (stock MAME only has 256 KB).
+A MAME plugin: when you start Tatsujin (the truxton set), it patches the game in memory and supplies
+the extra program space the hack needs. Your truxton.zip is not changed, so MAME shows no checksum
+warning. Other games are not touched. Needs MAME 0.227 or newer.
 
-1. Put these three files in one folder (any folder):
-   tatsujin_ajax_rev.lua, tatsujin_ajax_rev_hi.bin, tatsujin_ajax_rev_patch.txt
-2. Start MAME from a command prompt:
-   mame truxton -autoboot_script "C:\path\to\tatsujin_ajax_rev.lua"
-   (MAME 0.227 or newer; truxton.zip in your usual rompath. The CRC warning does not appear:
-   the zip itself is untouched.)
-3. "AJAX REV." under the title logo means it worked.
+1. Copy the "ajaxrev" folder into MAME's "plugins" folder (next to hiscore, cheat, ...).
+2. Start MAME, open General Settings > Plugins (or Plugin Options) and turn on "Tatsujin Ajax Rev.".
+   Restart MAME when it asks.
+3. Start Tatsujin as usual. "AJAX REV." under the title logo means it worked.
+
+While the plugin is on, truxton always starts as Ajax Rev. For the original game, choose
+OPTIONS > RULES: ORIGINAL in the game's menu, or turn the plugin off.
+Command line instead of the menu: mame truxton -plugin ajaxrev

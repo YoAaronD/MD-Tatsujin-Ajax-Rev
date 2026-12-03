@@ -1,0 +1,10 @@
+{
+  "plugin": {
+	"name": "ajaxrev",
+	"description": "Tatsujin Ajax Rev. (patches truxton when it starts)",
+	"version": "1.0",
+	"author": "Tatsujin Ajax Rev.",
+	"type": "plugin",
+	"start": "false"
+  }
+}

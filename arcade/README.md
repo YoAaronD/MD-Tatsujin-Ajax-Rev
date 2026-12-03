@@ -52,13 +52,11 @@ off (and uses the original score table).
 
 ## Playing it in MAME
 
-Stock MAME (0.227 or newer) with your untouched `truxton.zip`: put the three files from `release/mame/`
-(`tatsujin_ajax_rev.lua`, `tatsujin_ajax_rev_hi.bin`, `tatsujin_ajax_rev_patch.txt`) in one folder and run
-
-    mame truxton -autoboot_script "C:\path\to\tatsujin_ajax_rev.lua"
-
-The script patches the loaded ROMs in memory and supplies the extra 256 KB of program, so MAME shows no
-checksum warning. It is built from the same patch as the `.mra`.
+A plugin for stock MAME (0.227 or newer) with your untouched `truxton.zip`: copy `release/mame/ajaxrev/`
+into MAME's `plugins` folder, turn on **Tatsujin Ajax Rev.** under Plugins in MAME's settings, then start
+Tatsujin as usual (or run `mame truxton -plugin ajaxrev`). It patches the loaded ROMs in memory and supplies
+the extra 256 KB of program, so MAME shows no checksum warning, and it leaves other games alone. It is built
+from the same patch as the `.mra`.
 
 ## Building
 Release: `scripts/release.sh truxton.zip` writes `release/Tatsujin Ajax Rev.mra` (commit it only for a

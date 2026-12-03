@@ -1717,8 +1717,8 @@ def main():
     for at, note, _n in HOOKS: print('%06X  %s' % (at, note))
     print('b65_11.7k %08X   b65_10.7l %08X   program (512 KB) %08X' % (zlib.crc32(ev), zlib.crc32(od), zlib.crc32(new)))
 
-# Stock MAME (truxton set): mame/tatsujin_ajax_rev.lua patches the loaded regions in memory and serves the
-# expansion through a read tap, so truxton.zip stays untouched (no checksum warning). Its data files are
+# Stock MAME (truxton set): the plugin mame/ajaxrev patches the loaded regions in memory at reset and serves
+# the expansion through a read tap, so truxton.zip stays untouched (no checksum warning). Its data files are
 # made here from the same build as the .mra; the MiSTer outputs do not depend on any of this.
 MAME_SPRITES = {'b65_04.20c': 0x00000, 'b65_03.20b': 0x00001, 'b65_02.20ab': 0x40000, 'b65_01.20a': 0x40001}  # :sprites, every 2nd byte
 
@@ -1733,11 +1733,12 @@ def mame_script(out, orig, new, gorig, gnew):
             j = i
             while j + 1 < len(ks) and ks[j + 1] == ks[j] + 1 and j - i < 60: j += 1
             lines.append('%s %X %s' % (rn, ks[i], ''.join('%02X' % d[k] for k in ks[i:j + 1]))); i = j + 1
-    open(os.path.join(out, 'tatsujin_ajax_rev_patch.txt'), 'w').write('\n'.join(lines) + '\n')
-    open(os.path.join(out, 'tatsujin_ajax_rev_hi.bin'), 'wb').write(bytes(new[0x40000:PROG_SIZE]))
+    plug = os.path.join(out, 'mame', 'ajaxrev'); os.makedirs(plug, exist_ok=True)   # MAME plugin folder
+    open(os.path.join(plug, 'tatsujin_ajax_rev_patch.txt'), 'w').write('\n'.join(lines) + '\n')
+    open(os.path.join(plug, 'tatsujin_ajax_rev_hi.bin'), 'wb').write(bytes(new[0x40000:PROG_SIZE]))
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mame')
-    for f in ('tatsujin_ajax_rev.lua', 'README.txt'):
-        open(os.path.join(out, f), 'wb').write(open(os.path.join(here, f), 'rb').read())
+    for f in ('ajaxrev/plugin.json', 'ajaxrev/init.lua', 'README.txt'):
+        open(os.path.join(out, 'mame', f), 'wb').write(open(os.path.join(here, f), 'rb').read())
 
 if __name__ == '__main__':
     main()
