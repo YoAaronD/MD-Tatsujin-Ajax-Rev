@@ -321,7 +321,10 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
 - Known: the game's score routine (0:FC04) zeroes the bottom 8 rows of the score cells every 4th frame and the rank
   HUD redraws them after, so the RANK label can show a blank letter for a frame. Not fixed yet.
 
-## Rank (RANK_HUD)
+## Rank (RANK_HUD) - removed
+- Off since build 8905A821. PCE rank never changes within a stage, and with the HUD on, Beetle showed the right big
+  stage 1 enemy scrambled or missing (fine with ORIGINAL rules and with RANK_HUD off). The code stays in rankhud.py.
+
 - PCE rank = `$51` (difficulty: LEVEL `$4C` copied at game start `0:E398`; the demo uses 3; +1 per loop at `0:E4AF`,
   max 3) with `$52` (stage). Readers in bank 4 (enemy bullets / fire rate): 4L+S+10, 4L+S+14 (shot speed),
   2L+2S+12, 4L+2S+14, 2L+2S+16, fire delay -(4L+S)*2. Constant within a stage (no progress or performance part).
@@ -411,6 +414,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- Build `8905A821` (8 Mbit): rank HUD removed.
 - Build `9D832300` (8 Mbit): release + booster + menus, music player, Training, pause menu, rank HUD; starfield + wipe fixes; sprite flicker.
   Previous: `C2D55118`, `5BF94A48` (no rank HUD), `59B71702` (Training), `74952F99`, `8D5B4BB2`.
 - Booster trial `27F73F90` (release `1AE98198` + BOOSTER).

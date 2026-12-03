@@ -104,7 +104,7 @@ MENU = True
 # identically (12 saved states across all five stages, bosses and the ending; boot, title and 3 attract demos).
 ROM_BYTES = 0x100000
 # RANK nn under the score, AJAX REV. rules (pce/rankhud.py)
-RANK_HUD = True
+RANK_HUD = False   # removed: rank is fixed per stage on PCE; its per-frame redraw was implicated in sprite corruption (Beetle)
 SPRITE_FLICKER = True            # AJAX REV.: reverse the object draw order on odd frames, so a full line flickers instead of dropping
 TRAIN_HOLD = 120                 # frames to hold I + II + Run for the training restart (2 s)
 CD_VRAM = 0x0900                 # countdown digit sprite patterns (2 x 64 words): $0900-$097F is never shown in the whole game

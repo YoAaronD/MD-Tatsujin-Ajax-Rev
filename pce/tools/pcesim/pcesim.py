@@ -35,7 +35,7 @@ class WLog(ctypes.Structure):
 
 class BLog(ctypes.Structure):
     _fields_ = [('frame', ctypes.c_uint32), ('pc', ctypes.c_uint16), ('a', ctypes.c_uint8), ('x', ctypes.c_uint8),
-                ('y', ctypes.c_uint8), ('bank', ctypes.c_uint8), ('mpr', ctypes.c_uint8 * 8)]
+                ('y', ctypes.c_uint8), ('bank', ctypes.c_uint8), ('mpr', ctypes.c_uint8 * 8), ('line', ctypes.c_uint16)]
 
 class PCE:
     def __init__(self, rom, region='jp'):
@@ -120,6 +120,7 @@ class PCE:
         self.L.pce_blog.restype = ctypes.POINTER(BLog)
         n = self.L.pce_blog_n(); b = self.L.pce_blog()
         out = [(b[i].frame, b[i].pc, b[i].a, b[i].x, b[i].y, b[i].bank) for i in range(n)]
+        self.last_bp_line = [b[i].line for i in range(n)]
         self.last_bp_mpr = [tuple(b[i].mpr) for i in range(n)]
         self.L.pce_blog_reset(); return out
     def psg_log(self, on=True): self.L.pce_plog_enable(1 if on else 0)
