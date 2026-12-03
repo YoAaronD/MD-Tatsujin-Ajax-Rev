@@ -30,21 +30,21 @@ The conventions are familiar for shooting games of the era: Your ship starts out
 
 Tatsujin Ajax Rev. keeps everything you love about Tatsujin - the visuals, stages, enemies, bosses, and incredible music. The primary aim was to make it more accessible, but keep a substantial degree of challenge. The following features were implemented with that objective in mind:
 
-- **Focus and rapid shot** Hold A for a more powerful(?) shot that slows the ship for threading bullets, or C for full movement speed rapid fire. 
-- **Pick your speed** Choose one of the original five ship speeds in Options. 
-- **Faster power-ups** 3 P chips per level instead of 5. Every chip carrier drops something useful.
-- **A hitbox you can see** ~60% smaller hitbox (depending on version) with a visual marker in your weapon's color.
-- **Training mode** Start at any stage, checkpoint or boss with any weapon and power level. Hold A+B+C+Start to restart instantly. Of course useful for practicing the original game as well.
-- **Music player** Listen to single tracks, or the soundtrack the whole way through. 
-- **Pause menu** Access options in game.
+- **Focus and rapid shot:** Hold A for a more powerful(?) shot that slows the ship for threading bullets, or C for full movement speed rapid fire. 
+- **Pick your speed:** Choose one of the original five ship speeds in Options. 
+- **Faster power-ups:** 3 P chips per level instead of 5. Every chip carrier drops something useful.
+- **A hitbox you can see:** ~60% smaller hitbox (depending on version) with a visual marker in your weapon's color.
+- **Training mode:** Start at any stage, checkpoint or boss with any weapon and power level. Hold A+B+C+Start to restart instantly. Of course useful for practicing the original game as well.
+- **Music player:** Listen to single tracks, or the soundtrack the whole way through. 
+- **Pause menu:** Access options in game.
 - **Real time rank display**
 - **A handful of other gameplay tweaks and balances** 
 
 Megadrive Exclusive Features:
-- **Music the way it was meant to be heard.** MD Tatsujin soundtrack was famously composed at 50hz. Thus, it sounds like it's on speed when you listen to it on an NTSC system. Choose 50hz or 60hz in the menu, even on the fly in game.  
+- **Music the way it was meant to be heard:** MD Tatsujin soundtrack was famously composed at 50hz. Thus, it sounds like it's on speed when you listen to it on an NTSC system. Choose 50hz or 60hz in the menu, even on the fly in game.  
 
 PC Engine Exclusive Features:
-- **Improved audio mix** The soundtrack was hilariously and painfully broken in the PC Engine version of Tatsujin. The sound effects often take priority of sound channels in the most obnoxious way possible. I dare you to use green in this version at all. The music takes priority in Ajax Rev. 
+- **Improved audio mix:** The soundtrack was hilariously and painfully broken in the PC Engine version of Tatsujin. The sound effects often take priority of sound channels in the most obnoxious way possible. I dare you to use green in this version at all. The music takes priority in Ajax Rev. 
 
 Set **RULES: ORIGINAL** in Options to turn every Ajax Rev. gameplay change off and go back to original MD mode.
 
