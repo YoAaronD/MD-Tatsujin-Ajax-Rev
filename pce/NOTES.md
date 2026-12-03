@@ -299,6 +299,19 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   weapon, power), title (options kept, next game clean), ORIGINAL plain pause, 100 s bot play with pauses.
 - Assembler: BBR/BBS now refuse an operand that is not zero page (a `BBR0 PZB` on RAM $370C had tested zp $0C).
 
+## Rank (RANK_HUD)
+- PCE rank = `$51` (difficulty: LEVEL `$4C` copied at game start `0:E398`; the demo uses 3; +1 per loop at `0:E4AF`,
+  max 3) with `$52` (stage). Readers in bank 4 (enemy bullets / fire rate): 4L+S+10, 4L+S+14 (shot speed),
+  2L+2S+12, 4L+2S+14, 2L+2S+16, fire delay -(4L+S)*2. Constant within a stage (no progress or performance part).
+- HUD: score = SAT 2/3 (32x16, patterns $0A80 / $0B00, palette 3: 15 white, 5 / 4 cyan), lives SAT 0 ($0980),
+  bombs SAT 1 ($0A00), power row SAT 4 ($0B80). All five leave rows 8-15 empty; addresses the same in every stage.
+- "RANK nn" (nn = 4L + S + 1, 1-17) right-aligned under the score, in the empty bottom halves: font glyphs mapped
+  to the score's colours (1-2 -> 15, 3-4 -> 5, 5-6 -> 4). pce/rankhud.py, bank $0E, called first by the marker
+  routine (`cd_chk`, sprite renderer); redraws only when the value changes or one check word shows a HUD reload
+  cleared it; puts MAWR back on SAT entry 5. ORIGINAL rules: cleared once, then nothing.
+- pcesim: NORMAL stage 1 = 05, stage 3 = 07, EXPART stage 5 = 17; ORIGINAL blank; pause restore still exact in all
+  stages (the only later differences are the game's own tile uploads after resuming); 100 s bot play both rules.
+
 ## Patcher
 - `docs/pce.html`, built by `pce/tools/make_patcher.py <rom>` from the MD page's template (`md/tools/
   patcher_template.html`): PCE text, .pce / .zip, a 512-byte copier header is stripped. The patch is also written
@@ -376,8 +389,8 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
-- Build `5BF94A48` (8 Mbit): release + booster + menus, music player, Training, pause menu; starfield fix.
-  Previous: `59B71702` (Training), `74952F99`, `8D5B4BB2`.
+- Build `C2D55118` (8 Mbit): release + booster + menus, music player, Training, pause menu, rank HUD; starfield fix.
+  Previous: `5BF94A48` (no rank HUD), `59B71702` (Training), `74952F99`, `8D5B4BB2`.
 - Booster trial `27F73F90` (release `1AE98198` + BOOSTER).
 - Release `8778C3F3` -> `1AE98198` (the sound hook also stores the current song). Trials: weapon bonus modes
   `2F619CB9`, blue boss HP 85 `F42B2EDD`.

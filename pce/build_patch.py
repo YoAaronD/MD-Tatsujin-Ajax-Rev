@@ -103,6 +103,8 @@ MENU = True
 # 8 Mbit map linearly, no mapper. Checked in pcesim: with banks $40-$7F filled with $FF the original runs
 # identically (12 saved states across all five stages, bosses and the ending; boot, title and 3 attract demos).
 ROM_BYTES = 0x100000
+# RANK nn under the score, AJAX REV. rules (pce/rankhud.py)
+RANK_HUD = True
 TRAIN_HOLD = 120                 # frames to hold I + II + Run for the training restart (2 s)
 CD_VRAM = 0x0900                 # countdown digit sprite patterns (2 x 64 words): $0900-$097F is never shown in the whole game
 MENU_BANK = 0x44                 # title menu / Options / music player, at $C000 (banks $40-$44 mapped while it runs)
@@ -225,6 +227,8 @@ def build(src):
     if MENU:
         add_menu(r, src)
         add_training(r)
+        if RANK_HUD:
+            add_rank_hud(r)
     if EFFECTS_ON_CH5:
         move_effects_to_ch5(r)
     if EFFECT_PRIORITY or MUTE_MUSIC_CH5 or MUSIC_FIRST or SILENT_SHOTS:
@@ -926,11 +930,24 @@ cd_p:
     code, lab = assemble(src, org)
     assert org + len(code) <= 0xE000, 'bank $0E full'
     r.patch(0x0E, org, b'\xFF' * len(code), code, 'training restart + countdown (bank $0E)')
+    r.training_labels = lab
     v = lab['vb']
     r.patch(0, 0xE12D, [r.loader_init & 0xFF, r.loader_init >> 8], [v & 0xFF, v >> 8], 'vblank stub -> training check')
     c = lab['cd_chk']
     rl = RAM_RULES
     r.patch(0x0E, mk_ld, [0xAD, rl & 0xFF, rl >> 8], [0x4C, c & 0xFF, c >> 8], 'marker -> countdown check')
+
+def add_rank_hud(r):
+    import menu, rankhud
+    org = free_tail(r, 0x0E)
+    code, lab = rankhud.build(r.src, org, {'RULES': RAM_RULES, 'RKLAST': menu.TRAM + 14, 'RKT': menu.TRAM + 15,
+                                           'RKO': menu.TRAM + 17, 'RKTN': menu.TRAM + 18, 'TRCNT': menu.TR['TRCNT']})
+    assert org + len(code) <= 0xE000, 'bank $0E full'
+    r.patch(0x0E, org, b'\xFF' * len(code), code, 'rank on the HUD (bank $0E)')
+    cd = r.training_labels['cd_chk']
+    tc = menu.TR['TRCNT']
+    rk = lab['rk']
+    r.patch(0x0E, cd, [0xAD, tc & 0xFF, tc >> 8], [0x20, rk & 0xFF, rk >> 8], 'marker entry -> rank HUD (returns LDA TRCNT)')
 
 def countdown_patterns(rom):
     """'2' and '1' from the game's font, doubled to 16x16, white (15) with a dark outline (7): 2 sprite patterns."""

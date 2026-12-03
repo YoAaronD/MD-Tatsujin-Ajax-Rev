@@ -68,7 +68,7 @@ TRAIN_POINTS = [[0, 1, 3, 5, 8, 10, 13], [21, 23, 25, 26, 28, 30, 32, 35, 37],
 TRAM = 0x3BE0                     # training RAM (kept through the game): see TR_* below
 TR = dict(INTRAIN=TRAM + 0, TRSPAWN=TRAM + 1, TRAREA=TRAM + 2, TRWPN=TRAM + 3, TRPOW=TRAM + 4, TRCNT=TRAM + 5,
           BLOCKB=TRAM + 6, TRSTG=TRAM + 7, TRPT=TRAM + 8, TRCUR=TRAM + 9, TRCNTV=TRAM + 10, TRVLO=TRAM + 11,
-          TRVHI=TRAM + 12)                # TRAM + 13: countdown patterns loaded ($A5), build_patch
+          TRVHI=TRAM + 12)                # TRAM + 13: countdown loaded ($A5); 14-18: rank HUD (build_patch)
 
 # Pause menu (AJAX REV. rules; ORIGINAL keeps the plain pause). Sprites over the dimmed game: 2 letters per 16x16
 # pattern (top 8 rows), selected item in the orange palette (sprite palette 15), the rest white (14).
