@@ -472,3 +472,5 @@
   v1.0: R C 0 / AC 0 / A 465, G 270 / 270 / 0, B 0 / 0 / 2381. Trial: R 0 / 465 / 465, G 270 / 0 / 0,
   B 0 / 2381 / 2381. Ship moves 82 px per 30 frames on C, 48 on A; A+C 82 in v1.0, 48 in the trial.
 - FOCUS_OVERRIDE=0 builds the release byte for byte.
+- Combined trial `tatsujin ajax rev (menu buttons + focus override).bin` (MENU_BUTTONS=1 FOCUS_OVERRIDE=1), E38EC27F,
+  at the playtester's request. mdsim: the menu-button checks all pass; focus override matches the single trial.
