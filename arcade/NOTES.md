@@ -510,3 +510,22 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   (queue log: nothing else queued); BRAVE MAN queues $1C, $01 and Far Away follows; ALL advances at the
   table length (+2 frames) and wraps; B stops ($FE) and the demo's own sounds resume on the main page. RULES = ORIGINAL vs stock
   truxton: identical for 60,000 frames including the sound queue words.
+
+## Trial 24: item pickups during bombs (playtester report)
+- Report (second tester, trial 23): stage 3, the stretch with many bomb items: some could not be picked up,
+  on and off. Cause: since trial 8 the bomb launch clears the player's collision bit (player +$18 bit 15)
+  until the bomb ends, and that bit gates item pickups too ($1A76). The original only clears it for the
+  24 frames before the blast; ours kept it off for the whole 72-frame bomb, and holding the bomb button
+  (a new bomb every 49 frames) kept it off for good. The earlier stuck-invincible report had the same
+  root (the bit), via the trial 8-10 bchg bug.
+- Fix: the launch ($65DA bclr #7,24(a5) -> jsr bg_launch) only clears the bit in ORIGINAL rules. In
+  AJAX REV. the bit is never touched by bombs; instead the hitbox wrappers return "no hit" for the
+  enemy-body tests (hb_boxbox, player in a5 or a6) and the enemy-bullet test (hb_point, a5 = player)
+  while a bomb object is out (hb_safe: descriptor +$18 of $80AE0 or $80BE0 non-zero, live from the
+  launch to the end). Item pickups ($1A76, player in a6 on the point test) are not affected. bomb_end
+  no longer restores anything, so nothing can be left switched off.
+- MAME check (16k frames, bomb held with 5 bombs poked every frame, rapid, moving): trial 23 had the
+  collision bit off for 12,817 frames of play and collected nothing (1 chip change, 0 weapon changes);
+  trial 24 has it off only during the respawn (128 frames) and collected 3 chips and 3 weapon items.
+  Both lost the same single life at the same frame, between two bombs, so bomb invincibility is unchanged.
+- RULES = ORIGINAL vs stock truxton: identical for 60,000 frames (the launch hook runs the original bclr there).

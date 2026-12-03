@@ -314,11 +314,13 @@ def build(rom):
         a.w(0xBDFC, *abs_l(PDESC)); a.bcc_s(BEQ, 'hb_bb_p6')      # cmpa.l #PDESC,a6
         a.bcc_w(BRA, 'orig_1af0')
         a.L('hb_bb_p5')
+        if BOMB_GUARD: a.bcc_w(BSR, 'hb_safe'); a.bcc_w(BNE, 'hb_nohit')   # bomb out: bodies can't hurt
         a.bcc_w(BSR, 'orig_1af0'); a.bcc_s(BCC, 'hb_ret')
         a.w(0x48E7, 0x3880)                                          # movem.l d2-d4/a0,-(sp)
         a.w(0x204E)                                                  # movea.l a6,a0  (other object)
         a.bcc_s(BRA, 'hb_box_go')
         a.L('hb_bb_p6')
+        if BOMB_GUARD: a.bcc_w(BSR, 'hb_safe'); a.bcc_w(BNE, 'hb_nohit')
         a.bcc_w(BSR, 'orig_1af0'); a.bcc_s(BCC, 'hb_ret')
         a.w(0x48E7, 0x3880)
         a.w(0x204D)                                                  # movea.l a5,a0
@@ -334,6 +336,7 @@ def build(rom):
             a.w(0x4E75)
             a.L('hb_pt_nb')
         a.w(0xBBFC, *abs_l(PDESC)); a.bcc_w(BNE, 'orig_1b36')       # only the bullet path (a5 = player)
+        if BOMB_GUARD: a.bcc_w(BSR, 'hb_safe'); a.bcc_w(BNE, 'hb_nohit')   # bomb out: bullets can't hurt
         a.bcc_w(BSR, 'orig_1b36'); a.bcc_s(BCC, 'hb_ret2')
         a.w(0x48E7, 0x3880)
         a.w(0x204E)                                                  # movea.l a6,a0  (the bullet)
@@ -341,6 +344,16 @@ def build(rom):
         a.w(0x4CDF, 0x011C)
         a.L('hb_ret2')
         a.w(0x4E75)
+        if BOMB_GUARD:
+            # Bomb invincibility (trial 24): the player's collision bit is no longer cleared for the bomb
+            # (that also blocked item pickups for the whole bomb, and had to be restored at its end).
+            # Instead the enemy-body and enemy-bullet tests report no hit while a bomb object is out
+            # (descriptor +$18 of $80AE0 / $80BE0 is live from the launch to the end); pickups still work.
+            a.L('hb_safe')                                           # Z clear = a bomb is out
+            a.w(0x4A79, *abs_l(0x80AF8)); a.bcc_s(BNE, 'hb_safe_x')
+            a.w(0x4A79, *abs_l(0x80BF8))
+            a.L('hb_safe_x'); a.w(0x4E75)
+            a.L('hb_nohit'); a.w(0x44FC, 0x0000, 0x4E75)             # move #0,ccr (C clear: no hit); rts
         if BOMB_SCREEN:
             # Z clear if a5 is not a bomb descriptor ($80AF8 / $80BF8, bomb objects +$18; the
             # callers only test an active blast). Z set if it is: then C = other object on screen.
@@ -539,6 +552,10 @@ def build(rom):
         a.w(0x0C40, 0x0000, 0x4E75)        # always the bonus
         a.L('sc_o'); a.w(0x0C40, 0x0021, 0x4E75)
     if BOMB_GUARD:
+        a.L('bg_launch')                   # launch: player collision off (ORIGINAL only; see hb_safe)
+        a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BEQ, 'bl_x')
+        a.w(0x08AD, 0x0007, 0x0018)        # bclr #7,24(a5) (replaced)
+        a.L('bl_x'); a.w(0x4E75)
         a.L('bg_6714')                     # frame 24 of the bomb: collision back on (ORIGINAL only)
         a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BEQ, 'bg_x')
         a.w(0x08ED, 0x0007, 0x0018)
@@ -1463,15 +1480,7 @@ def build(rom):
         a.w(0x0C41, BOMB_FRAMES); a.bcc_s(BCC, 'be_end')             # cmpi.w #frames,d1 (replaced)
         a.w(0x4E75)                                                  # C set: still running ($6632 bcs)
         a.L('be_end')
-        a.w(0x426E, 0x0018)                                          # clr.w 24(a6) (replaced)
-        a.w(0x200E)                                                  # move.l a6,d0
-        a.w(0x0A40, 0x0100)                                          # eori.w #$100,d0  the other bomb slot
-        a.w(0x2040)                                                  # movea.l d0,a0
-        a.w(0x4A68, 0x0018); a.bcc_s(BNE, 'be_x')                    # other bomb still out?
-        a.w(0x1039, *abs_l(0x81CFD), 0x0200, 0x00EF, 0x0C00, 0x0004); a.bcc_s(BNE, 'be_x')   # only in normal play (not dying)
-        a.w(0x0839, 0x0006, *abs_l(0x81839)); a.bcc_s(BNE, 'be_x')   # player already hit?
-        a.w(0x08F9, 0x0007, *abs_l(0x81838))                         # bset #7,($81838).l: collision on
-        a.L('be_x')
+        a.w(0x426E, 0x0018)                                          # clr.w 24(a6) (replaced): the bomb is over
         a.w(0x44FC, 0x0000)                                          # move #0,ccr: C clear (ended)
         a.w(0x4E75)
         # every frame a bomb is out ($6624, the bomb routine): cancel every enemy bullet
@@ -1627,6 +1636,8 @@ def build(rom):
         # the speed itself is forced every frame from the marker hook (OPTIONS: SHIP SPEED)
         patch(rom, 0x6ADE, '302D 0034 0C40 0021', jsr_nop(a.labels['sc_6ade'], 8), 'S chip: always the 5000 bonus')
     if BOMB_GUARD:
+        assert HITBOX, 'bomb invincibility lives in the hitbox wrappers (hb_safe)'
+        patch(rom, 0x65DA, '08AD 0007 0018', struct.pack('>HI', 0x4EB9, a.labels['bg_launch']), 'bomb: launch keeps player collision on (pickups); hb_safe ignores hits')
         patch(rom, 0x6714, '08ED 0007 0018', struct.pack('>HI', 0x4EB9, a.labels['bg_6714']), 'bomb: player collision stays off after the launch')
         # $662C cmpi.w #$40,d1 / $6630 bcs $6640 / $6632 clr.w 24(a6) -> jsr bomb_end / bcs $6640 / nop
         patch(rom, 0x662C, '0C41 0040 650E 426E 0018', struct.pack('>HIHH', 0x4EB9, a.labels['bomb_end'], 0x650C, 0x4E71), 'bomb: lifetime test + collision back on when it ends')
