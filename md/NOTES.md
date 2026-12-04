@@ -508,3 +508,8 @@
   Fix: mu_play sends $FE (stop all sound) first. mdsim: A on TRACK and PLAY now match the new track (0.999),
   A on the playing track restarts it. Play-all's advance goes through mu_play too: forced early in mdsim, v1.0
   kept the old track and the fix switches (0.999).
+- Overlap check (playtester: restart as often as you like, but never two copies at once). mdsim, 504CD3E2:
+  9 presses of A on the playing track 4/10/30/90 frames apart, then 3 s: spectrum matches one clean start
+  (0.997-1.000) at the same loudness (RMS 3454-3487 vs 3460); 7 quick switches 1<->2 ending on 2: 0.999, RMS
+  5282 vs 5359; 40 presses in 10 s: peak 50 ms loudness 4582 vs 4945 clean, no clipping. Two copies would
+  add up louder. The driver has one music sequencer, and every start now stops it first.
