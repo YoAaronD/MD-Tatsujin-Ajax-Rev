@@ -513,3 +513,4 @@
   (0.997-1.000) at the same loudness (RMS 3454-3487 vs 3460); 7 quick switches 1<->2 ending on 2: 0.999, RMS
   5282 vs 5359; 40 presses in 10 s: peak 50 ms loudness 4582 vs 4945 clean, no clipping. Two copies would
   add up louder. The driver has one music sequencer, and every start now stops it first.
+- 2026-12-04: playtester approved ("music player seems golden"). Default on: IPS and patcher give 504CD3E2.
