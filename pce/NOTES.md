@@ -309,7 +309,10 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   only), and the marker pattern loaded during the wipe into tiles $EC-$EF, which the wipe uses (now only while the
   ship flies; when it isn't, the boot tiles go back from bank $0A).
 
-## Sprite flicker (SPRITE_FLICKER, AJAX REV. rules)
+## Sprite flicker (SPRITE_FLICKER, AJAX REV. rules) - off
+- Off since build 38964CB4 (stability version): in Beetle it did not bring back the dropped big enemy, and together
+  with the rank HUD it was linked to sprite corruption. Code stays (add_flicker).
+
 - The VDC shows 16 sprite cells per line (a 32-wide sprite counts as 2). The game draws objects in the same order every
   frame (list at $2BF0, built by 0:FA4B; big enemies sort last), so on a crowded line the same sprite vanishes for as long
   as the crowding lasts. Seen in stage 1 with the two big ships (Beetle with the sprite limit on).
@@ -414,6 +417,8 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- Build `38964CB4` (8 Mbit): stability version - rank HUD and sprite flicker off. pcesim, no input, stage 1: the
+  per-frame time of each main-loop step (pad, palette, logic, sprite drawing) matches the original ROM, both rule sets.
 - Build `8905A821` (8 Mbit): rank HUD removed.
 - Build `9D832300` (8 Mbit): release + booster + menus, music player, Training, pause menu, rank HUD; starfield + wipe fixes; sprite flicker.
   Previous: `C2D55118`, `5BF94A48` (no rank HUD), `59B71702` (Training), `74952F99`, `8D5B4BB2`.
