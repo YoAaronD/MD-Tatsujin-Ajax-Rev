@@ -82,6 +82,7 @@ BOOST_WEAK_HP = 35               # enemies with HP <= this die in the flame; tou
 BOOST_MIN_BEHIND = 8             # enemy centre must be this far behind the ship centre (no side hits)
 RAM_BOOSTCNT = 0x3702            # frame counter for the tough-enemy rate
 WEAPON_BONUS = True              # +25% damage (an extra hit per 4) in one mode: red focus, green rapid, blue focus
+WEAPON_BASE = (35, 19, 51)       # b28: extra damage on every hit, 64ths: red +55%, green +30%, blue +80% (MD-level kill times)
 BLUE_BOSS_HP = 85                # % of boss HP against blue (applied as extra damage while the boss music plays)
 RAM_SONG = 0x3700                # current song id (written by the sound hook); 7 = boss music
 RAM_DMGACC = 0x3701              # extra-damage accumulator (64 = one extra hit)
@@ -494,7 +495,7 @@ def add_gameplay_rules(r):
         a.label('ac_no'); a.db(0x18, 0x60)
         # bonus mode? A = 16 (+25%) or 0
         a.label('bonusmode')
-        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'bm_0')
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'bm_r0')
         if not WEAPON_BONUS: a.br(0x80, 'bm_0')
         # Must not touch Y: the shot-hit loop (1:4BF5-4C75) keeps the shot index in Y. An earlier version did
         # LDY $59 here, so after a bonus hit the loop ran on with Y = weapon and wrote $26E0,Y far past the
@@ -503,8 +504,12 @@ def add_gameplay_rules(r):
         a.abs(0xAD, 0x36F1); a.db(0x29, 0x01); a.br(0xF0, 'bm_0')         # red/blue: bonus while focusing
         a.br(0x80, 'bm_y')
         a.label('bm_g'); a.abs(0xAD, 0x36F1); a.db(0x29, 0x01); a.br(0xD0, 'bm_0')   # green: bonus when NOT focusing
-        a.label('bm_y'); a.db(0xA9, 16, 0x60)
-        a.label('bm_0'); a.db(0xA9, 0x00, 0x60)
+        a.label('bm_y'); a.db(0xA9, 16); a.br(0x80, 'bm_base')
+        a.label('bm_0'); a.db(0xA9, 0x00)
+        # + the weapon's base extra (every hit, AJAX REV.); X kept (enemy), Y untouched (shot index)
+        a.label('bm_base'); a.db(0xDA, 0xA6, 0x59, 0x18); a.abs(0x7D, 'wbase'); a.db(0xFA, 0x60)
+        a.label('wbase'); a.db(*WEAPON_BASE)
+        a.label('bm_r0'); a.db(0xA9, 0x00, 0x60)
         # shots (red/green), replaces 1:4C41-4C52 (X = enemy, Y = shot)
         a.label('dshot')
         for rep in range(2):
@@ -518,15 +523,22 @@ def add_gameplay_rules(r):
         a.db(0x38); a.abs(0xBD, 0x2380); a.db(0xE9, 0x01); a.abs(0x9D, 0x2380)
         a.abs(0xBD, 0x23B0); a.db(0xE9, 0x00); a.abs(0x9D, 0x23B0)
         a.abs(0x20, 'bonusmode'); a.abs(0x8D, 0x36FC)
-        boss_step = round(64 * (100 / BLUE_BOSS_HP - 1))
-        both_step = round(64 * (1.25 * 100 / BLUE_BOSS_HP - 1))
+        bb = WEAPON_BASE[2]
+        boss_step = round(64 * ((1 + bb / 64) * 100 / BLUE_BOSS_HP - 1))
+        both_step = round(64 * ((1 + (bb + 16) / 64) * 100 / BLUE_BOSS_HP - 1))
+        assert both_step < 128
         a.abs(0xAD, RAM_RULES); a.br(0xD0, 'db_go')
         a.abs(0xAD, RAM_SONG); a.db(0xC9, BOSS_SONG); a.br(0xD0, 'db_go')
-        a.abs(0xAD, 0x36FC); a.br(0xF0, 'db_boss')
+        a.abs(0xAD, 0x36FC); a.db(0xC9, bb); a.br(0xF0, 'db_boss')
         a.db(0xA9, both_step); a.br(0x80, 'db_st')
         a.label('db_boss'); a.db(0xA9, boss_step)
         a.label('db_st'); a.abs(0x8D, 0x36FC)
-        a.label('db_go'); a.abs(0xAD, 0x36FC); a.abs(0x20, 'accum'); a.br(0x90, 'db_done')
+        a.label('db_go'); a.abs(0xAD, 0x36FC); a.db(0xC9, 64); a.br(0x90, 'db_acc')
+        a.db(0xE9, 64); a.abs(0x8D, 0x36FC)                                  # step >= 64: one sure extra hit
+        a.db(0x38); a.abs(0xBD, 0x2380); a.db(0xE9, 0x01); a.abs(0x9D, 0x2380)
+        a.abs(0xBD, 0x23B0); a.db(0xE9, 0x00); a.abs(0x9D, 0x23B0)
+        a.abs(0xAD, 0x36FC)
+        a.label('db_acc'); a.abs(0x20, 'accum'); a.br(0x90, 'db_done')
         a.db(0x38); a.abs(0xBD, 0x2380); a.db(0xE9, 0x01); a.abs(0x9D, 0x2380)
         a.abs(0xBD, 0x23B0); a.db(0xE9, 0x00); a.abs(0x9D, 0x23B0)
         a.label('db_done'); a.abs(0xBD, 0x23B0); a.db(0x60)
@@ -777,7 +789,7 @@ def add_menu(r, src):
     orig = bytes.fromhex('202CE32064E120DAE5A50F2908F0F4203BE3')
     assert len(sc) <= len(orig)
     r.patch(0, 0xE6E6, orig[:len(sc)], sc, 'pause -> pause menu')
-    assert RAM_CODE + len(r.ram_code) <= 0x3960, 'RAM code runs into the pause trampoline'
+    assert RAM_CODE + len(r.ram_code) <= 0x39E0, 'RAM code runs into the pause trampoline ($39E0)'
     # the hidden options screen (Select held at Run) is replaced by the menu's Options
     r.patch(0, 0xEA37, [0xA5, 0x05, 0x29, 0x04, 0xD0, 0x0C], [0xA5, 0x05, 0x29, 0x00, 0xD0, 0x0C], 'no Select+Run options')
 

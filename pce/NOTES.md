@@ -417,6 +417,12 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- b28 `A9934675`: WEAPON_BASE (64ths, every hit, AJAX REV.): red 35 (+55%), green 19 (+30%), blue 51 (+80%),
+  on top of the +16 bonus mode; bonusmode returns base + bonus. Blue during the boss song: (1 + step/64) x 100/85;
+  a step >= 64 gives one sure extra hit plus the accumulator. RAM code grew to $398D: the ORIGINAL-rules pause
+  trampoline moved $3960 -> $39E0. Boss kill times (bonus modes): red 80.1 -> 60.2 s, green 50.7 -> 44.7 s,
+  blue 111.5 -> 76.0 s (MD 51.6 / 38.3 / 61.5): less than proportional, fixed-length boss phases don't shrink.
+  ORIGINAL rules: sprite table identical to b27 for 3000 frames; ORIGINAL pause/resume works.
 - b27 `6CD07ABA`: BOMB_COVER (AJAX REV.). Invincible while the bomb object is out (`$2233` != 0, set on the
   press frame, 89 frames): the disc hook's death branch takes the original no-death contact path (`4B2C`, as `$57`),
   so the hitbox and item pickups stay on. `1:4B54` -> whole screen: any object whose bottom is on screen counts as
