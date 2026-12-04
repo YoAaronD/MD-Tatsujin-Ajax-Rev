@@ -46,6 +46,7 @@ FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (13, playtester's
 RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK(nn) on rows 3-5
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
 TRAIN_SPEED = opt('TRAIN_SPEED', True)  # approved 2026-12-03: Training gets a SPEED row under POWER (Ajax rules; '-' and skipped under ORIGINAL); EXIT row goes, B backs out
+START_SFX = opt('START_SFX', 0)     # trial: sound id played as a game starts (Ajax rules, not Training); $0D = the power-level-up sound. 0 = off
 FOCUS_OVERRIDE = opt('FOCUS_OVERRIDE', True)  # approved 2026-12-03: A focuses even while C is held (hold C, tap A, as in modern STGs). Off: C wins
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
@@ -109,6 +110,7 @@ RAM_PMPAL = 0xFF1D88     # 48 words: palette lines 1-3 saved while dimmed
 RAM_PMSAVE = 0xFF1E00    # 200 words: plane A cells under the menu (10 rows x 20 columns)
 RAM_PMTILE = 0xFF2000    # 20 tiles: borrowed VRAM tiles (letters, countdown digits)
 RAM_RANKSHOW = 0xFF1C70  # rank value currently drawn on the HUD ($FF = redraw)
+RAM_STARTSFX = 0xFF1C73  # 1 = play START_SFX at the next spawn (set at game start / continue)
 RAM_TRSPD = 0xFF1C72     # training SPEED: level 0-4 (copied from Options when Training opens)
 RAM_SPEEDSEL = 0xFF1C71  # Options SHIP SPEED: (level - default) mod 5, so 0 after power-on = default
 RAM_WARM = 0xFF1CF0      # long: WARM_MAGIC = the next boot comes from the pause menu's TITLE
@@ -349,6 +351,12 @@ RTS = 0x4E75
 a.L('SPAWNBOX')
 a.w(0x5240)                            # addq.w #1,d0        (original)
 a.w(0x3D41, 0x001E)                    # move.w d1,30(a6)    (original)
+if START_SFX:                          # first spawn of a game (or continue): the start sound
+    a.w(0x4A39); a.l(RAM_STARTSFX); a.bcc_s(BEQ, 'sb_ns')
+    a.w(0x4239); a.l(RAM_STARTSFX)
+    a.w(0x4A39); a.l(RAM_INTRAIN); a.bcc_s(BNE, 'sb_ns')   # not in Training (set after the game-start code)
+    a.w(0x48E7, 0xE0C0, 0x7000 | START_SFX, 0x4EB9); a.l(0x3466); a.w(0x4CDF, 0x0307)   # movem / moveq #id,d0 / jsr / movem
+    a.L('sb_ns')
 a.w(0x4A39); a.l(RAM_TRSPAWN); a.bcc_s(BEQ, 'sb_nt')   # training start: chosen weapon and power
 a.w(0x4239); a.l(RAM_TRSPAWN)
 a.w(0x2F02, 0x7400, 0x1439); a.l(RAM_TRWPN)            # move.l d2,-(sp) / moveq #0,d2 / move.b (TRWPN),d2
@@ -383,6 +391,10 @@ a.L('STARTBOMBS')
 a.w(0x33FC, 0x0003); a.l(0xFF0050)     # move.w #3,($FF0050).l (original)
 if_original('bo_r')
 a.w(0x33FC, START_BOMBS); a.l(0xFF0050)
+if START_SFX:                          # the power-level-up sound as play begins
+    a.w(0x4A39); a.l(RAM_INTRAIN); a.bcc_s(BNE, 'bo_r')
+    a.w(0x0839, 0x0007); a.l(0xFF0001); a.bcc_s(BNE, 'bo_r')   # not in the demo
+    a.w(0x13FC, 0x0001); a.l(RAM_STARTSFX)   # played at the ship's spawn: the queue is reset before that
 a.L('bo_r'); a.w(RTS)
 
 # --- bomb duration compare ($2100); caller branches on the flags
@@ -1057,6 +1069,9 @@ a.w(RTS)
 # --- Music player: TRACK, MODE (one / all in turn), TEMPO, PLAY, STOP, EXIT (rows 14-24)
 def mu_sel():
     a.w(0x7000, 0x1039); a.l(RAM_MUSEL); a.w(0x7200, 0xB003, 0x6602, 0x7201)
+MU_ROWS_FIX = opt('MU_ROWS_FIX', False)  # trial: Start/A/C on MODE or TEMPO change the value (like Options) instead of restarting the track
+MU_ALL_FIX = opt('MU_ALL_FIX', False)    # trial: the play-all counter runs in ONE mode too (wrapping a loop at a time), so ONE -> ALL moves on when the current pass ends
+MU_LOOPS = {0x01: 2432, 0x02: 3008, 0x03: 2816, 0x04: 2592, 0x05: 2048, 0x06: 1792, 0x1E: 1664}   # loop lengths, 60 Hz frames (NOTES)
 MU_SWITCH = opt('MU_SWITCH', True)     # approved 2026-12-04: stop the playing track first, so a new pick always takes over
 def mu_play():                         # play track RAM_MUTRK, reset the play-all counter
     if MU_SWITCH: a.w(0x70FE); jsr(0x3466)                  # moveq #-2,d0 / jsr $3466   ($FE: stop all sound)
@@ -1083,14 +1098,22 @@ a.w(0x5203, 0x0C03, 0x0006); a.bcc_s(BCS, 'mu_dl')
 a.L('mu_loop')
 wait1()
 # play all: advance when the tempo-weighted counter passes the track's length (in 60 Hz driver ticks * 6)
-a.w(0x4A39); a.l(RAM_MUPLAY); a.bcc_s(BEQ, 'mu_in')
-a.w(0x4A39); a.l(RAM_MUALL); a.bcc_s(BEQ, 'mu_in')
+a.w(0x4A39); a.l(RAM_MUPLAY); (a.bcc_w if MU_ALL_FIX else a.bcc_s)(BEQ, 'mu_in')
+if not MU_ALL_FIX: a.w(0x4A39); a.l(RAM_MUALL); (a.bcc_w if MU_ALL_FIX else a.bcc_s)(BEQ, 'mu_in')
 a.w(0x7006, 0x4A39); a.l(RAM_TEMPOFX); a.bcc_s(BEQ, 'mu_c6'); a.w(0x7005)   # +6 per frame, +5 when skipping
 a.L('mu_c6')
 a.w(0xD179); a.l(RAM_MUCNT)                          # add.w d0,(MUCNT)
 a.w(0x7000, 0x1039); a.l(RAM_MUTRK); a.w(0xD040)     # d0 = track*2
 lea_a0('MULEN'); a.w(0x3030, 0x0000)                 # move.w 0(a0,d0.w),d0
-a.w(0xB079); a.l(RAM_MUCNT); a.bcc_s(BHI, 'mu_in')   # cmp.w (MUCNT),d0 / bhi  not yet
+a.w(0xB079); a.l(RAM_MUCNT); (a.bcc_w if MU_ALL_FIX else a.bcc_s)(BHI, 'mu_in')   # cmp.w (MUCNT),d0 / bhi  not yet
+if MU_ALL_FIX:                                       # ONE: stay on this track, keep the counter on a loop boundary
+    a.w(0x4A39); a.l(RAM_MUALL); a.bcc_s(BNE, 'mu_adv')
+    a.w(0x7200, 0x1239); a.l(RAM_MUTRK); a.w(0xD241)  # moveq #0,d1 / move.b (MUTRK),d1 / add.w d1,d1
+    lea_a0('MULOOP'); a.w(0x3230, 0x1000)             # move.w 0(a0,d1.w),d1   loop length * 6
+    a.bcc_s(BEQ, 'mu_sat')                           # a jingle: hold the counter at its end
+    a.w(0x9379); a.l(RAM_MUCNT); (a.bcc_w if MU_ALL_FIX else a.bcc_s)(BRA, 'mu_in')   # sub.w d1,(MUCNT)   back one loop
+    a.L('mu_sat'); a.w(0x33C0); a.l(RAM_MUCNT); (a.bcc_w if MU_ALL_FIX else a.bcc_s)(BRA, 'mu_in')   # move.w d0,(MUCNT)
+    a.L('mu_adv')
 a.w(0x5239); a.l(RAM_MUTRK)
 a.w(0x0C39, len(MU_TRACKS)); a.l(RAM_MUTRK); a.bcc_s(BCS, 'mu_np'); a.w(0x4239); a.l(RAM_MUTRK)
 a.L('mu_np')
@@ -1109,6 +1132,7 @@ a.L('mu_mv'); beep(); a.bcc_w(BRA, 'mu_draw')
 a.L('mu_nd')
 a.w(0x0801, 0x0007); a.bcc_w(BNE, 'mu_start')
 a.w(0x0201, 0x000C); a.bcc_w(BEQ, 'mu_loop')                     # Left / Right
+a.L('mu_lr')
 a.w(0x7000, 0x1039); a.l(RAM_MUSEL)
 a.w(0x0C00, 0x0003); a.bcc_w(BCC, 'mu_loop')
 a.w(0x3600, 0xE543); lea_a0('MUVADDR'); a.w(0x2270, 0x3000)
@@ -1124,6 +1148,10 @@ jsr_l('SETTEMPO')                                    # (harmless for the other r
 a.bcc_w(BRA, 'mu_mv')
 a.L('mu_start')
 a.w(0x7000, 0x1039); a.l(RAM_MUSEL)
+if MU_ROWS_FIX:                                      # MODE / TEMPO: confirm = Right (change the value), no restart
+    a.w(0x5300, 0x0C00, 0x0001); a.bcc_s(BHI, 'mu_s2')   # subq.b #1,d0 / cmpi.b #1,d0 / bhi  (rows 1-2 -> 0-1)
+    a.w(0x7208); a.bcc_w(BRA, 'mu_lr')               # moveq #8,d1 (Right)
+    a.L('mu_s2'); a.w(0x5200)                        # addq.b #1,d0   (restore)
 a.w(0x0C00, 0x0004); a.bcc_s(BEQ, 'mu_stop')
 a.bcc_s(BHI, 'mu_exit')
 mu_play(); a.bcc_w(BRA, 'mu_draw')                   # Start on TRACK / MODE / TEMPO / PLAY: play
@@ -1597,6 +1625,9 @@ for r in range(7):
 a.L('MUIDS'); a.b += bytes(t[0] for t in MU_TRACKS); a.b += b'\0' * (len(a.b) % 2)
 a.L('MULEN')
 for t in MU_TRACKS: assert t[2] * 6 < 0x10000; a.w(t[2] * 6)
+if MU_ALL_FIX:
+    a.L('MULOOP')
+    for t in MU_TRACKS: a.w(MU_LOOPS.get(t[0], 0) * 6)
 a.L('MUMAX'); a.b += bytes([len(MU_TRACKS), 2, 2, 0])
 a.L('MUVADDR')
 for f in (RAM_MUTRK, RAM_MUALL, RAM_TEMPO): a.l(f)

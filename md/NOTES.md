@@ -514,3 +514,19 @@
   5282 vs 5359; 40 presses in 10 s: peak 50 ms loudness 4582 vs 4945 clean, no clipping. Two copies would
   add up louder. The driver has one music sequencer, and every start now stops it first.
 - 2026-12-04: playtester approved ("music player seems golden"). Default on: IPS and patcher give 504CD3E2.
+
+## Music player rows + play all (MU_ROWS_FIX, MU_ALL_FIX; trial `tatsujin ajax rev (music rows + play all).bin`, 24A07B9E)
+- Start/A/C on MODE or TEMPO now change the value (as Right does, like Options) instead of restarting the track.
+- The play-all counter used to run only in ALL mode, so ONE -> ALL mid-track waited a full track length from the
+  switch. It now runs whenever a track plays; in ONE it drops back one loop (MULOOP) each time it reaches the end,
+  so it stays on a loop boundary, and jingles hold at their end. ONE -> ALL moves on when the current pass ends.
+- mdsim (/tmp/mftest.py): A/C/Start on MODE/TEMPO send no sound request and toggle; A on TRACK still plays;
+  ONE -> ALL at 3000 frames moved on at 5839 (pass end 5838 at the default 50 Hz tempo, counter +5 per frame),
+  at 6000 frames at 8758 (8756); MISS finished in ONE moves on at once. Menu-button checks pass.
+
+## Start sound (START_SFX, experiment, off)
+- Playtester: try the power-level-up sound ($0D; $0C = P chip, $0E = max power, from $3B38-$3B6E) when a game
+  starts, Ajax rules only, not Training. Queued from STARTBOMBS ($AB2) it never reached the driver (the queue is
+  reset before play); a flag set there and played at the first spawn gets queued (frame 28 after Start, next to
+  $1C LAUNCH at 29), Original/Training/demo skip it. But mdsim audio shows no difference at all: the LAUNCH jingle
+  takes the channel the effect needs. Effect pokes during LAUNCH were inaudible too. Open: where to play it.
