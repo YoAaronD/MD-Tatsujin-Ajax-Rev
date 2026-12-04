@@ -45,6 +45,7 @@ FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (13, playtester's
                                          # $16, $1D, $26 with chips).
 RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK(nn) on rows 3-5
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
+TRAIN_SPEED = opt('TRAIN_SPEED', False)  # trial: Training gets a SPEED row under POWER (Ajax rules; '-' and skipped under ORIGINAL); EXIT row goes, B backs out
 FOCUS_OVERRIDE = opt('FOCUS_OVERRIDE', False)  # trial: A focuses even while C is held (hold C, tap A, as in modern STGs). Off: C wins
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
@@ -108,6 +109,7 @@ RAM_PMPAL = 0xFF1D88     # 48 words: palette lines 1-3 saved while dimmed
 RAM_PMSAVE = 0xFF1E00    # 200 words: plane A cells under the menu (10 rows x 20 columns)
 RAM_PMTILE = 0xFF2000    # 20 tiles: borrowed VRAM tiles (letters, countdown digits)
 RAM_RANKSHOW = 0xFF1C70  # rank value currently drawn on the HUD ($FF = redraw)
+RAM_TRSPD = 0xFF1C72     # training SPEED: level 0-4 (copied from Options when Training opens)
 RAM_SPEEDSEL = 0xFF1C71  # Options SHIP SPEED: (level - default) mod 5, so 0 after power-on = default
 RAM_WARM = 0xFF1CF0      # long: WARM_MAGIC = the next boot comes from the pause menu's TITLE
 WARM_MAGIC = 0x52445857  # 'RDXW'
@@ -127,6 +129,7 @@ def text_tiles(t):
         elif ch == '(': out.append(0x83CD)
         elif ch == ')': out.append(0x83CE)
         elif ch == '.': out.append(0x0402)
+        elif ch == '-': out.append(0x8000 | DASH_TILE)   # written into VRAM when Training opens
         else: raise ValueError(ch)
     return out
 def text_line(row, t, col=7, width=26):   # plane B is scrolled 40 px on the title: visible columns 5..34
@@ -190,9 +193,19 @@ TR_ROWS = [14, 16, 18, 20, 22, 24, 26]
 TR_LABELS = ['STAGE', 'POINT', 'WEAPON', 'POWER', 'RULES', 'START', 'EXIT']
 TR_VALUES = [[str(i) for i in range(1, 6)], ['%02d' % i for i in range(1, 21)] + ['BOSS'],
              ['RED', 'GREEN', 'BLUE'], ['1', '2', '3'], [RULES_NAME, 'ORIGINAL']]
+TR_MAX = [5, 20, 3, 3, 2]
+TR_VADDR_NAMES = ['RAM_TRSTG', 'RAM_TRPNT', 'RAM_TRWPN', 'RAM_TRPWR', 'RAM_ORIGINAL']
+DASH_TILE = 0x083                      # a never-written tile (the pause menu borrows it in play, not on the title)
+if TRAIN_SPEED:                        # SPEED under POWER; no EXIT row (B backs out)
+    assert MENU_BUTTONS and SPEED_OPTION, 'TRAIN_SPEED needs MENU_BUTTONS (B = back) and SPEED_OPTION'
+    TR_LABELS = ['STAGE', 'POINT', 'WEAPON', 'POWER', 'SPEED', 'RULES', 'START']
+    TR_VALUES.insert(4, ['1', '2', '3', '4', '5', '-'])   # '-' = ORIGINAL rules (the original's own speed)
+    TR_MAX.insert(4, 5)
+    TR_VADDR_NAMES.insert(4, 'RAM_TRSPD')
+TR_NV = len(TR_VALUES)                 # rows with a value; the rest are START (and EXIT)
 def tr_label(i, sel):
     lab = TR_LABELS[i]
-    if i >= 5: return text_line(TR_ROWS[i], ('  (' + lab + ')') if sel else '   ' + lab)
+    if i >= TR_NV: return text_line(TR_ROWS[i], ('  (' + lab + ')') if sel else '   ' + lab)
     return text_line(TR_ROWS[i], ('  (' if sel else '   ') + lab, width=13)
 def tr_value(i, v, sel):
     return text_line(TR_ROWS[i], TR_VALUES[i][v] + (')' if sel else ''), col=20, width=13)
@@ -326,8 +339,8 @@ class Asm:
 BNE, BEQ, BCS, BRA, BCC, BHI = 0x66, 0x67, 0x65, 0x60, 0x64, 0x62
 a = Asm(FREE)
 
-def if_original(lab):   # tst.b (RAM_ORIGINAL).l / bne lab
-    a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BNE, lab)
+def if_original(lab, wide=False):   # tst.b (RAM_ORIGINAL).l / bne lab
+    a.w(0x4A39); a.l(RAM_ORIGINAL); (a.bcc_w if wide else a.bcc_s)(BNE, lab)
 def drop_ret_jmp(t):    # leave the hooked caller and continue at t
     a.w(0x588F); a.jmp(t)              # addq.l #4,sp / jmp t
 RTS = 0x4E75
@@ -345,15 +358,22 @@ a.w(0x3D7C, 0x0001, 0x0024, 0x5302); a.bcc_s(BEQ, 'sb_tp')   # level 1 / subq.b 
 a.w(0x08EE, 0x0004, 0x001B)                            # bset #4,27(a6)   max
 a.L('sb_tp'); a.w(0x241F)                              # move.l (sp)+,d2
 a.L('sb_nt')
-if_original('sb_r')
+if_original('sb_r', wide=TRAIN_SPEED)
 up, dn, lf, rt = (p * 0x80 for p in HITBOX)
 a.w(0x2D7C); a.l(up << 16 | dn); a.w(0x0008)   # move.l #up:down,8(a6)
 a.w(0x2D7C); a.l(lf << 16 | rt); a.w(0x000C)   # move.l #left:right,12(a6)
+if TRAIN_SPEED:                        # a game started from Training: its own SPEED
+    a.w(0x4A39); a.l(RAM_INTRAIN); a.bcc_s(BEQ, 'sb_ntr')
+    for v in range(5):
+        a.w(0x0C39, v); a.l(RAM_TRSPD); a.bcc_s(BNE, 'sb_t%d' % v)
+        a.w(0x3D7C, SPEED_LEVELS[v], 0x0034); a.bcc_w(BRA, 'sb_r')
+        a.L('sb_t%d' % v)
+    a.L('sb_ntr')
 if SPEED_OPTION:                       # the chosen fixed speed
     for v in range(5):
         lvl = (v + SPEED_DEFAULT - 1) % 5
         a.w(0x0C39, v); a.l(RAM_SPEEDSEL); a.bcc_s(BNE, 'sb_s%d' % v)
-        a.w(0x3D7C, SPEED_LEVELS[lvl], 0x0034); a.bcc_s(BRA, 'sb_r')
+        a.w(0x3D7C, SPEED_LEVELS[lvl], 0x0034); (a.bcc_w if TRAIN_SPEED else a.bcc_s)(BRA, 'sb_r')
         a.L('sb_s%d' % v)
 a.w(0x3D7C, BASE_SPEED, 0x0034)        # move.w #BASE_SPEED,52(a6)   speed
 a.L('sb_r'); a.w(RTS)
@@ -801,6 +821,15 @@ if MENU_BUTTONS:
     a.w(0x1239); a.l(0xFF0059); a.w(0x1439); a.l(0xFF005B); a.w(0x4602, 0xC401)   # held / prev / not / and -> d2 edges
     a.w(0x7000, 0x0802, 0x0007); a.bcc_s(BNE, 'do_y')     # moveq #0,d0 / Start pressed?
     a.w(0x0201, 0x0070)                # andi.b #$70,d1   face buttons held
+    a.w(0x0C01, 0x0020); a.bcc_s(BNE, 'do_a')                         # B alone, freshly pressed: back
+    a.w(0x0802, 0x0005); a.bcc_s(BEQ, 'do_n')
+    a.w(0x4CDF, 0x0006, 0x588F)        # movem.l (sp)+,d1-d2 / addq.l #4,sp   (leave the difficulty loop)
+    lea_a0('trclr17'); jsr(0x8062); a.w(0x7020); jsr(0x3466)   # clear that row / cursor sound
+    a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_w(BEQ, 'mn_draw')              # from GAME START: the title menu
+    a.w(0x4239); a.l(RAM_TRAIN)                                       # from Training: its screen, cursor on START
+    a.w(0x13FC, 0x0005 if not TRAIN_SPEED else 0x0006); a.l(RAM_TRSEL)
+    a.bcc_w(BRA, 'tr_draw')
+    a.L('do_a')
     a.w(0x0C01, 0x0010); a.bcc_s(BNE, 'do_c')
     a.w(0x0802, 0x0004); a.bcc_s(BNE, 'do_y'); a.bcc_s(BRA, 'do_n')   # A alone, freshly pressed
     a.L('do_c'); a.w(0x0C01, 0x0040); a.bcc_s(BNE, 'do_n')
@@ -918,15 +947,31 @@ def tr_clear_restore():                # clear rows 14-26, redraw the title's th
         a.w(0x41F9); a.l(d); jsr(0x8062)
 a.L('TRAINING')
 beep(); a.w(0x4239); a.l(RAM_TRSEL)
+if TRAIN_SPEED:
+    a.w(0x40E7, 0x007C, 0x0700)                                  # move sr,-(sp) / ori #$700,sr
+    a.w(0x23FC); a.l(0x40000000 | ((DASH_TILE * 32) & 0x3FFF) << 16 | (DASH_TILE * 32) >> 14); a.l(0xC00004)
+    for row in range(8):                                         # the dash: one bar on row 3, like E's middle stroke
+        a.w(0x23FC); a.l(0x55111155 if row == 3 else 0x55555555); a.l(0xC00000)
+    a.w(0x46DF)                                                  # move (sp)+,sr
+    a.w(0x7000, 0x1039); a.l(RAM_SPEEDSEL)                       # level = (SPEEDSEL + default-1) mod 5
+    a.w(0x5000 | ((SPEED_DEFAULT - 1) << 9) if SPEED_DEFAULT > 1 else 0x4E71)   # addq.b #default-1,d0
+    a.w(0x0C00, 0x0005); a.bcc_s(BCS, 'tr_spd')
+    a.w(0x5B00)                                                  # subq.b #5,d0
+    a.L('tr_spd'); a.w(0x13C0); a.l(RAM_TRSPD)
 a.L('tr_draw')
 a.w(0x7600)                            # moveq #0,d3   row
 a.L('tr_dl')
 tr_sel()
 a.w(0x3003, 0xD040, 0xD041, 0xE540)    # d0 = (row*2 + sel)*4
 lea_a0('TRLBL'); a.w(0x2070, 0x0000); jsr(0x8062)
-a.w(0x0C03, 0x0005); a.bcc_s(BCC, 'tr_nx')            # rows 5-6 have no value
+a.w(0x0C03, TR_NV); a.bcc_s(BCC, 'tr_nx')             # START / EXIT rows have no value
 a.w(0x7400)                                           # moveq #0,d2
 lea_a0('TRVADDR'); a.w(0x3003, 0xE540, 0x2270, 0x0000, 0x1411)   # a1 = TRVADDR[row] / move.b (a1),d2
+if TRAIN_SPEED:                                       # SPEED under ORIGINAL rules shows '-'
+    a.w(0x0C03, 0x0004); a.bcc_s(BNE, 'tr_v1')
+    a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BEQ, 'tr_v1')
+    a.w(0x7405)                                       # moveq #5,d2
+    a.L('tr_v1')
 a.w(0x0C03, 0x0001); a.bcc_s(BNE, 'tr_v2')            # POINT: last point shows BOSS
 a.w(0x7000, 0x1039); a.l(RAM_TRSTG)
 lea_a0('TRPCOUNT'); a.w(0x1030, 0x0000, 0x5300, 0xB400)   # d0 = count-1 / cmp.b d0,d2
@@ -940,20 +985,34 @@ a.L('tr_nx')
 a.w(0x5203, 0x0C03, 0x0007); a.bcc_w(BCS, 'tr_dl')
 a.L('tr_loop')
 wait1(); edges(); cancel('tr_exit')
-a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'tr_nu')                       # Up
-a.w(0x5339); a.l(RAM_TRSEL); a.bcc_s(0x6A, 'tr_mv')
-a.w(0x13FC, 0x0006); a.l(RAM_TRSEL); a.bcc_s(BRA, 'tr_mv')
-a.L('tr_nu')
-a.w(0x0801, 0x0001); a.bcc_s(BEQ, 'tr_nd')                       # Down
-a.w(0x5239); a.l(RAM_TRSEL)
-a.w(0x0C39, 0x0007); a.l(RAM_TRSEL); a.bcc_s(BCS, 'tr_mv')
-a.w(0x4239); a.l(RAM_TRSEL)
+if not TRAIN_SPEED:
+    a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'tr_nu')                       # Up
+    a.w(0x5339); a.l(RAM_TRSEL); a.bcc_s(0x6A, 'tr_mv')
+    a.w(0x13FC, 0x0006); a.l(RAM_TRSEL); a.bcc_s(BRA, 'tr_mv')
+    a.L('tr_nu')
+    a.w(0x0801, 0x0001); a.bcc_s(BEQ, 'tr_nd')                       # Down
+    a.w(0x5239); a.l(RAM_TRSEL)
+    a.w(0x0C39, 0x0007); a.l(RAM_TRSEL); a.bcc_s(BCS, 'tr_mv')
+    a.w(0x4239); a.l(RAM_TRSEL)
+else:                                  # same, but SPEED (row 4) is skipped under ORIGINAL rules
+    a.w(0x0801, 0x0000); a.bcc_s(BEQ, 'tr_nu')                       # Up
+    a.L('tr_up'); a.w(0x5339); a.l(RAM_TRSEL); a.bcc_s(0x6A, 'tr_uk')
+    a.w(0x13FC, 0x0006); a.l(RAM_TRSEL)
+    a.L('tr_uk'); a.w(0x0C39, 0x0004); a.l(RAM_TRSEL); a.bcc_s(BNE, 'tr_mv')
+    a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BNE, 'tr_up'); a.bcc_s(BRA, 'tr_mv')
+    a.L('tr_nu')
+    a.w(0x0801, 0x0001); a.bcc_s(BEQ, 'tr_nd')                       # Down
+    a.L('tr_dn'); a.w(0x5239); a.l(RAM_TRSEL)
+    a.w(0x0C39, 0x0007); a.l(RAM_TRSEL); a.bcc_s(BCS, 'tr_dk')
+    a.w(0x4239); a.l(RAM_TRSEL)
+    a.L('tr_dk'); a.w(0x0C39, 0x0004); a.l(RAM_TRSEL); a.bcc_s(BNE, 'tr_mv')
+    a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BNE, 'tr_dn')
 a.L('tr_mv'); beep(); a.bcc_w(BRA, 'tr_draw')
 a.L('tr_nd')
 a.w(0x0801, 0x0007); a.bcc_w(BNE, 'tr_start')                    # Start
 a.w(0x0201, 0x000C); (a.bcc_w if MENU_BUTTONS else a.bcc_s)(BEQ, 'tr_loop')                     # Left / Right
 a.w(0x7000, 0x1039); a.l(RAM_TRSEL)
-a.w(0x0C00, 0x0005); (a.bcc_w if MENU_BUTTONS else a.bcc_s)(BCC, 'tr_loop')                     # START / EXIT rows: no value
+a.w(0x0C00, TR_NV); (a.bcc_w if MENU_BUTTONS else a.bcc_s)(BCC, 'tr_loop')                     # START / EXIT rows: no value
 a.w(0x3600, 0xE543); lea_a0('TRVADDR'); a.w(0x2270, 0x3000)      # a1 = TRVADDR[row]
 a.w(0x0C00, 0x0001); a.bcc_s(BNE, 'tr_mx')
 a.w(0x7000, 0x1039); a.l(RAM_TRSTG); lea_a0('TRPCOUNT'); a.w(0x1430, 0x0000)   # d2 = point count
@@ -972,7 +1031,7 @@ a.w(0x4A39); a.l(RAM_TRSEL); a.bcc_s(BNE, 'tr_mv2')
 a.w(0x4239); a.l(RAM_TRPNT)                                      # new stage: back to its first point
 a.L('tr_mv2'); a.bcc_w(BRA, 'tr_mv')
 a.L('tr_start')
-a.w(0x0C39, 0x0006); a.l(RAM_TRSEL); a.bcc_w(BEQ, 'tr_exit')
+if not TRAIN_SPEED: a.w(0x0C39, 0x0006); a.l(RAM_TRSEL); a.bcc_w(BEQ, 'tr_exit')   # EXIT row
 a.w(0x13FC, 0x0001); a.l(RAM_TRAIN)                              # training start
 tr_clear_restore()
 go_diff(waited=False)                                            # difficulty screen, then the game
@@ -1512,23 +1571,24 @@ a.L('TRPSTART'); n = 0
 for pts in TRP: a.b.append(n); n += len(pts)
 a.L('TRPCOUNT')
 for pts in TRP: assert 1 < len(pts) <= 20; a.b.append(len(pts))
-a.L('TRMAX'); a.b += bytes([5, 20, 3, 3, 2]); a.b += b'\0' * ((-len(a.b)) % 2)
+a.L('TRMAX'); a.b += bytes(TR_MAX); a.b += b'\0' * ((-len(a.b)) % 2)
 a.L('TRVADDR')
-for f in (RAM_TRSTG, RAM_TRPNT, RAM_TRWPN, RAM_TRPWR, RAM_ORIGINAL): a.l(f)
+for f in TR_VADDR_NAMES: a.l(globals()[f])
 a.L('TRVBASE')
-for i in range(5): a.fix.append(('l', len(a.b), 'trvt%d' % i)); a.l(0)
+for i in range(TR_NV): a.fix.append(('l', len(a.b), 'trvt%d' % i)); a.l(0)
 a.L('TRLBL')
 for i in range(7):
     for sel in (0, 1): a.fix.append(('l', len(a.b), 'trl%d%d' % (i, sel))); a.l(0)
-for i in range(5):
+for i in range(TR_NV):
     a.L('trvt%d' % i)
     for v in range(len(TR_VALUES[i])):
         for sel in (0, 1): a.fix.append(('l', len(a.b), 'trv%d_%d%d' % (i, v, sel))); a.l(0)
 for i in range(7):
     for sel in (0, 1): a.L('trl%d%d' % (i, sel)); a.w(*tr_label(i, sel))
-for i in range(5):
+for i in range(TR_NV):
     for v in range(len(TR_VALUES[i])):
         for sel in (0, 1): a.L('trv%d_%d%d' % (i, v, sel)); a.w(*tr_value(i, v, sel))
+if MENU_BUTTONS: a.L('trclr17'); a.w(*text_line(17, ''))   # the difficulty screen's EASY NORMAL HARD row
 for r in range(7):
     a.L('trclr%d' % r); a.w(*text_line(TR_ROWS[r], ''))
 

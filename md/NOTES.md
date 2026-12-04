@@ -481,3 +481,18 @@
   for A, C and Start; the difficulty screen ($A36, DIFFOK) starts on Start or A/C alone. The code never
   presses A or C alone, so it still matches (tested: hold A+B+C from the title screen, and A+B+C pressed in
   the menu). Title screen and continue screen ($D50) are still Start only (original code).
+
+## Training SPEED (TRAIN_SPEED, needs MENU_BUTTONS) and difficulty-screen B (MENU_BUTTONS)
+- Trial `tatsujin ajax rev (menu buttons + focus override + training speed).bin` (all three switches), 6ADA2D1E.
+- Training rows: STAGE POINT WEAPON POWER SPEED RULES START (layout B, playtester's pick 2026-12-03): no EXIT
+  row, B backs out. RAM_TRSPD ($FF1C72) = level 0-4, copied from the Options SHIP SPEED each time Training opens;
+  a training run (RAM_INTRAIN) spawns and respawns at it. Under ORIGINAL rules the row shows '-' and Up/Down skip
+  it (the original's own speed applies). '-' is tile $083 (never written on the title; the pause menu borrows it
+  in play), loaded with a dash when Training opens.
+- Difficulty screen: B pressed on its own clears the EASY NORMAL HARD row and goes back: to the title menu from
+  GAME START, to Training (cursor on START) from Training. The ending code never presses B alone.
+- mdsim (/tmp/v3test.py): all checks pass - SPEED starts at the Options level, Right -> 5, Options untouched;
+  ORIGINAL shows '-', Up/Down skip it, wraps; ORIGINAL training game $0D, Ajax SPEED 5 game $26, normal game
+  Options speed $16; difficulty B -> title menu (GAME START still works), -> Training on START (START works);
+  B on Training -> title menu. Ending code: works (both flows). Menu-button checks: all pass.
+- With every trial switch off the build is still the v1.0 release byte for byte.
