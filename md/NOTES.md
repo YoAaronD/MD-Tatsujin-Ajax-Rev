@@ -500,3 +500,11 @@
 - 2026-12-03: playtester approved menu buttons, focus over rapid and Training SPEED. All three are now the default:
   md/patch/tatsujin_ajax_rev.ips and the patcher (docs/) give 6ADA2D1E (= the last combined trial), checked by an
   independent IPS apply. The v1.0 GitHub release (F8C15FA5) is unchanged until a new release is made.
+
+## Music player: a new pick takes over (MU_SWITCH, trial `tatsujin ajax rev (music switch).bin`)
+- Playtester: with a track playing, picking another on TRACK and pressing A should play it. The player already
+  sent the new id, but the sound driver ignores a music request while music is playing (mdsim audio: after
+  switching, the output still matched the old track, 0.94-0.95 spectral match, for A on TRACK and for PLAY).
+  Fix: mu_play sends $FE (stop all sound) first. mdsim: A on TRACK and PLAY now match the new track (0.999),
+  A on the playing track restarts it. Play-all's advance goes through mu_play too: forced early in mdsim, v1.0
+  kept the old track and the fix switches (0.999).

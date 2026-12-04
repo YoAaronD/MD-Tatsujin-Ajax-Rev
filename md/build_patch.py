@@ -1057,7 +1057,9 @@ a.w(RTS)
 # --- Music player: TRACK, MODE (one / all in turn), TEMPO, PLAY, STOP, EXIT (rows 14-24)
 def mu_sel():
     a.w(0x7000, 0x1039); a.l(RAM_MUSEL); a.w(0x7200, 0xB003, 0x6602, 0x7201)
+MU_SWITCH = opt('MU_SWITCH', False)    # trial: stop the playing track first, so a new pick always takes over
 def mu_play():                         # play track RAM_MUTRK, reset the play-all counter
+    if MU_SWITCH: a.w(0x70FE); jsr(0x3466)                  # moveq #-2,d0 / jsr $3466   ($FE: stop all sound)
     a.w(0x7000, 0x1039); a.l(RAM_MUTRK); lea_a0('MUIDS'); a.w(0x1030, 0x0000)   # d0 = id
     jsr(0x3466)
     a.w(0x13FC, 0x0001); a.l(RAM_MUPLAY); a.w(0x4279); a.l(RAM_MUCNT)
