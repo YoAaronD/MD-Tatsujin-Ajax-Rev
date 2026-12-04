@@ -46,7 +46,7 @@ EFFECTS_ON_CH5 = True
 # Effect priority on channel 5: a new effect may not cut off one with a higher priority (shots can't cut explosions).
 EFFECT_PRIORITY = True
 # Explosions a little quieter (b26: playtester, 1 step): extra volume attenuation on the effect tracks while one plays.
-EXPLOSION_ATTEN = 1
+EXPLOSION_ATTEN = 2
 EXPLOSION_IDS = (0x19, 0x23)     # enemy explosion, big explosion
 RAM_EFFID = 0x36EF               # id of the effect that last took the channel
 PRIORITY = {0x1D: 1, 0x1E: 1, 0x1F: 1, 0x20: 1,   # shots (blue start, blue hum, red, green)
@@ -82,7 +82,7 @@ BOOST_WEAK_HP = 35               # enemies with HP <= this die in the flame; tou
 BOOST_MIN_BEHIND = 8             # enemy centre must be this far behind the ship centre (no side hits)
 RAM_BOOSTCNT = 0x3702            # frame counter for the tough-enemy rate
 WEAPON_BONUS = True              # +25% damage (an extra hit per 4) in one mode: red focus, green rapid, blue focus
-WEAPON_BASE = (35, 19, 51)       # b28: extra damage on every hit, 64ths: red +55%, green +30%, blue +80% (MD-level kill times)
+WEAPON_BASE = (29, 16, 42)       # b29: extra damage on every hit, 64ths: red +45%, green +25%, blue +65% (b28 was +55/+30/+80, a touch easy)
 BLUE_BOSS_HP = 85                # % of boss HP against blue (applied as extra damage while the boss music plays)
 RAM_SONG = 0x3700                # current song id (written by the sound hook); 7 = boss music
 RAM_DMGACC = 0x3701              # extra-damage accumulator (64 = one extra hit)

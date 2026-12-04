@@ -417,6 +417,10 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- b29 `41A0DE34`: playtest (b28 a touch easy, explosions still loud): WEAPON_BASE 29/16/42 (+45/+25/+65%),
+  EXPLOSION_ATTEN 2 ($19 peak 28 -> 26). Boss kill times red 62.4 s, green 45.4 s, blue 79.5 s (b28 60.2 / 44.7 / 76.0;
+  bosses move little, fixed phases dominate; mid enemies change by the full ~7%). ttk on blue boss 3 can report None
+  (a leftover HP>=100 object); timed directly instead (684 frames).
 - b28 `A9934675`: WEAPON_BASE (64ths, every hit, AJAX REV.): red 35 (+55%), green 19 (+30%), blue 51 (+80%),
   on top of the +16 bonus mode; bonusmode returns base + bonus. Blue during the boss song: (1 + step/64) x 100/85;
   a step >= 64 gives one sure extra hit plus the accumulator. RAM code grew to $398D: the ORIGINAL-rules pause
