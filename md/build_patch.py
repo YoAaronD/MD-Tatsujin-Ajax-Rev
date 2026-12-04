@@ -772,20 +772,41 @@ def wait1():                           # moveq #0,d0 / jsr $2D94   (one vblank)
     a.w(0x7000); jsr(0x2D94)
 def edges():                           # d1 = buttons pressed this frame ($FF0059 & ~$FF005B)
     a.w(0x1239); a.l(0xFF0059); a.w(0x1439); a.l(0xFF005B); a.w(0x4602, 0xC202)   # move.b / move.b / not.b d2 / and.b d2,d1
-    if MENU_BUTTONS:                   # Sega standard: A (bit 4) or C (bit 6) count as Start (bit 7)
-        a.w(0x1401, 0x0202, 0x0050, 0x6704, 0x08C1, 0x0007)   # move.b d1,d2 / andi.b #$50,d2 / beq.s +4 / bset #7,d1
+    if MENU_BUTTONS:                   # Sega standard: A (bit 4) or C (bit 6) pressed on its own counts as Start (bit 7).
+        # "On its own": no other face button held, so holding A+B+C for the ending code never confirms.
+        a.w(0x1439); a.l(0xFF0059); a.w(0x0202, 0x0070)       # move.b pad,d2 / andi.b #$70,d2
+        a.w(0x0C02, 0x0010, 0x6608, 0x0801, 0x0004, 0x6712, 0x600C)   # cmpi #$10 / bne +8 / btst #4,d1 / beq out / bra set
+        a.w(0x0C02, 0x0040, 0x660A, 0x0801, 0x0006, 0x6704)           # cmpi #$40 / bne out / btst #6,d1 / beq out
+        a.w(0x08C1, 0x0007)                                           # set: bset #7,d1
 def cancel(lab):                       # B pressed this frame (after edges) -> lab
     if MENU_BUTTONS:
         a.w(0x0801, 0x0005); a.bcc_w(BNE, lab)                # btst #5,d1 / bne.w lab
 def go_diff(waited=True):              # wait until A, C and Start are all up, then the difficulty screen: it records
     lab = 'gd_rel%d' % len(a.b)        # every input change (the ending code), so a held button would spoil the first entry
-    if MENU_BUTTONS:
+    if MENU_BUTTONS:                   # B held = the ending-code posture (arrive holding A+B+C): wait for Start only
         a.L(lab); wait1()
-        a.w(0x1039); a.l(0xFF0059); a.w(0x0200, 0x00D0); a.bcc_s(BNE, lab)   # move.b pad,d0 / andi.b #$D0 / bne
+        a.w(0x1039); a.l(0xFF0059); a.w(0x0800, 0x0005); a.bcc_s(BEQ, lab + 'n')   # move.b pad,d0 / btst #5,d0
+        a.w(0x0200, 0x0080); a.bcc_s(BNE, lab); a.bcc_s(BRA, lab + 'g')          # B held: andi.b #$80 / bne
+        a.L(lab + 'n'); a.w(0x0200, 0x00D0); a.bcc_s(BNE, lab)                   # else andi.b #$D0 / bne
+        a.L(lab + 'g')
     elif waited:                       # Start-only build: the original wait (title menu path only)
         a.L(lab); wait1()
         a.w(0x0839, 0x0007); a.l(0xFF0059); a.bcc_s(BNE, lab)
     a.jmp(0x924)
+# Difficulty screen (original code) under MENU_BUTTONS: Start, or a fresh A or C pressed on its own, starts the game.
+# The ending code never presses A or C alone (every press lands while another button is held), so it still works.
+if MENU_BUTTONS:
+    a.L('DIFFOK')                      # replaces the Start-edge test at $A36; returns Z=0 to start
+    a.w(0x48E7, 0x6000)                # movem.l d1-d2,-(sp)
+    a.w(0x1239); a.l(0xFF0059); a.w(0x1439); a.l(0xFF005B); a.w(0x4602, 0xC401)   # held / prev / not / and -> d2 edges
+    a.w(0x7000, 0x0802, 0x0007); a.bcc_s(BNE, 'do_y')     # moveq #0,d0 / Start pressed?
+    a.w(0x0201, 0x0070)                # andi.b #$70,d1   face buttons held
+    a.w(0x0C01, 0x0010); a.bcc_s(BNE, 'do_c')
+    a.w(0x0802, 0x0004); a.bcc_s(BNE, 'do_y'); a.bcc_s(BRA, 'do_n')   # A alone, freshly pressed
+    a.L('do_c'); a.w(0x0C01, 0x0040); a.bcc_s(BNE, 'do_n')
+    a.w(0x0802, 0x0006); a.bcc_s(BEQ, 'do_n')                         # C alone, freshly pressed
+    a.L('do_y'); a.w(0x7001)           # moveq #1,d0
+    a.L('do_n'); a.w(0x4CDF, 0x0006, 0x4A40, RTS)   # movem.l (sp)+,d1-d2 / tst.w d0 / rts
 def beep(): a.w(0x7020); jsr(0x3466)  # moveq #32,d0 / jsr $3466   (the game's cursor sound)
 
 a.L('MENU')
@@ -817,7 +838,7 @@ a.w(0x0C39, 0x0004); a.l(RAM_MENUSEL); a.bcc_s(BCS, 'mn_mv')
 a.w(0x4239); a.l(RAM_MENUSEL)
 a.L('mn_mv'); beep(); a.bcc_w(BRA, 'mn_draw')
 a.L('mn_nd')
-a.w(0x0801, 0x0007); a.bcc_s(BEQ, 'mn_loop')        # btst #7,d1  Start
+a.w(0x0801, 0x0007); (a.bcc_w if MENU_BUTTONS else a.bcc_s)(BEQ, 'mn_loop')        # btst #7,d1  Start
 a.w(0x1039); a.l(RAM_MENUSEL)                        # move.b (MENUSEL).l,d0
 a.bcc_s(BNE, 'mn_n0')
 a.w(0x4239); a.l(RAM_TRAIN)                          # clr.b (TRAIN)  normal game
@@ -868,7 +889,7 @@ a.w(0x4239); a.l(RAM_OPTSEL)
 a.L('op_mv'); beep(); a.bcc_w(BRA, 'op_draw')
 a.L('op_nd')
 a.w(0x0201, 0x008C)                    # andi.b #$8C,d1   Left / Right / Start
-a.bcc_s(BEQ, 'op_loop')
+(a.bcc_w if MENU_BUTTONS else a.bcc_s)(BEQ, 'op_loop')
 a.w(0x7000, 0x1039); a.l(RAM_OPTSEL)
 a.w(0x0C00, N_OPT - 1); a.bcc_s(BNE, 'op_tg')
 a.bcc_w(BRA, 'tr_exit')                # EXIT -> copyright lines back, then the menu
@@ -1280,7 +1301,7 @@ a.L('pm_mv'); beep(); a.bcc_w(BRA, 'pm_draw')
 a.L('pm_nd')
 a.w(0x7000, 0x1039); a.l(RAM_PMSEL)
 a.w(0x0C00, 0x0001); a.bcc_s(BNE, 'pm_nt')
-a.w(0x0201, 0x008C); a.bcc_s(BEQ, 'pm_loop')                  # tempo row: Left / Right / Start toggle
+a.w(0x0201, 0x008C); (a.bcc_w if MENU_BUTTONS else a.bcc_s)(BEQ, 'pm_loop')                  # tempo row: Left / Right / Start toggle
 a.w(0x0A39, 0x0001); a.l(RAM_TEMPO); jsr_l('SETTEMPO'); a.bcc_s(BRA, 'pm_mv')
 a.L('pm_nt')
 a.w(0x0801, 0x0007); a.bcc_w(BEQ, 'pm_loop')                  # Start
@@ -1558,7 +1579,11 @@ def jsr_b(t): return bytes.fromhex('4EB9') + struct.pack('>I', t)
 NOP = bytes.fromhex('4E71')
 assert 1 <= CHIPS_PER_LEVEL <= 8
 
-patches = [
+patches = [] if not MENU_BUTTONS else [
+    (0x0A36, '0839000700FF00596700FF0E0839000700FF005B6600FF02',
+     jsr_b(L['DIFFOK']) + bytes.fromhex('6700FF10') + NOP * 7, 'difficulty screen: A or C (alone) also start'),
+]
+patches += [
     # addr, expected original bytes, new bytes, note
     (0x1BCE, '52403D41001E', jsr_b(L['SPAWNBOX']), 'spawn: Redux hitbox after template copy'),
     (0x0AB2, '33FC000300FF0050', jsr_b(L['STARTBOMBS']) + NOP, 'starting bombs (new game and continue)'),

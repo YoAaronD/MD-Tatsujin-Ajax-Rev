@@ -474,3 +474,10 @@
 - FOCUS_OVERRIDE=0 builds the release byte for byte.
 - Combined trial `tatsujin ajax rev (menu buttons + focus override).bin` (MENU_BUTTONS=1 FOCUS_OVERRIDE=1), E38EC27F,
   at the playtester's request. mdsim: the menu-button checks all pass; focus override matches the single trial.
+- Fix (v2 combined trial, 3AD7A76D): E38EC27F left the difficulty screen Start-only, and its GAME START wait
+  (until A, C and Start were up) broke the ending code, which needs A+B+C held on arrival (mdsim: code failed
+  in E38EC27F, works in the release and in v2). Now: A or C confirm only when pressed on their own (no other
+  face button held) in every menu; GAME START waits for Start only while B is held (the code posture), else
+  for A, C and Start; the difficulty screen ($A36, DIFFOK) starts on Start or A/C alone. The code never
+  presses A or C alone, so it still matches (tested: hold A+B+C from the title screen, and A+B+C pressed in
+  the menu). Title screen and continue screen ($D50) are still Start only (original code).
