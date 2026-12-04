@@ -45,8 +45,8 @@ FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (13, playtester's
                                          # $16, $1D, $26 with chips).
 RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK(nn) on rows 3-5
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
-TRAIN_SPEED = opt('TRAIN_SPEED', False)  # trial: Training gets a SPEED row under POWER (Ajax rules; '-' and skipped under ORIGINAL); EXIT row goes, B backs out
-FOCUS_OVERRIDE = opt('FOCUS_OVERRIDE', False)  # trial: A focuses even while C is held (hold C, tap A, as in modern STGs). Off: C wins
+TRAIN_SPEED = opt('TRAIN_SPEED', True)  # approved 2026-12-03: Training gets a SPEED row under POWER (Ajax rules; '-' and skipped under ORIGINAL); EXIT row goes, B backs out
+FOCUS_OVERRIDE = opt('FOCUS_OVERRIDE', True)  # approved 2026-12-03: A focuses even while C is held (hold C, tap A, as in modern STGs). Off: C wins
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
 SMART_DROPS = opt('SMART_DROPS', True)  # Redux: a carrier's item you can't use becomes one you can (speed at top / P at full stock -> bomb, own-colour weapon -> P chip)
@@ -55,7 +55,7 @@ CHIP_PATTERN = opt('CHIP_PATTERN', '10110')  # with CHIP_DROP_HALF: which P-chip
 CHIP_GAP_ITEM = opt('CHIP_GAP_ITEM', 12)    # with CHIP_DROP_HALF: what the skipped P-chip carriers drop instead (0 = nothing, 12 = speed chip)
 CHIP_FULL_BONUS = opt('CHIP_FULL_BONUS', True)  # P chip with a full stock -> the game's 5000 bonus ($3B74)
 CHIP_STORE_CAP = opt('CHIP_STORE_CAP', 0)  # most P chips kept in stock once maxed; 0 = no cap (playtester: no reason to cap; was 6)
-MENU_BUTTONS = opt('MENU_BUTTONS', False)  # trial; menus: A or C confirm like Start; B goes back (pause: resume). Off = Start only
+MENU_BUTTONS = opt('MENU_BUTTONS', True)  # approved 2026-12-03; menus: A or C confirm like Start; B goes back (pause: resume). Off = Start only
 SPEED_OPTION = opt('SPEED_OPTION', True)  # Redux: Options SHIP SPEED 1-5 sets a fixed ship speed; S chips are point items (5000)
 SPEED_LEVELS = (0x0D, 0x11, 0x16, 0x1D, 0x26)   # 13 17 22 29 38: the original's five speed levels
 SPEED_DEFAULT = opt('SPEED_DEFAULT', 3)    # level shown as the default (1-5)

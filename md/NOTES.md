@@ -497,3 +497,6 @@
   B on Training -> title menu. Ending code: works (both flows). Menu-button checks: all pass.
 - With every trial switch off the build is still the v1.0 release byte for byte.
 - Playtester (2026-12-03): respawning in a training run keeps the SPEED set in Training (not caught in mdsim).
+- 2026-12-03: playtester approved menu buttons, focus over rapid and Training SPEED. All three are now the default:
+  md/patch/tatsujin_ajax_rev.ips and the patcher (docs/) give 6ADA2D1E (= the last combined trial), checked by an
+  independent IPS apply. The v1.0 GitHub release (F8C15FA5) is unchanged until a new release is made.
