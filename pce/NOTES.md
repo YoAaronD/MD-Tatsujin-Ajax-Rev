@@ -417,6 +417,11 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- Build `A3C6F0ED` (8 Mbit): fix - the bonus-damage check (bonusmode) did LDY $59 inside the shot-hit loop, which
+  keeps the shot index in Y. After a bonus hit the loop ran on with Y = weapon and wrote $26E0,Y past the table
+  (up to $27DF), changing other objects' fields; big enemies' frame offset ($27A0) went to $40/$51, so they were
+  drawn from wrong sprite data (junk, wrong colours, item chips). AJAX REV. only. Now Y is left alone; pcesim:
+  no hit-loop writes past the table in 3000 frames (8 before), no junk big sprites in 5 runs.
 - Build `38964CB4` (8 Mbit): stability version - rank HUD and sprite flicker off. pcesim, no input, stage 1: the
   per-frame time of each main-loop step (pad, palette, logic, sprite drawing) matches the original ROM, both rule sets.
 - Build `8905A821` (8 Mbit): rank HUD removed.

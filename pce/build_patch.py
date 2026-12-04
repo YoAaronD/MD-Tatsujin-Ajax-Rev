@@ -478,11 +478,14 @@ def add_gameplay_rules(r):
         a.label('bonusmode')
         a.abs(0xAD, RAM_RULES); a.br(0xD0, 'bm_0')
         if not WEAPON_BONUS: a.br(0x80, 'bm_0')
-        a.abs(0xAD, 0x36F1)                      # focus held?
-        a.db(0xA4, 0x59, 0xC0, 0x01); a.br(0xD0, 'bm_f')   # green: bonus when NOT focusing
-        a.db(0x49, 0x01)
-        a.label('bm_f'); a.db(0x29, 0x01); a.br(0xF0, 'bm_0')
-        a.db(0xA9, 16, 0x60)
+        # Must not touch Y: the shot-hit loop (1:4BF5-4C75) keeps the shot index in Y. An earlier version did
+        # LDY $59 here, so after a bonus hit the loop ran on with Y = weapon and wrote $26E0,Y far past the
+        # table, scrambling other objects' fields (big enemies drawn as junk in stage 1).
+        a.db(0xA5, 0x59, 0xC9, 0x01); a.br(0xF0, 'bm_g')                   # weapon: green?
+        a.abs(0xAD, 0x36F1); a.db(0x29, 0x01); a.br(0xF0, 'bm_0')         # red/blue: bonus while focusing
+        a.br(0x80, 'bm_y')
+        a.label('bm_g'); a.abs(0xAD, 0x36F1); a.db(0x29, 0x01); a.br(0xD0, 'bm_0')   # green: bonus when NOT focusing
+        a.label('bm_y'); a.db(0xA9, 16, 0x60)
         a.label('bm_0'); a.db(0xA9, 0x00, 0x60)
         # shots (red/green), replaces 1:4C41-4C52 (X = enemy, Y = shot)
         a.label('dshot')
