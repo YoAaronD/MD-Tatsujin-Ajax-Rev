@@ -48,7 +48,7 @@ GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow sh
 TRAIN_SPEED = opt('TRAIN_SPEED', True)  # approved 2026-12-03: Training gets a SPEED row under POWER (Ajax rules; '-' and skipped under ORIGINAL); EXIT row goes, B backs out
 VALUE_LR = opt('VALUE_LR', False)  # trial: Left/Right change values; Start/A/C only act (Options, pause TEMPO, music MODE/TEMPO). Training's start-from-any-row kept
 START_HOLD = opt('START_HOLD', 40)  # frames the black screen is held after the start sound (with START_SFX)
-START_SFX = opt('START_SFX', 0)     # trial: sound id played when the difficulty is picked (Ajax rules, not Training); 13 = $0D, the power-level-up sound. 0 = off
+START_SFX = opt('START_SFX', 13)    # approved 2026-12-04: sound id played when the difficulty is picked (Ajax rules, not Training); 13 = $0D, the power-level-up sound. 0 = off
 FOCUS_OVERRIDE = opt('FOCUS_OVERRIDE', True)  # approved 2026-12-03: A focuses even while C is held (hold C, tap A, as in modern STGs). Off: C wins
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)

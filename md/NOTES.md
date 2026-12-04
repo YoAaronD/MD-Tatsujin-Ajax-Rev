@@ -542,3 +542,4 @@
   Training keeps "Start on any row starts" (an action). mdsim (/tmp/t4test.py): all checks pass; menu-button and
   ending-code checks pass.
 - This trial = MU_ROWS_FIX MU_ALL_FIX START_SFX=13 VALUE_LR (START_HOLD 40).
+- 2026-12-04: playtester approved the start sound ("awesome and fits well"). START_SFX=13 by default (with START_HOLD 40): IPS F0265B4F.
