@@ -73,6 +73,10 @@ SHIP_SPEED_DEFAULT = 3           # 1-5 = speed levels 0-4 (MD 13/17/22/29/38); 3
 CARRIER_PATTERN = '10110'        # P-chip carriers in turn: 1 = P chip, 0 = S chip (5000 under FIXED_SPEED); '' = original
 RAM_CARRIER = 0x36F9             # position in CARRIER_PATTERN
 BOMB_FRAMES = 89                 # original 79 ($4F); MD/arcade rule +12.5%
+# Bomb coverage (AJAX REV., b27): while the bomb object is out (slot 3, $2233 != 0: from the press frame to the end)
+# the player can't die (contact still runs the original no-death path, so items are still collected) and the bomb
+# hits every object on screen (normal damage; every enemy bullet is destroyed each frame).
+BOMB_COVER = True
 BOOSTER = True                   # exhaust flame: box 8x12 px, 14 px behind the ship centre (MD design)
 BOOST_WEAK_HP = 35               # enemies with HP <= this die in the flame; tougher ones lose 1 HP per 3 frames
 BOOST_MIN_BEHIND = 8             # enemy centre must be this far behind the ship centre (no side hits)
@@ -626,7 +630,11 @@ def add_hitbox(r):
     a.abs(0xDD, 'dhi'); a.br(0xF0, 'd_hit'); a.br(0xB0, 'd_missx')
     a.label('d_hit'); a.db(0xFA)                                       # PLX
     a.label('d_orig')
-    a.db(0xA5, 0x57); a.br(0xD0, 'd_inv'); a.db(0x60)                  # death path (4B19)
+    a.db(0xA5, 0x57); a.br(0xD0, 'd_inv')
+    if BOMB_COVER:                                                     # AJAX REV.: bomb out -> no death
+        a.abs(0xAD, RAM_RULES); a.br(0xD0, 'd_die')
+        a.abs(0xAD, 0x2233); a.br(0xD0, 'd_inv')
+    a.label('d_die'); a.db(0x60)                                       # death path (4B19)
     a.label('d_inv'); a.db(0x68, 0x68); a.abs(0x4C, 0x4B2C)           # invincible: original contact path
     a.label('d_missx'); a.db(0xFA)
     a.label('d_miss'); a.db(0x68, 0x68, 0x60)                          # no contact: return from 4AEB
@@ -638,6 +646,23 @@ def add_hitbox(r):
     r.patch(5, a.org, b'\xFF' * len(code), code, 'hitbox disc code (bank 5)')
     L = a.labels
     t = L['disc']; r.patch(1, 0x4B15, [0xA5, 0x57, 0xD0, 0x13], [0x20, t & 0xFF, t >> 8, 0xEA], 'player hit -> disc test')
+    r.bank5_pc = a.org + len(code)
+    if BOMB_COVER:
+        # 1:4B54 (bomb box vs object box) -> whole screen under AJAX REV.: hit when the object's bottom ($2C) is
+        # on screen (box y = screen y + 9; above the screen wraps to $F0+).
+        b = Asm(r.bank5_pc)
+        b.label('bsc')
+        b.abs(0xAD, RAM_RULES); b.br(0xD0, 'bs_o')
+        b.db(0xA5, 0x2C, 0xC9, 0x08); b.br(0x90, 'bs_m')
+        b.db(0xC9, 0xF0); b.br(0xB0, 'bs_m')
+        b.abs(0x4C, 0x4B70)
+        b.label('bs_m'); b.db(0x60)
+        b.label('bs_o'); b.abs(0xAD, 0x29E3); b.abs(0x4C, 0x4B57)
+        bc = b.done()
+        assert b.org + len(bc) <= 0xE000, 'bank 5 full'
+        r.patch(5, b.org, b'\xFF' * len(bc), bc, 'bomb coverage: whole screen (bank 5)')
+        r.bank5_pc = b.org + len(bc)
+        t = b.labels['bsc']; r.patch(1, 0x4B54, [0xAD, 0xE3, 0x29], [0x4C, t & 0xFF, t >> 8], 'bomb vs object -> whole screen')
     # ---- marker sprite entry 5: code + pattern in bank $0E's padding, run from the fixed-bank stub with
     # bank $0E mapped at MPR6 ($C000)
     VDC_AR, VDC_L, VDC_H = 0x0000, 0x0002, 0x0003

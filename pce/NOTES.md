@@ -417,6 +417,12 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- b27 `6CD07ABA`: BOMB_COVER (AJAX REV.). Invincible while the bomb object is out (`$2233` != 0, set on the
+  press frame, 89 frames): the disc hook's death branch takes the original no-death contact path (`4B2C`, as `$57`),
+  so the hitbox and item pickups stay on. `1:4B54` -> whole screen: any object whose bottom is on screen counts as
+  inside the bomb (normal bomb damage; bullets destroyed every frame). pcesim, bot bombing every 120 frames for
+  6000 frames: deaths during bombs 2 -> 0, bullet frames 2410 -> 27, an item collected mid-bomb. ORIGINAL rules:
+  sprite table identical to b26 for 3000 frames.
 - b26 `AD3D31BE`: hitbox disc 10 px (HITBOX_R = 5, same centre as the 14 px one), new marker art
   pce/art/marker_10px.png (frame 0 used; arcade/MD keep theirs). Explosions ($19, $23) 1 step quieter: the volume
   hook 8:4E82 subtracts EXPLOSION_ATTEN on effect tracks 6-11 while the playing effect (RAM_EFFID $36EF, set when
