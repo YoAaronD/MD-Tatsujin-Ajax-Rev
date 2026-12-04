@@ -524,9 +524,9 @@
   ONE -> ALL at 3000 frames moved on at 5839 (pass end 5838 at the default 50 Hz tempo, counter +5 per frame),
   at 6000 frames at 8758 (8756); MISS finished in ONE moves on at once. Menu-button checks pass.
 
-## Start sound (START_SFX, experiment, off)
-- Playtester: try the power-level-up sound ($0D; $0C = P chip, $0E = max power, from $3B38-$3B6E) when a game
-  starts, Ajax rules only, not Training. Queued from STARTBOMBS ($AB2) it never reached the driver (the queue is
-  reset before play); a flag set there and played at the first spawn gets queued (frame 28 after Start, next to
-  $1C LAUNCH at 29), Original/Training/demo skip it. But mdsim audio shows no difference at all: the LAUNCH jingle
-  takes the channel the effect needs. Effect pokes during LAUNCH were inaudible too. Open: where to play it.
+## Start sound (START_SFX=13, trial `tatsujin ajax rev (music rows + play all + start sound).bin`, 82F406DB)
+- Playtester: the power-level-up sound ($0D; $0C = P chip, $0E = max power, from $3B38-$3B6E) as the difficulty
+  is picked, in the black screen before play. Ajax rules only, not Training. Played from DIFFOK's confirm path.
+  (A first try at the first spawn was inaudible: the LAUNCH jingle takes the channel.)
+- mdsim audio, 0.1 s steps from the confirm: the effect sounds for about 0.7 s (RMS 2533-5334) before LAUNCH
+  starts at 0.6 s; nothing added under ORIGINAL or in Training. Ending code and menu checks still pass.

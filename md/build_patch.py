@@ -46,7 +46,7 @@ FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (13, playtester's
 RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK(nn) on rows 3-5
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
 TRAIN_SPEED = opt('TRAIN_SPEED', True)  # approved 2026-12-03: Training gets a SPEED row under POWER (Ajax rules; '-' and skipped under ORIGINAL); EXIT row goes, B backs out
-START_SFX = opt('START_SFX', 0)     # trial: sound id played as a game starts (Ajax rules, not Training); $0D = the power-level-up sound. 0 = off
+START_SFX = opt('START_SFX', 0)     # trial: sound id played when the difficulty is picked (Ajax rules, not Training); 13 = $0D, the power-level-up sound. 0 = off
 FOCUS_OVERRIDE = opt('FOCUS_OVERRIDE', True)  # approved 2026-12-03: A focuses even while C is held (hold C, tap A, as in modern STGs). Off: C wins
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
 BLUE_FOCUS_PENALTY = opt('BLUE_FOCUS_PENALTY', False)  # blue: 1 hit in 5 dropped while focusing (rapid > focus, Mushi 1.5 nod)
@@ -110,7 +110,6 @@ RAM_PMPAL = 0xFF1D88     # 48 words: palette lines 1-3 saved while dimmed
 RAM_PMSAVE = 0xFF1E00    # 200 words: plane A cells under the menu (10 rows x 20 columns)
 RAM_PMTILE = 0xFF2000    # 20 tiles: borrowed VRAM tiles (letters, countdown digits)
 RAM_RANKSHOW = 0xFF1C70  # rank value currently drawn on the HUD ($FF = redraw)
-RAM_STARTSFX = 0xFF1C73  # 1 = play START_SFX at the next spawn (set at game start / continue)
 RAM_TRSPD = 0xFF1C72     # training SPEED: level 0-4 (copied from Options when Training opens)
 RAM_SPEEDSEL = 0xFF1C71  # Options SHIP SPEED: (level - default) mod 5, so 0 after power-on = default
 RAM_WARM = 0xFF1CF0      # long: WARM_MAGIC = the next boot comes from the pause menu's TITLE
@@ -351,12 +350,6 @@ RTS = 0x4E75
 a.L('SPAWNBOX')
 a.w(0x5240)                            # addq.w #1,d0        (original)
 a.w(0x3D41, 0x001E)                    # move.w d1,30(a6)    (original)
-if START_SFX:                          # first spawn of a game (or continue): the start sound
-    a.w(0x4A39); a.l(RAM_STARTSFX); a.bcc_s(BEQ, 'sb_ns')
-    a.w(0x4239); a.l(RAM_STARTSFX)
-    a.w(0x4A39); a.l(RAM_INTRAIN); a.bcc_s(BNE, 'sb_ns')   # not in Training (set after the game-start code)
-    a.w(0x48E7, 0xE0C0, 0x7000 | START_SFX, 0x4EB9); a.l(0x3466); a.w(0x4CDF, 0x0307)   # movem / moveq #id,d0 / jsr / movem
-    a.L('sb_ns')
 a.w(0x4A39); a.l(RAM_TRSPAWN); a.bcc_s(BEQ, 'sb_nt')   # training start: chosen weapon and power
 a.w(0x4239); a.l(RAM_TRSPAWN)
 a.w(0x2F02, 0x7400, 0x1439); a.l(RAM_TRWPN)            # move.l d2,-(sp) / moveq #0,d2 / move.b (TRWPN),d2
@@ -391,10 +384,6 @@ a.L('STARTBOMBS')
 a.w(0x33FC, 0x0003); a.l(0xFF0050)     # move.w #3,($FF0050).l (original)
 if_original('bo_r')
 a.w(0x33FC, START_BOMBS); a.l(0xFF0050)
-if START_SFX:                          # the power-level-up sound as play begins
-    a.w(0x4A39); a.l(RAM_INTRAIN); a.bcc_s(BNE, 'bo_r')
-    a.w(0x0839, 0x0007); a.l(0xFF0001); a.bcc_s(BNE, 'bo_r')   # not in the demo
-    a.w(0x13FC, 0x0001); a.l(RAM_STARTSFX)   # played at the ship's spawn: the queue is reset before that
 a.L('bo_r'); a.w(RTS)
 
 # --- bomb duration compare ($2100); caller branches on the flags
@@ -846,7 +835,13 @@ if MENU_BUTTONS:
     a.w(0x0802, 0x0004); a.bcc_s(BNE, 'do_y'); a.bcc_s(BRA, 'do_n')   # A alone, freshly pressed
     a.L('do_c'); a.w(0x0C01, 0x0040); a.bcc_s(BNE, 'do_n')
     a.w(0x0802, 0x0006); a.bcc_s(BEQ, 'do_n')                         # C alone, freshly pressed
-    a.L('do_y'); a.w(0x7001)           # moveq #1,d0
+    a.L('do_y')
+    if START_SFX:                      # the difficulty is picked: the start sound (Ajax rules, not Training)
+        a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BNE, 'do_y1')
+        a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_s(BNE, 'do_y1')
+        a.w(0x48E7, 0x80C0, 0x7000 | START_SFX, 0x4EB9); a.l(0x3466); a.w(0x4CDF, 0x0301)   # movem d0/a0-a1 / moveq / jsr / movem
+        a.L('do_y1')
+    a.w(0x7001)                        # moveq #1,d0
     a.L('do_n'); a.w(0x4CDF, 0x0006, 0x4A40, RTS)   # movem.l (sp)+,d1-d2 / tst.w d0 / rts
 def beep(): a.w(0x7020); jsr(0x3466)  # moveq #32,d0 / jsr $3466   (the game's cursor sound)
 
