@@ -45,6 +45,10 @@ SILENT_SHOTS = True              # decided 2026-12-02 (Gunhed approach)
 EFFECTS_ON_CH5 = True
 # Effect priority on channel 5: a new effect may not cut off one with a higher priority (shots can't cut explosions).
 EFFECT_PRIORITY = True
+# Explosions a little quieter (b26: playtester, 1 step): extra volume attenuation on the effect tracks while one plays.
+EXPLOSION_ATTEN = 1
+EXPLOSION_IDS = (0x19, 0x23)     # enemy explosion, big explosion
+RAM_EFFID = 0x36EF               # id of the effect that last took the channel
 PRIORITY = {0x1D: 1, 0x1E: 1, 0x1F: 1, 0x20: 1,   # shots (blue start, blue hum, red, green)
             0x21: 2,                                # enemy hit
             0x23: 4, 0x28: 4, 0x29: 4}              # six-channel effects; everything else 3
@@ -84,9 +88,10 @@ BOSS_SONG = 7
 # first. Marker: arcade art (level frame) in sprite entry 5, ship palette (= weapon), pattern at VRAM $0C00.
 HITBOX_DISC = True
 HITBOX_DY = 2
+HITBOX_R = 5                     # disc radius: 10 px across (b26; was 7 = 14 px). Same centre as before.
 RAM_HITBOX_HIDE = 0x36FB         # HITBOX option: 0 = SHOW, 1 = HIDE (marker only)
 RAM_MK_LOADED = 0x36FA           # $A5 once the marker pattern is in VRAM
-MARKER_PNG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'arcade', 'art', 'marker.png')
+MARKER_PNG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art', 'marker_10px.png')   # PCE's own 10 px marker (b26)
 # VRAM $0C00-$0FFF = BG tiles $C0-$FF loaded once at boot (0:E367, from bank $0A $0800): the starfield uses most
 # of them. Tiles $EC-$EF ($0EC0) are never shown in play (pcesim scan of the BAT and SAT from all 40 training
 # points, title, demos, ending), so the marker lives there; only the ending overwrites it (reloaded via the flag).
@@ -275,6 +280,7 @@ def add_effect_channel_code(r):
         a.label('p_reject')
         a.db(0x68, 0x68, 0x68, 0x60)             # PLA x3 / RTS: drop the request (return from $4D61)
         a.label('p_take')
+        a.abs(0x8E, RAM_EFFID)                   # STX: id of the effect now playing
         a.abs(0x8D, PRI)                         # STA current
         a.db(0x68)                               # PLA
         a.br(0x80, 'p_go')
@@ -289,6 +295,14 @@ def add_effect_channel_code(r):
     a.label('mvol')
     a.db(0x38); a.abs(0xFD, 0x3669); a.br(0x10, 'm_ok'); a.db(0x62)
     a.label('m_ok')
+    if EXPLOSION_ATTEN:
+        a.db(0xE0, 0x06); a.br(0x90, 'm_mus')    # CPX #6: effect tracks are 6-11
+        a.db(0x48); a.abs(0xAD, RAM_EFFID)       # PHA / LDA id
+        for i, sid in enumerate(EXPLOSION_IDS):
+            a.db(0xC9, sid); a.br(0xF0, 'm_ex')
+        a.db(0x68); a.br(0x80, 'm_mus')          # PLA: not an explosion
+        a.label('m_ex'); a.db(0x68, 0x38, 0xE9, EXPLOSION_ATTEN); a.br(0x10, 'm_mus'); a.db(0x62)
+        a.label('m_mus')
     if MUTE_MUSIC_CH5:
         a.db(0xE0, 0x05); a.br(0xD0, 'm_ret')    # CPX #5
         a.br((0xFF, 0xBD), 'm_ret')              # BBS7 $BD: effect pass
@@ -303,7 +317,7 @@ def add_effect_channel_code(r):
     r.patch(9, a.org, b'\xFF' * len(code), code, 'effect channel code')
     p = a.labels['prio']
     r.patch(8, 0x4D8A, [0xA0, 0xFF, 0x8C, 0x01, 0x08, 0x8C, 0xC3, 0x36], [0x20, p & 0xFF, p >> 8] + [0xEA] * 5, 'effect start -> priority')
-    if MUTE_MUSIC_CH5:
+    if MUTE_MUSIC_CH5 or EXPLOSION_ATTEN:
         m = a.labels['mvol']
         r.patch(8, 0x4E82, [0x38, 0xFD, 0x69, 0x36, 0x10, 0x01, 0x62], [0x20, m & 0xFF, m >> 8] + [0xEA] * 4, 'music volume -> mvol')
 
@@ -577,8 +591,9 @@ def marker_pattern():
 
 def disc_tables():
     lo, hi = [], []
-    for dy in range(-7, 7):
-        xs = [dx for dx in range(-8, 8) if (dx + 0.5) ** 2 + (dy + 0.5) ** 2 <= 49]
+    R = HITBOX_R
+    for dy in range(-R, R):
+        xs = [dx for dx in range(-R - 1, R + 1) if (dx + 0.5) ** 2 + (dy + 0.5) ** 2 <= R * R]
         lo.append((min(xs) + 0x80) & 0xFF); hi.append((max(xs) + 0x80) & 0xFF)
     return lo, hi
 
@@ -604,7 +619,7 @@ def add_hitbox(r):
     a.label('d_y1'); a.db(0xC5, 0x2C); a.br(0x90, 'd_have'); a.db(0xA5, 0x2C)
     a.label('d_have')                                                  # A = py
     a.db(0x38); a.abs(0xED, T1)                                        # dy = py - cy
-    a.db(0x18, 0x69, 7, 0xC9, 14); a.br(0xB0, 'd_miss')                # dy + 7 in 0..13
+    a.db(0x18, 0x69, HITBOX_R, 0xC9, 2 * HITBOX_R); a.br(0xB0, 'd_miss')  # dy + R in 0..2R-1
     a.db(0xDA, 0xAA)                                                   # PHX / TAX
     a.abs(0xAD, T2); a.db(0x38); a.abs(0xED, T0); a.db(0x49, 0x80)     # dx (+$80)
     a.abs(0xDD, 'dlo'); a.br(0x90, 'd_missx')

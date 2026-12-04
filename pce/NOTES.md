@@ -417,6 +417,10 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- b26 `AD3D31BE`: hitbox disc 10 px (HITBOX_R = 5, same centre as the 14 px one), new marker art
+  pce/art/marker_10px.png (frame 0 used; arcade/MD keep theirs). Explosions ($19, $23) 1 step quieter: the volume
+  hook 8:4E82 subtracts EXPLOSION_ATTEN on effect tracks 6-11 while the playing effect (RAM_EFFID $36EF, set when
+  an effect takes the channel) is an explosion. pcesim: $19 volume 28 -> 27.
 - b25 `AF2CEDEA`: pause-menu countdown (resume, and the training hold while paused) now uses the 8x8 menu font
   in the white pause palette, like the unselected items (menu.pause_digit_patterns). The in-play training-hold
   countdown keeps the big outlined digits.
