@@ -565,3 +565,9 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   point) that is $25, stage 2's boss point. A progress value that is itself a respawn point now
   belongs to its own stage. Only $29 changed (2 -> 3); MAME: stage 3 training shows 1-3 from the start.
 
+## Parked: text boxes over front-layer scenery
+- Our text (rank HUD, TRAINING, pause menu) sits on the front tile layer, which some stages also use for
+  scenery (stage 3's start: metal panels in rows 0-2, attr $F030 tiles $8E-$98). A text cell replaces the
+  scenery tile, so each letter shows a dark square (the original 1P / HIGH SCORE do the same). Truly
+  transparent text would mean sprite glyphs. Playtester: not now.
+
