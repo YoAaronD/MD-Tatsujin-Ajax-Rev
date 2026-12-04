@@ -571,3 +571,9 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   scenery tile, so each letter shows a dark square (the original 1P / HIGH SCORE do the same). Truly
   transparent text would mean sprite glyphs. Playtester: not now.
 
+## Trial 28: core renamed to ajaxrev_YYYYMMDD.rbf
+- MiSTer finds an .mra's core by name prefix (`<rbf>` + "_", latest by name, mra_loader.cpp). Stock Toaplan
+  V1 .mras ask for "zerowing", so zerowing_ajaxrev_20261201.rbf (sorting after the dated official builds)
+  was loaded for every Toaplan V1 game. The fork's release file is now releases/ajaxrev_20261201.rbf
+  (same bytes) and the .mra asks for "ajaxrev". Remove the old zerowing_ajaxrev_*.rbf from _Arcade/cores.
+

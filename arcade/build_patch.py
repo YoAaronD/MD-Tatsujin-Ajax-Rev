@@ -29,7 +29,7 @@ RELEASE     = opt('RELEASE', 0)        # 1: release names (scripts/release.sh); 
 NAME        = opt('NAME', 'Tatsujin Ajax Rev.' if RELEASE else 'Tatsujin Ajax Rev. (trial)')   # .mra title (MiSTer menu)
 FILE_STEM   = opt('FILE_STEM', 'tatsujin ajax rev' if RELEASE else 'tatsujin ajax rev trial')
 MRA_FILE    = opt('MRA_FILE', 'Tatsujin Ajax Rev.mra' if RELEASE else NAME + '.mra')
-RBF         = opt('RBF', 'zerowing_ajaxrev')   # forked core's RBF name (512 KB Truxton program window)
+RBF         = opt('RBF', 'ajaxrev')   # forked core's RBF name (512 KB Truxton program window). Not zerowing_*: MiSTer matches the rbf by name prefix and would load it for every stock Toaplan V1 game
 # Controls under AJAX REV. rules (cabinet buttons 1/2/3 = MiSTer A/B/C):
 #   button 1 = focus shot (auto fire, fixed slow speed), button 2 = bomb, button 3 = rapid shot
 #   (auto fire, full speed). Original game: button 1 shot (a press fires; held, every 25 frames).

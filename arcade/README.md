@@ -16,7 +16,7 @@ You need three files:
 | File | Where it goes | Where to get it |
 |---|---|---|
 | `Tatsujin Ajax Rev.mra` | `_Arcade/` | this folder: `release/` |
-| `zerowing_ajaxrev_YYYYMMDD.rbf` (the core) | `_Arcade/cores/` | [Toaplan1-AjaxRev_MiSTer](https://gh.ali360.cloudns.ch/YoAaronD/Toaplan1-AjaxRev_MiSTer) `releases/` |
+| `ajaxrev_YYYYMMDD.rbf` (the core) | `_Arcade/cores/` | [Toaplan1-AjaxRev_MiSTer](https://gh.ali360.cloudns.ch/YoAaronD/Toaplan1-AjaxRev_MiSTer) `releases/` |
 | `truxton.zip` (MAME set, not included) | `games/mame/` (or wherever your other arcade zips are) | your own dump |
 
 The stock Toaplan V1 core (`zerowing_*.rbf`) will not run it: the patched program is 512 KB and the stock
