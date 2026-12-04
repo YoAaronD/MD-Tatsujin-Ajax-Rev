@@ -11,4 +11,7 @@ warning. Other games are not touched. Needs MAME 0.227 or newer.
 
 While the plugin is on, truxton always starts as Ajax Rev. For the original game, choose
 OPTIONS > RULES: ORIGINAL in the game's menu, or turn the plugin off.
+Button 3 (rapid shot): stock MAME's Tatsujin only has 2 buttons, so the plugin reads it directly:
+Space on the keyboard, or button 3 of the first joystick. Buttons 1 and 2 are MAME's usual P1 buttons.
+The plugin also sets the board to Japan (the hack is made for the Japanese version).
 Command line instead of the menu: mame truxton -plugin ajaxrev

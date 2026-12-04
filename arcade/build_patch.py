@@ -847,6 +847,33 @@ def build(rom):
         a.L('mt_x')
         a.w(0x4CDF, 0x037E)                                     # movem.l (sp)+,d1-d6/a0-a1
         a.w(0x4E75)
+        # Trial 25: once Start opens the menu, the attract cycle stops. With a credit in, every attract
+        # screen (title, demo, score table) calls the Start check $F5A each frame and the cycle went on
+        # behind the menu: demo screens wiped the menu text (it stayed open but invisible) and cut into
+        # the TAITO logo. Now the first open kills the demo and draws the push-start title (as $ED0-$F08),
+        # and menu_frz stays in its own frame loop until a game starts (menu_tick returns d0 non-zero).
+        # Closing the menu leaves the PLEASE PUSH title up; Start opens it again.
+        a.L('menu_frz')
+        a.bcc_w(BSR, 'menu_tick')
+        a.w(0x4A79, *abs_l(RAM_MENU)); a.bcc_s(BNE, 'mf_open')
+        a.w(0x4E75)
+        a.L('mf_open')
+        a.w(0x48E7, 0x7FFE)                                     # movem.l d1-d7/a0-a6,-(sp)
+        a.w(0x4EB9, *abs_l(0xC6A))                              # demo off: tasks 1-$21, objects, sprites
+        a.w(0x4EB9, *abs_l(0x2F28))                             # any attract sound off
+        for t in (0xD9E, 0x2BF4, 0x29F2, 0x2C26):               # the push-start title ($ED0-$EDC)
+            a.w(0x4EB9, *abs_l(t))
+        a.w(0x203C, 0x5032, 0x002E, 0x323C, 0x1000, 0x743F, 0x3602, 0x4EB9, *abs_l(0x2974))   # text layer blank ($EEE)
+        for t in (0x2C26, 0x2C58, 0x3050):                      # logo (+ AJAX REV.), $3050 as $F08
+            a.w(0x4EB9, *abs_l(t))
+        a.w(0x4EB9, *abs_l(0x2B92))                             # as $F42
+        a.bcc_w(BSR, 'mn_main')                                 # the menu page (main: Start just opened it)
+        a.L('mf_loop')
+        a.w(0x7001, 0x4EB9, *abs_l(0x26C2))                     # wait a frame
+        a.bcc_w(BSR, 'menu_tick')
+        a.w(0x4A40); a.bcc_s(BEQ, 'mf_loop')                    # tst.w d0: no game start yet
+        a.w(0x4CDF, 0x7FFE)
+        a.w(0x4E75)                                             # d0 = start bits, back into $F6C
         # -- draw helpers (d4 offset, d5 attr, a0 string; d6 scratch)
         # every title logo ($2C58: text-layer tiles, rows 3-14; called by the attract title $E10, the
         # push-start screen $F04, and $47B8/$4926) gets "AJAX REV." under its right edge, after the logo
@@ -1121,6 +1148,7 @@ def build(rom):
             a.w(0x4EB9, *abs_l(0xC6A))                              # tasks 1-$21 off, object RAM cleared, sprites off
             a.w(0x303C, 0x009E, 0x4EB9, *abs_l(0x2ED0))             # sound commands of the game-over path ($B8C)
             a.w(0x303C, 0x00A1, 0x4EB9, *abs_l(0x2ED0))
+            a.w(0x4EB9, *abs_l(0x2F28))                             # trial 25: and all sound off ($FE): the stage music kept playing
             a.w(0x08B9, 0x0000, *abs_l(0x81CFD), 0x08B9, 0x0000, *abs_l(0x81D01))   # as $B9C-$BA4
             a.w(0x08B9, 0x0000, *abs_l(0x81BAF))                 # drop the HUD rows saved by $2BF4 (they say TRAINING)
             a.w(0x4EB9, *abs_l(0xC92))                              # HUD texts and scores back (no TRAINING left over)
@@ -1264,6 +1292,7 @@ def build(rom):
             a.w(0x4279, *abs_l(RAM_TRAIN), 0x4279, *abs_l(RAM_TRSPAWN))
             a.w(0x4EB9, *abs_l(0xC6A))                           # as pause TITLE
             a.w(0x303C, 0x009E, 0x4EB9, *abs_l(0x2ED0), 0x303C, 0x00A1, 0x4EB9, *abs_l(0x2ED0))
+            a.w(0x4EB9, *abs_l(0x2F28))                          # all sound off
             a.w(0x08B9, 0x0000, *abs_l(0x81CFD), 0x08B9, 0x0000, *abs_l(0x81D01))
             a.w(0x08B9, 0x0000, *abs_l(0x81BAF))                 # drop the HUD rows saved by $2BF4 (they say TRAINING)
             a.w(0x4EB9, *abs_l(0xC92))                           # HUD texts and scores back (no TRAINING left)
@@ -1306,6 +1335,18 @@ def build(rom):
             a.w(0x3039, *abs_l(RAM_TRSTAGE), 0xC0FC, 24, 0x3239, *abs_l(RAM_TRPIDX), 0xD241, 0xD041)
             a.w(0x33F0, 0x0000, *abs_l(RAM_TRPOINT), 0x4E75)
             # first-spawn music ($59A8 moveq #1,d0 / move.w d0,$81D30): the training stage's track
+            # first spawn ($597A bset #0,$81D2F / beq $599A): in training take the respawn branch, so no
+            # launcher ship and no BRAVE MAN; the respawn starts the track in $81D30 = the stage's track
+            a.L('tr_first')
+            a.w(0x4A79, *abs_l(RAM_TRAIN)); a.bcc_s(BNE, 'tf_t')
+            a.w(0x08F9, 0x0000, *abs_l(0x81D2F), 0x4E75)        # as before (Z = first spawn)
+            a.L('tf_t')
+            a.w(0x48E7, 0x8080)                                  # movem.l d0/a0,-(sp)
+            a.w(0x41F9); a.fix.append(('l', len(a.b), 'tr_mus')); a.l(0)
+            a.w(0x3039, *abs_l(RAM_TRSTAGE), 0xD040, 0x33F0, 0x0000, *abs_l(0x81D30))   # $81D30 = tr_mus[stage]
+            a.w(0x4CDF, 0x0101)
+            a.w(0x08F9, 0x0000, *abs_l(0x81D2F))
+            a.w(0x023C, 0x00FB, 0x4E75)                          # Z clear: "not the first spawn"
             a.L('tr_music')
             a.w(0x7001, 0x4A79, *abs_l(RAM_TRAIN)); a.bcc_w(BEQ, 'tm_x')
             a.w(0x41F9); a.fix.append(('l', len(a.b), 'tr_mus')); a.l(0)
@@ -1327,6 +1368,7 @@ def build(rom):
             a.bcc_w(BSR, 'tr_pt')
             a.w(0x4EB9, *abs_l(0xC6A))
             a.w(0x303C, 0x009E, 0x4EB9, *abs_l(0x2ED0), 0x303C, 0x00A1, 0x4EB9, *abs_l(0x2ED0))
+            a.w(0x4EB9, *abs_l(0x2F28))                          # all sound off
             a.w(0x08B9, 0x0000, *abs_l(0x81CFD), 0x08B9, 0x0000, *abs_l(0x81D01))
             a.w(0x7210, 0x4EF9, *abs_l(0xF96))                     # moveq #$10,d1 (1P); its bra $2624 returns to our caller
         if RANKHUD:
@@ -1626,12 +1668,13 @@ def build(rom):
             patch(rom, 0x38E, '2039 0008 19DE', struct.pack('>HI', 0x4EB9, a.labels['tr_hs']), 'training: no high score')
             patch(rom, 0xB38, '33FC AAAA 0008 1CE0', jsr_nop(a.labels['tr_over'], 8), 'training: game over -> title (no continue / name entry)')
             patch(rom, 0x59A8, '7001 33C0 0008 1D30', jsr_nop(a.labels['tr_music'], 8), 'training: first-spawn music = the stage track')
+            patch(rom, 0x597A, '08F9 0000 0008 1D2F', jsr_nop(a.labels['tr_first'], 8), 'training: first spawn like a respawn (no launcher, no BRAVE MAN)')
             patch(rom, 0x5AE4, '6100 CD60 3010', struct.pack('>HI', 0x4EB9, a.labels['tr_input']), 'training: B off after a hold restart')
         if SCORES:
             patch(rom, 0x9B8, '6100 02D8 6100 2236', jsr_nop(a.labels['tbl_init'], 8), 'score tables: copy for the other rules')
             patch(rom, 0x26C2, '33FC 0001 0014 0002', jsr_nop(a.labels['deco_wait'], 8), 'score table: AJAX REV. styling (frame wait)')
         patch(rom, 0x2C58, '303C 3064 223C 7002 15D0', struct.pack('>HI', 0x4EF9, a.labels['logo_wrap']) + b'\x4e\x71' * 2, 'title logo: AJAX REV. under it')
-        patch(rom, 0xF66, '3039 0008 1B7E', struct.pack('>HI', 0x4EB9, a.labels['menu_tick']), 'title menu: push-start screen reads Start')
+        patch(rom, 0xF66, '3039 0008 1B7E', struct.pack('>HI', 0x4EB9, a.labels['menu_frz']), 'title menu: push-start screen reads Start')
     if SHIP_SPEED:
         # the speed itself is forced every frame from the marker hook (OPTIONS: SHIP SPEED)
         patch(rom, 0x6ADE, '302D 0034 0C40 0021', jsr_nop(a.labels['sc_6ade'], 8), 'S chip: always the 5000 bonus')

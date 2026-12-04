@@ -529,3 +529,28 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   trial 24 has it off only during the respawn (128 frames) and collected 3 chips and 3 weapon items.
   Both lost the same single life at the same frame, between two bombs, so bomb invincibility is unchanged.
 - RULES = ORIGINAL vs stock truxton: identical for 60,000 frames (the launch hook runs the original bclr there).
+
+## Trial 25: playtester list (MAME plugin testing)
+- Menu wiped by the attract cycle / TAITO logo cut in half: with a credit in, every attract screen (title,
+  demo, score table) calls the Start check $F5A, so the cycle kept running behind the open menu; later
+  screens wrote over the menu text (menu still open, invisible: "only Start does anything") and the
+  menu's row clear cut through the TAITO logo of the demo/score screens. Fix: menu_frz at $F66 calls
+  menu_tick; on the first open it kills the demo ($C6A), sounds off ($2F28), draws the push-start
+  title as $ED0-$F08 ($D9E, $2BF4, $29F2, $2C26, text fill $2974, $2C26, logo $2C58, $3050, $2B92)
+  and the menu, then loops on its own frame wait ($26C2) until menu_tick returns a game start (d0).
+  Closing the menu leaves the PLEASE PUSH title; Start reopens it. MAME: menu open 6000 frames on the
+  title, opened mid-demo (killed, title drawn), closed and reopened, GAME START and TRAINING start.
+- Training started with BRAVE MAN and the launcher ship (sometimes half drawn over a later stage):
+  the first spawn ($597A bset #0,$81D2F / beq $599A) takes the launch branch. tr_first: in training,
+  $81D30 = the stage track and the respawn branch is taken (Z forced clear). MAME: stage 3 training
+  queues $FE, $05 only; the ship flies in as after a death.
+- Music kept playing after TITLE (pause menu, training end, training restart): $9E/$A1 (the game-over
+  path's commands) don't stop a stage track. jsr $2F28 ($FE, all sound off) added. MAME WAV: silent
+  from the TITLE frame.
+- RULES = ORIGINAL vs stock, 60,000 frames: identical except 5 frames where the menu opening's $FE
+  waits in the sound queue (game timing, scores and positions identical).
+- MAME plugin: stock truxton defaults the territory jumpers to Europe (TRUXTON, Taito America logos,
+  layout the patch was not made for); the plugin now forces Japan (tap on Z80 port $70: jumpers 1-3 = 0).
+  Stock truxton has 2 buttons: the plugin sets P1 bit 6 (button 3, rapid) from KEYCODE_SPACE or
+  JOYCODE_1_BUTTON3 (tap on Z80 port $00).
+
