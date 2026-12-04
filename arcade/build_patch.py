@@ -63,6 +63,7 @@ TRAIN       = opt('TRAIN', 1)          # TRAINING: start at any respawn point; n
 SCORES      = opt('SCORES', 1)         # separate AJAX REV. / ORIGINAL score tables; the AJAX REV. one restyled
 PAUSE       = opt('PAUSE', 1)          # Start in play: pause menu (AJAX REV.) / plain pause (ORIGINAL)
 MUSIC       = opt('MUSIC', 1)          # MUSIC page in the title menu: every track, ONE / ALL, through the game's queue
+MENU_LEFT   = opt('MENU_LEFT', 1)      # main / pause menus: one left-aligned column, centred as a block (0: each line centred)
 MENU        = opt('MENU', 1)           # title menu on the push-start screen: GAME START / OPTIONS
 MARKER      = opt('MARKER', 1)         # hitbox marker (style A): weapon-coloured core in a dome
 MARKER_SLOT = 240                      # FCU sprite slot, never used by the game (NOTES.md); higher slots are drawn in front, the ship is 229
@@ -907,7 +908,7 @@ def build(rom):
         a.L('mn_main')
         a.bcc_w(BSR, 'mn_clear')
         for i, t in enumerate(MAIN):
-            sel_attr(i); pr('m%d' % i, (30 - len(t)) // 2, MAIN_ROW + 2 * i)
+            sel_attr(i); pr('m%d' % i, (30 - max(map(len, MAIN))) // 2 if MENU_LEFT else (30 - len(t)) // 2, MAIN_ROW + 2 * i)
         a.w(0x4E75)
         a.L('mn_opts')
         a.bcc_w(BSR, 'mn_clear')
@@ -1084,7 +1085,7 @@ def build(rom):
             for row in range(P_ROWS[0], P_ROWS[1]): pr('blank', 0, row, GREY_A)
             for i, t in enumerate(P_ITEMS):
                 a.w(0x3A3C, GREY_A, 0x0C79, i, *abs_l(RAM_PCUR)); a.w(0x6604, 0x3A3C, ORANGE_A)
-                pr('p%d' % i, (30 - len(t)) // 2, P_ROW0 + 2 * i)
+                pr('p%d' % i, (30 - max(map(len, P_ITEMS))) // 2 if MENU_LEFT else (30 - len(t)) // 2, P_ROW0 + 2 * i)
             a.L('ph_loop')
             wait_frame(); edges()
             a.w(0x0803, 0x0005); a.bcc_w(BNE, 'ph_resume')          # B: back to the game

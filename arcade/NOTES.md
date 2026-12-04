@@ -554,3 +554,8 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   Stock truxton has 2 buttons: the plugin sets P1 bit 6 (button 3, rapid) from KEYCODE_SPACE or
   JOYCODE_1_BUTTON3 (tap on Z80 port $00).
 
+## Trial 26: menu alignment (playtester)
+- Title main menu and pause menu: one left-aligned column, centred as a block on the longest item
+  (MENU_LEFT=1). Per-line centring left odd-length words half a tile off (MUSIC, RESUME). The label
+  pages (Options, Training, Music) were already left-aligned.
+
