@@ -496,3 +496,4 @@
   Options speed $16; difficulty B -> title menu (GAME START still works), -> Training on START (START works);
   B on Training -> title menu. Ending code: works (both flows). Menu-button checks: all pass.
 - With every trial switch off the build is still the v1.0 release byte for byte.
+- Playtester (2026-12-03): respawning in a training run keeps the SPEED set in Training (not caught in mdsim).
