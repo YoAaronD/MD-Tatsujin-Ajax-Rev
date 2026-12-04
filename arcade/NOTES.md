@@ -559,3 +559,9 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   (MENU_LEFT=1). Per-line centring left odd-length words half a tile off (MUSIC, RESUME). The label
   pages (Options, Training, Music) were already left-aligned.
 
+## Trial 27: rank HUD stage at the stage 3 start
+- Training from stage 3's first point showed "1-2" until the next progress step: tr_stg (progress ->
+  stage) used where a death at that progress would send you, and from $29 (stage 3's first respawn
+  point) that is $25, stage 2's boss point. A progress value that is itself a respawn point now
+  belongs to its own stage. Only $29 changed (2 -> 3); MAME: stage 3 training shows 1-3 from the start.
+

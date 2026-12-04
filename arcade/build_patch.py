@@ -1322,7 +1322,8 @@ def build(rom):
             STAGE_OF = []                                    # progress -> stage, by where a death would take you
             for q in range(0x64):
                 t = respawn(q) if q > 1 else 1
-                STAGE_OF.append(next((k for k, bp in enumerate(BOSSPT) if t <= bp), 4))
+                k = next((k for k, pts in enumerate(TPTS) if q in pts), None)   # a respawn point is in its own stage
+                STAGE_OF.append(k if k is not None else next((k for k, bp in enumerate(BOSSPT) if t <= bp), 4))
             STAGE_MUSIC = [1, 2, 5, 4, 3]                     # $1E6A: the track each stage switches to
             a.L('tr_cnt'); a.w(*[len(t) for t in TPTS])
             a.L('tr_pts')
