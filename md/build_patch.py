@@ -46,6 +46,8 @@ FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (13, playtester's
 RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK(nn) on rows 3-5
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
 TRAIN_SPEED = opt('TRAIN_SPEED', True)  # approved 2026-12-03: Training gets a SPEED row under POWER (Ajax rules; '-' and skipped under ORIGINAL); EXIT row goes, B backs out
+VALUE_LR = opt('VALUE_LR', False)  # trial: Left/Right change values; Start/A/C only act (Options, pause TEMPO, music MODE/TEMPO). Training's start-from-any-row kept
+START_HOLD = opt('START_HOLD', 40)  # frames the black screen is held after the start sound (with START_SFX)
 START_SFX = opt('START_SFX', 0)     # trial: sound id played when the difficulty is picked (Ajax rules, not Training); 13 = $0D, the power-level-up sound. 0 = off
 FOCUS_OVERRIDE = opt('FOCUS_OVERRIDE', True)  # approved 2026-12-03: A focuses even while C is held (hold C, tap A, as in modern STGs). Off: C wins
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
@@ -110,6 +112,7 @@ RAM_PMPAL = 0xFF1D88     # 48 words: palette lines 1-3 saved while dimmed
 RAM_PMSAVE = 0xFF1E00    # 200 words: plane A cells under the menu (10 rows x 20 columns)
 RAM_PMTILE = 0xFF2000    # 20 tiles: borrowed VRAM tiles (letters, countdown digits)
 RAM_RANKSHOW = 0xFF1C70  # rank value currently drawn on the HUD ($FF = redraw)
+RAM_STARTSFX = 0xFF1C73  # 1 = the start sound played: hold the black screen START_HOLD frames
 RAM_TRSPD = 0xFF1C72     # training SPEED: level 0-4 (copied from Options when Training opens)
 RAM_SPEEDSEL = 0xFF1C71  # Options SHIP SPEED: (level - default) mod 5, so 0 after power-on = default
 RAM_WARM = 0xFF1CF0      # long: WARM_MAGIC = the next boot comes from the pause menu's TITLE
@@ -382,6 +385,13 @@ a.L('sb_r'); a.w(RTS)
 # --- starting bombs ($AB2)
 a.L('STARTBOMBS')
 a.w(0x33FC, 0x0003); a.l(0xFF0050)     # move.w #3,($FF0050).l (original)
+if START_SFX and START_HOLD:           # the start sound played: keep the black screen a little longer
+    a.w(0x4A39); a.l(RAM_STARTSFX); a.bcc_s(BEQ, 'bo_nh')
+    a.w(0x4239); a.l(RAM_STARTSFX)
+    a.w(0x48E7, 0xF0C0, 0x7600 | (START_HOLD - 1))            # movem.l d0-d3/a0-a1,-(sp) / moveq #n-1,d3
+    a.L('bo_hw'); a.w(0x7000, 0x4EB9); a.l(0x2D94); a.dbf(3, 'bo_hw')   # one vblank each
+    a.w(0x4CDF, 0x030F)                                       # movem.l (sp)+,d0-d3/a0-a1
+    a.L('bo_nh')
 if_original('bo_r')
 a.w(0x33FC, START_BOMBS); a.l(0xFF0050)
 a.L('bo_r'); a.w(RTS)
@@ -840,6 +850,7 @@ if MENU_BUTTONS:
         a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BNE, 'do_y1')
         a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_s(BNE, 'do_y1')
         a.w(0x48E7, 0x80C0, 0x7000 | START_SFX, 0x4EB9); a.l(0x3466); a.w(0x4CDF, 0x0301)   # movem d0/a0-a1 / moveq / jsr / movem
+        if START_HOLD: a.w(0x13FC, 0x0001); a.l(RAM_STARTSFX)
         a.L('do_y1')
     a.w(0x7001)                        # moveq #1,d0
     a.L('do_n'); a.w(0x4CDF, 0x0006, 0x4A40, RTS)   # movem.l (sp)+,d1-d2 / tst.w d0 / rts
@@ -930,6 +941,7 @@ a.w(0x7000, 0x1039); a.l(RAM_OPTSEL)
 a.w(0x0C00, N_OPT - 1); a.bcc_s(BNE, 'op_tg')
 a.bcc_w(BRA, 'tr_exit')                # EXIT -> copyright lines back, then the menu
 a.L('op_tg')
+if VALUE_LR: a.w(0x1401, 0x0202, 0x000C); a.bcc_w(BEQ, 'op_loop')   # move.b d1,d2 / andi.b #$0C,d2: Start alone does nothing
 lea_a0('OPTFLAGS'); a.w(0xE540, 0x2270, 0x0000)   # asl.w #2,d0 / movea.l 0(a0,d0.w),a1
 if SPEED_OPTION:
     a.w(0x0C39, SPEED_ROW); a.l(RAM_OPTSEL); a.bcc_s(BNE, 'op_t2')
@@ -1145,7 +1157,8 @@ a.L('mu_start')
 a.w(0x7000, 0x1039); a.l(RAM_MUSEL)
 if MU_ROWS_FIX:                                      # MODE / TEMPO: confirm = Right (change the value), no restart
     a.w(0x5300, 0x0C00, 0x0001); a.bcc_s(BHI, 'mu_s2')   # subq.b #1,d0 / cmpi.b #1,d0 / bhi  (rows 1-2 -> 0-1)
-    a.w(0x7208); a.bcc_w(BRA, 'mu_lr')               # moveq #8,d1 (Right)
+    if VALUE_LR: a.bcc_w(BRA, 'mu_loop')             # values change with Left/Right only
+    else: a.w(0x7208); a.bcc_w(BRA, 'mu_lr')         # moveq #8,d1 (Right)
     a.L('mu_s2'); a.w(0x5200)                        # addq.b #1,d0   (restore)
 a.w(0x0C00, 0x0004); a.bcc_s(BEQ, 'mu_stop')
 a.bcc_s(BHI, 'mu_exit')
@@ -1385,7 +1398,7 @@ a.L('pm_mv'); beep(); a.bcc_w(BRA, 'pm_draw')
 a.L('pm_nd')
 a.w(0x7000, 0x1039); a.l(RAM_PMSEL)
 a.w(0x0C00, 0x0001); a.bcc_s(BNE, 'pm_nt')
-a.w(0x0201, 0x008C); (a.bcc_w if MENU_BUTTONS else a.bcc_s)(BEQ, 'pm_loop')                  # tempo row: Left / Right / Start toggle
+a.w(0x0201, 0x000C if VALUE_LR else 0x008C); (a.bcc_w if MENU_BUTTONS else a.bcc_s)(BEQ, 'pm_loop')   # tempo row: Left / Right (/ Start) toggle
 a.w(0x0A39, 0x0001); a.l(RAM_TEMPO); jsr_l('SETTEMPO'); a.bcc_s(BRA, 'pm_mv')
 a.L('pm_nt')
 a.w(0x0801, 0x0007); a.bcc_w(BEQ, 'pm_loop')                  # Start

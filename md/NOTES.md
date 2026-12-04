@@ -530,3 +530,15 @@
   (A first try at the first spawn was inaudible: the LAUNCH jingle takes the channel.)
 - mdsim audio, 0.1 s steps from the confirm: the effect sounds for about 0.7 s (RMS 2533-5334) before LAUNCH
   starts at 0.6 s; nothing added under ORIGINAL or in Training. Ending code and menu checks still pass.
+
+## Left/Right values + longer start (VALUE_LR, START_HOLD; trial `tatsujin ajax rev (music + start sound + left-right values).bin`, 1C3844E2)
+- Playtester: the start sound felt truncated (LAUNCH comes in at 0.6 s; the sound alone runs ~0.7 s strong and
+  fades out by ~1.9 s, mostly gone by 1.2 s). START_HOLD: after the sound, STARTBOMBS ($AB2) waits 40 more frames
+  (only when DIFFOK played it, flag RAM_STARTSFX), stretching the still screen before launch from ~31 to ~71 frames.
+  mdsim audio: the sound now plays its body and most of its fade (matching the solo recording to 1.3 s) before LAUNCH
+  at 1.4 s; Original and Training audio identical to the build without it.
+- Playtester: pressing a button to change TEMPO in the pause menu felt wrong. Rule now: Left/Right change values;
+  Start/A/C only act. Options value rows, the pause menu's TEMPO, the music player's MODE/TEMPO ignore confirm.
+  Training keeps "Start on any row starts" (an action). mdsim (/tmp/t4test.py): all checks pass; menu-button and
+  ending-code checks pass.
+- This trial = MU_ROWS_FIX MU_ALL_FIX START_SFX=13 VALUE_LR (START_HOLD 40).
