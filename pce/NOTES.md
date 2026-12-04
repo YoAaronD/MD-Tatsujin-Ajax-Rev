@@ -417,7 +417,10 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
-- Build `A3C6F0ED` (8 Mbit): fix - the bonus-damage check (bonusmode) did LDY $59 inside the shot-hit loop, which
+- b25 `AF2CEDEA`: pause-menu countdown (resume, and the training hold while paused) now uses the 8x8 menu font
+  in the white pause palette, like the unselected items (menu.pause_digit_patterns). The in-play training-hold
+  countdown keeps the big outlined digits.
+- b24 `A3C6F0ED` (8 Mbit): fix - the bonus-damage check (bonusmode) did LDY $59 inside the shot-hit loop, which
   keeps the shot index in Y. After a bonus hit the loop ran on with Y = weapon and wrote $26E0,Y past the table
   (up to $27DF), changing other objects' fields; big enemies' frame offset ($27A0) went to $40/$51, so they were
   drawn from wrong sprite data (junk, wrong colours, item chips). AJAX REV. only. Now Y is left alone; pcesim:

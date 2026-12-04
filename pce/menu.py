@@ -81,6 +81,22 @@ PZ_WHITE = [0, mk(7, 5, 7), mk(7, 7, 7), mk(7, 6, 7), mk(7, 5, 7), mk(7, 4, 7), 
 PZ_ORANGE = PAL4[:7] + [mk(1, 1, 1)] + [0] * 7 + [mk(7, 7, 7)]
 
 
+def pause_digit_patterns(rom):
+    """Pause-menu countdown '2' and '1': the 8x8 menu font at its own size, centred in a 16x16 pattern, in the font's
+    own colour indices (shown through the white pause palette, like the unselected menu items)."""
+    out = b''
+    for ch in '21':
+        g = glyph(rom, ord(ch))
+        planes = [[0] * 16 for _ in range(4)]
+        for y in range(8):
+            for x in range(8):
+                v = g[y][x]
+                for b in range(4):
+                    if v >> b & 1: planes[b][y + 4] |= 0x8000 >> (x + 4)
+        out += bytes(b for pl in planes for w in pl for b in (w & 0xFF, w >> 8))
+    return out
+
+
 def pause_data(rom):
     """-> (pattern bytes for the unique letter pairs, sprite list [(item, y, x, pattern index)])"""
     pairs, sprites = [], []
@@ -241,7 +257,7 @@ def build_menu(rom, org, s):
     src.append('pz_si: .db ' + ','.join('%d' % it for it, _, _, _ in pz_spr))
     src.append('pzpals: .dw ' + ','.join('$%03X' % c for c in PZ_WHITE + PZ_ORANGE))
     src.append('pzpat: .db ' + ','.join('$%02X' % b for b in pz_pat))
-    src.append('pzcd: .db ' + ','.join('$%02X' % b for b in s['CDPAT']))
+    src.append('pzcd: .db ' + ','.join('$%02X' % b for b in s['PZCDPAT']))
     src.append('bitm: .db 1,2,4,8,16,32,64,128')
     # tables
     rows_src = [18, 19, 20, 22, 24, 27]; rows_dst = [20, 21, 22, 24, 26, 28]

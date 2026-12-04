@@ -711,7 +711,7 @@ def add_menu(r, src):
     assert NEW_CONTROLS, 'the menu reads the physical buttons from the new pad routine ($36F4)'
     org = 0xC000
     code, lab = menu.build_menu(bytes(src), org, {'PHYS': 0x36F4, 'RAM_RULES': RAM_RULES, 'MK_LOADED': RAM_MK_LOADED,
-        'MB4': MENU_BANK - 4, 'HOLD': TRAIN_HOLD, 'CDPAT': countdown_patterns(bytes(src)),
+        'MB4': MENU_BANK - 4, 'HOLD': TRAIN_HOLD, 'CDPAT': countdown_patterns(bytes(src)), 'PZCDPAT': menu.pause_digit_patterns(bytes(src)),
         'RAM_HITBOX_HIDE': RAM_HITBOX_HIDE, 'RAM_SPEEDSEL': RAM_SPEEDSEL, 'SPEED_DEFAULT': SHIP_SPEED_DEFAULT})
     assert org + len(code) <= 0xE000, 'menu bank full: %X' % (org + len(code))
     r.patch(MENU_BANK, org, b'\xFF' * len(code), code, 'title menu, options, music player (new bank)')
