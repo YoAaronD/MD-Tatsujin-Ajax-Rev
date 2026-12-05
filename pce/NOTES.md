@@ -417,6 +417,13 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- b30 `3CD605F8`: BANK_HITBOX (AJAX REV.). The ship banks one stage after ~10 frames of left/right (body
+  $1000 -> $1100, right = H-flip); object 0's $27A0 is 0 level, $FF left, 1 right (1 frame ahead of the SAT).
+  Banked: the disc becomes an oval 8 px wide x 10 tall (disc tables rows 10-19). Marker: frame 1 of
+  art/marker_10px.png; LOADED now holds the shape ($A5 level, $A6 banked) and mk reloads the 128-byte pattern
+  only when the wanted shape changes; mkpre treats any non-zero LOADED as loaded. pcesim: marker shape follows
+  the bank (switch frames only); ORIGINAL rules sprite table identical to b28 for 3000 frames. Not bullet-swept.
+  Note: ship input is ignored until it clears the launch ship (~frame 700 after start in pcesim).
 - b29 `41A0DE34`: playtest (b28 a touch easy, explosions still loud): WEAPON_BASE 29/16/42 (+45/+25/+65%),
   EXPLOSION_ATTEN 2 ($19 peak 28 -> 26). Boss kill times red 62.4 s, green 45.4 s, blue 79.5 s (b28 60.2 / 44.7 / 76.0;
   bosses move little, fixed phases dominate; mid enemies change by the full ~7%). ttk on blue boss 3 can report None

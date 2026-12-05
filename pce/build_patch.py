@@ -93,6 +93,8 @@ BOSS_SONG = 7
 # first. Marker: arcade art (level frame) in sprite entry 5, ship palette (= weapon), pattern at VRAM $0C00.
 HITBOX_DISC = True
 HITBOX_DY = 2
+BANK_HITBOX = True               # b30 (AJAX REV.): while the ship is banked ($27A0 != 0) the disc becomes an oval 8 px wide
+HITBOX_RX_BANK = 4               # banked horizontal radius (vertical stays HITBOX_R); marker frame 1 of the PNG
 HITBOX_R = 5                     # disc radius: 10 px across (b26; was 7 = 14 px). Same centre as before.
 RAM_HITBOX_HIDE = 0x36FB         # HITBOX option: 0 = SHOW, 1 = HIDE (marker only)
 RAM_MK_LOADED = 0x36FA           # $A5 once the marker pattern is in VRAM
@@ -590,7 +592,7 @@ def add_gameplay_rules(r):
     cur = bytes(r.d[phys(1, 0x58CD):phys(1, 0x58CD) + 3])
     r.patch(1, 0x58CD, cur, [0x20, t & 0xFF, t >> 8], 'movement speed -> focus / fixed speed')
 
-def marker_pattern():
+def marker_pattern(frame=0):
     from PIL import Image
     im = Image.open(MARKER_PNG)
     assert im.mode == 'P' and im.size == (80, 16), 'marker.png: 80x16 indexed expected'
@@ -598,7 +600,7 @@ def marker_pattern():
     planes = [[0] * 16 for _ in range(4)]
     for y in range(16):
         for x in range(16):
-            i = px[x, y]
+            i = px[frame * 16 + x, y]
             c = MK_MAP[i] if i else 0
             for b in range(4):
                 if c >> b & 1: planes[b][y] |= 0x8000 >> x
@@ -611,6 +613,11 @@ def disc_tables():
     for dy in range(-R, R):
         xs = [dx for dx in range(-R - 1, R + 1) if (dx + 0.5) ** 2 + (dy + 0.5) ** 2 <= R * R]
         lo.append((min(xs) + 0x80) & 0xFF); hi.append((max(xs) + 0x80) & 0xFF)
+    if BANK_HITBOX:                                  # rows 2R..4R-1: banked oval
+        RX = HITBOX_RX_BANK
+        for dy in range(-R, R):
+            xs = [dx for dx in range(-R - 1, R + 1) if ((dx + 0.5) / RX) ** 2 + ((dy + 0.5) / R) ** 2 <= 1]
+            lo.append((min(xs) + 0x80) & 0xFF); hi.append((max(xs) + 0x80) & 0xFF)
     return lo, hi
 
 def add_hitbox(r):
@@ -618,7 +625,8 @@ def add_hitbox(r):
     a = Asm(r.bank5_pc)
     T0, T1, T2 = 0x36FC, 0x36FD, 0x36FE          # scratch (never written by the game)
     a.label('disc')
-    a.abs(0xAD, RAM_RULES); a.br(0xD0, 'd_orig')
+    a.abs(0xAD, RAM_RULES); a.br(0xF0, 'd_aj'); a.abs(0x4C, 'd_orig')
+    a.label('d_aj')
     # centre: cx = player L + 7, cy = player T + 7 + DY
     a.abs(0xAD, 0x2980); a.db(0x18, 0x69, 7); a.abs(0x8D, T0)
     a.abs(0xAD, 0x29E0); a.db(0x18, 0x69, 7 + HITBOX_DY); a.abs(0x8D, T1)
@@ -637,6 +645,10 @@ def add_hitbox(r):
     a.db(0x38); a.abs(0xED, T1)                                        # dy = py - cy
     a.db(0x18, 0x69, HITBOX_R, 0xC9, 2 * HITBOX_R); a.br(0xB0, 'd_miss')  # dy + R in 0..2R-1
     a.db(0xDA, 0xAA)                                                   # PHX / TAX
+    if BANK_HITBOX:                                                    # banked: oval rows
+        a.abs(0xAD, 0x27A0); a.br(0xF0, 'd_lvl')
+        a.db(0x8A, 0x18, 0x69, 2 * HITBOX_R, 0xAA)                     # TXA / CLC / ADC #2R / TAX
+        a.label('d_lvl')
     a.abs(0xAD, T2); a.db(0x38); a.abs(0xED, T0); a.db(0x49, 0x80)     # dx (+$80)
     a.abs(0xDD, 'dlo'); a.br(0x90, 'd_missx')
     a.abs(0xDD, 'dhi'); a.br(0xF0, 'd_hit'); a.br(0xB0, 'd_missx')
@@ -679,13 +691,26 @@ def add_hitbox(r):
     # bank $0E mapped at MPR6 ($C000)
     VDC_AR, VDC_L, VDC_H = 0x0000, 0x0002, 0x0003
     a = Asm(0xC000 + MK_PAT_OFF)
+    # LOADED: 0 = not in VRAM, $A5 = level shape, $A6 = banked shape (the guard at mk enters at mk+3 with A = LOADED)
     a.label('mk')
-    a.abs(0xAD, RAM_MK_LOADED); a.db(0xC9, 0xA5); a.br(0xF0, 'mk_ld')
+    a.abs(0xAD, RAM_MK_LOADED)
+    a.abs(0x8D, 0x36FE)                                                # T2 = what's loaded
+    a.db(0xA9, 0x00)
+    if BANK_HITBOX:
+        a.abs(0xAE, 0x27A0); a.br(0xF0, 'mk_s0'); a.db(0xA9, 0x01)     # banked -> shape 1
+        a.label('mk_s0')
+    a.db(0x18, 0x69, 0xA5); a.abs(0xCD, 0x36FE); a.br(0xF0, 'mk_ld')   # wanted shape already there
+    a.db(0x48)                                                         # PHA wanted
     a.db(0xA9, 0x00, 0x85, 0x03); a.abs(0x8D, VDC_AR)                 # MAWR = MK_VRAM
     a.db(0xA9, MK_VRAM & 0xFF); a.abs(0x8D, VDC_L); a.db(0xA9, MK_VRAM >> 8); a.abs(0x8D, VDC_H)
     a.db(0xA9, 0x02, 0x85, 0x03); a.abs(0x8D, VDC_AR)
+    a.db(0x68, 0x48, 0xC9, 0xA5); a.br(0xD0, 'mk_ov')                  # PLA / PHA / CMP #$A5
     a.db(0xE3); a.fix.append(('abs', len(a.b), 'mkpat')); a.db(0, 0, VDC_L & 0xFF, VDC_L >> 8, 0x80, 0x00)  # TIA mkpat,$0002,128
-    a.db(0xA9, 0xA5); a.abs(0x8D, RAM_MK_LOADED)
+    a.br(0x80, 'mk_lp')
+    a.label('mk_ov')
+    a.db(0xE3); a.fix.append(('abs', len(a.b), 'mkpat2')); a.db(0, 0, VDC_L & 0xFF, VDC_L >> 8, 0x80, 0x00)
+    a.label('mk_lp')
+    a.db(0x68); a.abs(0x8D, RAM_MK_LOADED)
     a.db(0xA9, 0x00, 0x85, 0x03); a.abs(0x8D, VDC_AR)                 # MAWR back to entry 5
     a.db(0xA9, 0x14); a.abs(0x8D, VDC_L); a.db(0xA9, 0x08); a.abs(0x8D, VDC_H)
     a.db(0xA9, 0x02, 0x85, 0x03); a.abs(0x8D, VDC_AR)
@@ -706,7 +731,8 @@ def add_hitbox(r):
     a.label('mk_off')
     a.db(0xA2, 0x08)                                                   # 4 zero words
     a.label('mk_z'); a.abs(0x9C, VDC_L); a.db(0xCA); a.br(0xD0, 'mk_z'); a.db(0x60)
-    a.label('mkpat'); a.b += marker_pattern()
+    a.label('mkpat'); a.b += marker_pattern(0)
+    a.label('mkpat2'); a.b += marker_pattern(1 if BANK_HITBOX else 0)
     code = a.done()
     assert len(code) <= 2336
     r.patch(MK_PAT_BANK, a.org, b'\xFF' * len(code), code, 'hitbox marker code + pattern (bank $0E padding)')
@@ -1013,8 +1039,7 @@ mkpre:
     JMP MK3
 mg_no:
     LDA LOADED
-    CMP #$A5
-    BNE mg_x
+    BEQ mg_x                ; any shape loaded ($A5/$A6)
     SEI                     ; boot tiles back: bank $0A at $A000 (interrupts off: vblank remaps MPR2-6)
     TMA #$20
     PHA
