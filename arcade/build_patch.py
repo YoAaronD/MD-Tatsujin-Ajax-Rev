@@ -33,6 +33,7 @@ RBF         = opt('RBF', 'ajaxrev')   # forked core's RBF name (512 KB Truxton p
 # Controls under AJAX REV. rules (cabinet buttons 1/2/3 = MiSTer A/B/C):
 #   button 1 = focus shot (auto fire, fixed slow speed), button 2 = bomb, button 3 = rapid shot
 #   (auto fire, full speed). Original game: button 1 shot (a press fires; held, every 25 frames).
+BANKING     = opt('BANKING', 0)        # 1: hit disc narrows to 12 / 10 px and the marker follows while banking (trials 5-30)
 FOCUS       = opt('FOCUS', 1)          # buttons 1/3 = focus/rapid as above
 FOCUS_SPEED = opt('FOCUS_SPEED', 13)   # fixed ship speed while focusing (original start speed)
 SHOT_RATE   = opt('SHOT_RATE', 5)      # frames between auto shots, focus and rapid (MD rapid: 5)
@@ -424,16 +425,17 @@ def build(rom):
         a.w(0x0C40, HIT_RADIUS); a.bcc_s(BCC, 'hb_miss')
         # banking (player +$2E: 0-7 level, 8-15 slight, 16-20 full): the disc becomes an oval
         # 14 / 12 / 10 px wide, i.e. dx is scaled by 7/6 or 7/5 before the test
-        a.w(0x3839, *abs_l(0x8184E))                                 # move.w (player +$2E).l,d4
-        a.w(0x0244, 0x0018); a.bcc_s(BEQ, 'hb_noscale')              # andi.w #$18,d4
-        a.w(0x0C44, 0x0010); a.bcc_s(BCC, 'hb_full')
-        a.w(0xC0FC, 299); a.bcc_s(BRA, 'hb_sh')                      # mulu #299,d0  (256*7/6)
-        a.L('hb_full')
-        a.w(0xC0FC, 358)                                             # mulu #358,d0  (256*7/5)
-        a.L('hb_sh')
-        a.w(0xE088)                                                  # lsr.l #8,d0
-        a.w(0x0C40, HIT_RADIUS); a.bcc_s(BCC, 'hb_miss')
-        a.L('hb_noscale')
+        if BANKING:   # off since trial 31 (playtester); kept for a quick return
+            a.w(0x3839, *abs_l(0x8184E))                             # move.w (player +$2E).l,d4
+            a.w(0x0244, 0x0018); a.bcc_s(BEQ, 'hb_noscale')          # andi.w #$18,d4
+            a.w(0x0C44, 0x0010); a.bcc_s(BCC, 'hb_full')
+            a.w(0xC0FC, 299); a.bcc_s(BRA, 'hb_sh')                  # mulu #299,d0  (256*7/6)
+            a.L('hb_full')
+            a.w(0xC0FC, 358)                                         # mulu #358,d0  (256*7/5)
+            a.L('hb_sh')
+            a.w(0xE088)                                              # lsr.l #8,d0
+            a.w(0x0C40, HIT_RADIUS); a.bcc_s(BCC, 'hb_miss')
+            a.L('hb_noscale')
         a.w(0x0C41, HIT_RADIUS); a.bcc_s(BCC, 'hb_miss')
         a.w(0xC0C0); a.w(0xC2C1); a.w(0xD081)                        # d0 = dx*dx + dy*dy
         a.w(0x0C80, *abs_l(RR))                                      # cmpi.l #R*R,d0
@@ -465,14 +467,17 @@ def build(rom):
         a.w(0x317C, MARKER_SLOT * 4, 0xFFFE)                         # move.w #slot*4,-2(a0)
         a.L('mk_wait')
         a.w(0x0839, 0x0000, *abs_l(0xC0001)); a.bcc_s(BNE, 'mk_wait')  # btst #0,($C0001).l: FCU busy
-        a.w(0x302E, 0x002E)                                          # move.w 46(a6),d0   bank counter
-        a.w(0x0240, 0x0018)                                          # andi.w #$18,d0
-        a.w(0xE248)                                                  # lsr.w #1,d0        0/4/8
-        a.bcc_s(BEQ, 'mk_level')
-        a.w(0x082E, 0x0001, 0x001B)                                  # btst #1,27(a6): banking right
-        a.bcc_s(BEQ, 'mk_level')                                     #   (the ship uses the same bit, $5C76)
-        a.w(0x0640, 0x0008)                                          # addi.w #8,d0       12/16: right frames
-        a.L('mk_level')
+        if BANKING:
+            a.w(0x302E, 0x002E)                                      # move.w 46(a6),d0   bank counter
+            a.w(0x0240, 0x0018)                                      # andi.w #$18,d0
+            a.w(0xE248)                                              # lsr.w #1,d0        0/4/8
+            a.bcc_s(BEQ, 'mk_level')
+            a.w(0x082E, 0x0001, 0x001B)                              # btst #1,27(a6): banking right
+            a.bcc_s(BEQ, 'mk_level')                                 #   (the ship uses the same bit, $5C76)
+            a.w(0x0640, 0x0008)                                      # addi.w #8,d0       12/16: right frames
+            a.L('mk_level')
+        else:
+            a.w(0x7000)                                              # moveq #0,d0: always the level marker
         a.w(0x0640, MARKER_TILE)                                     # addi.w #tile,d0
         # hidden unless the ship itself is shown: ship tiles are $00-$4F (5 bank poses); the
         # explosion and the invisible respawn frames (bit 15) are >= $50

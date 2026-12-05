@@ -600,3 +600,9 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
 - Playtester: only Start should start a run. Start from any row, A only on the START row; A elsewhere
   does nothing (values are Left/Right). MAME: A on STAGE nothing, A on START and Start on STAGE start.
 
+## Trial 31: banking off (kept behind BANKING=1)
+- Playtester is undecided on the banking oval; off for now. BANKING (default 0) gates the dx scaling in
+  the hit test and the marker's bank frames (the marker stays on the level frame). BANKING=1 builds the
+  trial 30 program byte for byte (checked: same CRCs). MAME: at full bank (+$2E = $14) trial 30 shows
+  the narrow marker, trial 31 the round one.
+
