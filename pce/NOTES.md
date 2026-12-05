@@ -135,6 +135,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   soft reset must not fire from focus. Playtester tests on real hardware (EverDrive, 3- and 6-button pads).
 
 ## Controls (NEW_CONTROLS; trial K)
+- MiSTer: [TODO: playtester to fill in - button III needs the core's 6-button pad option on (or map a button to Select)]
 - Pad routine `0:E0F0` -> new code `0:FF20` (in the $FF padding before the vectors) with helpers at `0:E0F3`
   (the rest of the old routine). Two read cycles per frame (each with a CLR pulse); a cycle whose directions read
   0000 is the Avenue Pad 6 extended read (III-VI in the low nibble, active low).

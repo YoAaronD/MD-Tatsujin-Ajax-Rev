@@ -48,6 +48,8 @@ sub(r'/\.(md|bin|gen|smd)$/i', r'/\.pce$/i')
 sub("if (data.length === 0x80000 + 512) throw new Error('this looks like an interleaved .smd dump; convert it to .bin/.md first');",
     "if (data.length % 0x2000 === 512) data = data.subarray(512);   // copier header")
 sub("filename: outName.replace(/\\.bin$/i, '.md')", "filename: outName")
+# controller note (placeholder: the playtester fills in the wording)
+sub(" nothing leaves your machine.", " controls on mister .. [TODO: button III / 6-button pad setting]\n\n nothing leaves your machine.")
 html = (html.replace('__TITLE__', NAME.lower().rstrip('.')).replace('__BANNER__', banner(NAME))
             .replace('__OUTFILE_TXT__', OUTFILE).replace('__CRC_IN__', '%08X' % crc).replace('__NAME__', NAME)
             .replace('__OUTFILE__', json.dumps(OUTFILE)).replace('__VERSIONS__', json.dumps(versions))
