@@ -222,6 +222,12 @@ MU_TRACKS = [(0x01, 'STAGE 1', 1 + 2 * 2432), (0x02, 'STAGE 2', 1 + 2 * 3008), (
              (0x04, 'STAGE 4', 10 + 2 * 2592), (0x03, 'STAGE 5', 4 + 2 * 2816), (0x06, 'BOSS', 129 + 2 * 1792),
              (0x1B, 'MISS', 266 + 90), (0x1D, 'GAME OVER', 136 + 90), (0x21, 'CONTINUE', 1269 + 90),
              (0x1E, 'ENDING', 1665 + 2 * 1664), (0x1C, 'LAUNCH', 768 + 90)]
+MU_NAMES = opt('MU_NAMES', False)      # trial: official names (Toaplan Game Music Scene One / PC Engine pack) in album order,
+if MU_NAMES:                           # as on the arcade version; MISS (no official name) last
+    _mu = {t[0]: t for t in MU_TRACKS}
+    MU_TRACKS = [(i, n, _mu[i][2]) for i, n in ((0x1C, 'BRAVE MAN'), (0x01, 'FAR AWAY'), (0x02, 'SALLY'), (0x05, 'HOPE'),
+                 (0x04, 'FRIEND'), (0x03, 'UNKNOWN'), (0x06, 'CRISIS'), (0x1D, 'RECOLLECTION'), (0x1E, 'DOWN FALL'),
+                 (0x21, 'AGAIN'), (0x1B, 'MISS'))]
 MU_ROWS = [14, 16, 18, 20, 22, 24]
 MU_LABELS = ['TRACK', 'MODE', 'TEMPO', 'PLAY', 'STOP', 'EXIT']
 MU_VALUES = [[t[1] for t in MU_TRACKS], ['ONE', 'ALL'], ['50HZ', '60HZ']]

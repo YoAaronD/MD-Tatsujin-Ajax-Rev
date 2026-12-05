@@ -569,3 +569,10 @@
   same 2x2-tile block (see-through edge as before). mdsim screenshots: 2 and 1 at native size, centred where the
   big digits were.
 - Marker art v2: playtester "not totally sold"; stays a trial, default unchanged.
+
+## Music player names (MU_NAMES; trial `tatsujin ajax rev (track names + game digit countdown).bin` with PM_DIGIT_NATIVE, DAE66189)
+- Playtester (2026-12-05): use the official names; he verifies by ear. Same IDs as the arcade, album order:
+  $1C BRAVE MAN (MD's LAUNCH), $01 FAR AWAY, $02 SALLY, $05 HOPE, $04 FRIEND, $03 UNKNOWN, $06 CRISIS,
+  $1D RECOLLECTION (game over), $1E DOWN FALL (MD's ENDING; to confirm by ear), $21 AGAIN (continue), $1B MISS last.
+  On MD Brave Man is its own track (the arcade player plays $1C+$01 together as BRAVE MAN~FAR AWAY).
+- mdsim: all 11 names drawn; A on each queues stop + its id; play-all moves BRAVE MAN -> FAR AWAY after 1023 frames.
