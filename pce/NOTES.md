@@ -417,6 +417,9 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- b31 `AE1E736B`: BANK_HITBOX off again (playtester: a hitbox that changes shape while moving is a known
+  complaint, e.g. ESP Ra.De.). The shape-aware marker loader stays (always shape $A5); marker frame 1 kept in the
+  PNG, unused. pcesim: marker always round; ORIGINAL rules identical to b28.
 - b30 `3CD605F8`: BANK_HITBOX (AJAX REV.). The ship banks one stage after ~10 frames of left/right (body
   $1000 -> $1100, right = H-flip); object 0's $27A0 is 0 level, $FF left, 1 right (1 frame ahead of the SAT).
   Banked: the disc becomes an oval 8 px wide x 10 tall (disc tables rows 10-19). Marker: frame 1 of
