@@ -125,7 +125,8 @@ RAM_RKON     = 0x83C3A # word: 1 while the rank HUD text is on screen
 RAM_MUTRK    = 0x83C3C # word: music player: selected / playing track index
 RAM_MUALL    = 0x83C3E # word: music player: 0 ONE, 1 ALL
 RAM_MUPLAY   = 0x83C40 # word: 1 while a track started from the player plays
-RAM_MUCNT    = 0x83C42 # word: frames since that track started (ALL advances at its length)
+RAM_MUCNT    = 0x83C42 # word: frames into the track (looping tracks wind back one loop at the ALL length)
+RAM_TRSPEED  = 0x83C44 # word: training SPEED - 3 (-2 .. +2), from SHIP SPEED when the page opens
 HOLD_FR      = 115     # training restart: A+B+C+Start held this long (2 s at 57.6 Hz)
 TBL          = 0x819DE # the game's table: top score, 20 scores, 20 names, 20 areas ($94C)
 TBL_LEN      = 0x16C   # bytes ($819DE-$81B49)
@@ -146,6 +147,7 @@ MU_TRACKS = [((0x1C, 0x01), 'BRAVE MAN', 21.11 + 2 * LOOP[0x01]), ((0x02,), 'SAL
              ((0x1D,), 'RECOLLECTION', 2.38 + 1.5), ((0x1E,), 'DOWN FALL', 34.23 + 1.5),
              ((0x21,), 'AGAIN', 13.58 + 1.5)]
 def mu_len(sec): return round(sec * 57.61)
+MU_LOOPS = [mu_len(LOOP[t[0][-1]]) if t[0][-1] in LOOP else 0 for t in MU_TRACKS]   # 0: one-shot
 MU_W = max(len(t[1]) for t in MU_TRACKS)
 
 ORIG_CRC = {'b65_11.7k': 0x1A62379A, 'b65_10.7l': 0xAFF5195D,
@@ -500,6 +502,9 @@ def build(rom):
             # OPTIONS: SHIP SPEED, forced every frame (S chips never change it under these rules)
             a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_s(BNE, 'mk_nospd')  # ORIGINAL: S chips as before
             a.w(0x3239, *abs_l(RAM_SPEED))                           # move.w (speed).l,d1  -2..+2
+            if TRAIN:
+                a.w(0x4A79, *abs_l(RAM_TRAIN)); a.w(0x6706)               # training: its own SPEED
+                a.w(0x3239, *abs_l(RAM_TRSPEED))
             a.w(0x5441, 0xD241)                                      # addq.w #2,d1; add.w d1,d1
             a.w(0x43F9); a.fix.append(('l', len(a.b), 'spdtab')); a.l(0)  # lea spdtab,a1
             a.w(0x3231, 0x1000)                                      # move.w 0(a1,d1.w),d1
@@ -583,8 +588,8 @@ def build(rom):
         for i, t in enumerate(MAIN): S('m%d' % i, t)
         for i, t in enumerate(OPTS): S('o%d' % i, t)
         S('sub', 'AJAX REV.'); S('blank', ' ' * 30)
-        for i, t in enumerate(['STAGE', 'POINT', 'WEAPON', 'POWER', 'RULES', 'START']): S('tr%d' % i, t)
-        S('boss', 'BOSS'); S('rs2', 'RESTART 2'); S('rs1', 'RESTART 1'); S('rsb', ' ' * 9)
+        for i, t in enumerate(['STAGE', 'POINT', 'WEAPON', 'POWER', 'SPEED', 'RULES', 'START']): S('tr%d' % i, t)
+        S('boss', 'BOSS'); S('tdash', '-'); S('rs2', 'RESTART 2'); S('rs1', 'RESTART 1'); S('rsb', ' ' * 9)
         S('rank', 'RANK')
         for i, t in enumerate(MUROWS): S('mu%d' % i, t)
         S('v_one', 'ONE'); S('v_all', 'ALL')
@@ -643,6 +648,7 @@ def build(rom):
         if TRAIN:
             a.w(0x0C79, MAIN.index('TRAINING'), *abs_l(RAM_CUR)); a.bcc_w(BNE, 'mm_nt')
             a.w(0x33FC, 3, *abs_l(RAM_MENU), 0x4279, *abs_l(RAM_CUR))
+            a.w(0x33F9, *abs_l(RAM_SPEED), *abs_l(RAM_TRSPEED))         # SPEED starts at the Options SHIP SPEED
             a.bcc_w(BSR, 'mn_tr'); a.bcc_w(BRA, 'mt_x')
             a.L('mm_nt')
         if MUSIC:
@@ -672,6 +678,7 @@ def build(rom):
         a.L('mo_na')
         a.w(0x0243, 0x0110); a.bcc_w(BEQ, 'mt_x')               # A / Start
         a.w(0x0C79, OPTS.index('EXIT'), *abs_l(RAM_CUR)); a.bcc_w(BEQ, 'mo_back')
+        a.bcc_w(BRA, 'mt_x')                                    # trial 29: values change with Left/Right only
         a.L('mo_chg')                                           # change the value on the cursor row by d4
         a.w(0x3239, *abs_l(RAM_CUR))                            # move.w cur,d1
         a.w(0x0C41, OPTS.index('RULES')); a.bcc_s(BNE, 'mc_1')
@@ -694,27 +701,38 @@ def build(rom):
         a.L('mo_back')
         a.w(0x33FC, 1, *abs_l(RAM_MENU), 0x33FC, MAIN.index('OPTIONS'), *abs_l(RAM_CUR))
         a.bcc_w(BSR, 'mn_main')
+        a.w(0x7000); a.bcc_w(BRA, 'mt_x')                       # trial 29: it fell into the Training page code
         if TRAIN:
-            TROWS = ['STAGE', 'POINT', 'WEAPON', 'POWER', 'RULES', 'START']
+            TROWS = ['STAGE', 'POINT', 'WEAPON', 'POWER', 'SPEED', 'RULES', 'START']
             TR_ROW = 19
             a.L('mt_tr')
             a.w(0x0803, 0x0005); a.bcc_w(BNE, 'tr_back')            # B: back
-            a.w(0x0803, 0x0008); a.bcc_w(BNE, 'tr_go')              # Start: go, from any row
+            a.w(0x3203, 0x0241, 0x0110); a.bcc_w(BNE, 'tr_go')     # A or Start: go, from any row (trial 29)
             a.w(0x0803, 0x0000); a.bcc_w(BEQ, 'tr_nu')
-            a.w(0x5379, *abs_l(RAM_CUR)); a.bcc_w(BPL, 'tr_rd')
-            a.w(0x33FC, len(TROWS) - 1, *abs_l(RAM_CUR)); a.bcc_w(BRA, 'tr_rd')
+            a.L('tr_up')
+            a.w(0x5379, *abs_l(RAM_CUR)); a.bcc_s(BPL, 'tr_u1')
+            a.w(0x33FC, len(TROWS) - 1, *abs_l(RAM_CUR))
+            a.L('tr_u1')
+            a.bcc_w(BSR, 'tr_skip'); a.bcc_w(BNE, 'tr_up'); a.bcc_w(BRA, 'tr_rd')
             a.L('tr_nu')
             a.w(0x0803, 0x0001); a.bcc_w(BEQ, 'tr_nd')
-            a.w(0x5279, *abs_l(RAM_CUR), 0x0C79, len(TROWS), *abs_l(RAM_CUR)); a.bcc_w(BCS, 'tr_rd')
-            a.w(0x4279, *abs_l(RAM_CUR)); a.bcc_w(BRA, 'tr_rd')
+            a.L('tr_dn')
+            a.w(0x5279, *abs_l(RAM_CUR), 0x0C79, len(TROWS), *abs_l(RAM_CUR)); a.bcc_s(BCS, 'tr_d1')
+            a.w(0x4279, *abs_l(RAM_CUR))
+            a.L('tr_d1')
+            a.bcc_w(BSR, 'tr_skip'); a.bcc_w(BNE, 'tr_dn'); a.bcc_w(BRA, 'tr_rd')
+            a.L('tr_skip')                                          # Z clear: cursor on SPEED under ORIGINAL rules
+            a.w(0x0C79, TROWS.index('SPEED'), *abs_l(RAM_CUR)); a.bcc_s(BEQ, 'tsk_s')
+            a.w(0x003C, 0x0004, 0x4E75)                             # ori #4,ccr (Z set: stay); rts
+            a.L('tsk_s')
+            a.w(0x4A79, *abs_l(RAM_RULES), 0x4E75)                  # Z clear under ORIGINAL: skip
             a.L('tr_nd')
             a.w(0x7801)
             a.w(0x0803, 0x0003); a.bcc_w(BNE, 'tr_chg')
             a.w(0x0803, 0x0002); a.bcc_w(BEQ, 'tr_na')
             a.w(0x78FF); a.bcc_w(BRA, 'tr_chg')
             a.L('tr_na')
-            a.w(0x0803, 0x0004); a.bcc_w(BEQ, 'mt_x')               # A
-            a.w(0x0C79, TROWS.index('START'), *abs_l(RAM_CUR)); a.bcc_w(BEQ, 'tr_go')
+            a.bcc_w(BRA, 'mt_x')
             a.L('tr_chg')                                           # d4 = +1 / -1 on the cursor row
             a.w(0x3239, *abs_l(RAM_CUR))
             a.w(0x0C41, TROWS.index('STAGE')); a.bcc_w(BNE, 'tc_1')
@@ -751,6 +769,14 @@ def build(rom):
             a.w(0x4A79, *abs_l(RAM_TRPOW)); a.bcc_w(BGE, 'tr_rd')
             a.w(0x33FC, 2, *abs_l(RAM_TRPOW)); a.bcc_w(BRA, 'tr_rd')
             a.L('tc_4')
+            a.w(0x0C41, TROWS.index('SPEED')); a.bcc_w(BNE, 'tc_5')
+            a.w(0xD979, *abs_l(RAM_TRSPEED))
+            a.w(0x0C79, 2, *abs_l(RAM_TRSPEED)); a.bcc_s(BLE, 'tc_v0')
+            a.w(0x33FC, 0xFFFE, *abs_l(RAM_TRSPEED))
+            a.L('tc_v0')
+            a.w(0x0C79, 0xFFFE, *abs_l(RAM_TRSPEED)); a.bcc_w(BGE, 'tr_rd')
+            a.w(0x33FC, 2, *abs_l(RAM_TRSPEED)); a.bcc_w(BRA, 'tr_rd')
+            a.L('tc_5')
             a.w(0x0C41, TROWS.index('RULES')); a.bcc_w(BNE, 'mt_x')       # START row: left/right nothing
             a.w(0x0A79, 1, *abs_l(RAM_RULES))
             if SCORES: a.bcc_w(BSR, 'tbl_swap')
@@ -800,7 +826,8 @@ def build(rom):
             a.bcc_w(BSR, 'mu_stop'); a.bcc_w(BRA, 'mu_rd')
             a.L('mu_ns')
             a.w(0x0C79, MUROWS.index('EXIT'), *abs_l(RAM_CUR)); a.bcc_w(BEQ, 'mu_back')
-            a.bcc_w(BSR, 'mu_play'); a.bcc_w(BRA, 'mu_rd')          # TRACK / MODE / PLAY: play
+            a.w(0x0C79, MUROWS.index('MODE'), *abs_l(RAM_CUR)); a.bcc_w(BEQ, 'mt_x')   # MODE: Left/Right only
+            a.bcc_w(BSR, 'mu_play'); a.bcc_w(BRA, 'mu_rd')          # TRACK / PLAY: play
             a.L('mu_chg')
             a.w(0x0C79, MUROWS.index('TRACK'), *abs_l(RAM_CUR)); a.bcc_s(BNE, 'mu_c1')
             a.w(0xD979, *abs_l(RAM_MUTRK))
@@ -960,6 +987,13 @@ def build(rom):
                 if t == 'POWER':
                     tbl_val('str_digits', RAM_TRPOW, 0, 2)
                     a.w(0x383C, voff(17, row)); a.bcc_w(BSR, 'mn_pr')
+                if t == 'SPEED':
+                    a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'mts_o')    # ORIGINAL: the original's speed
+                    a.w(0x41F9); a.fix.append(('l', len(a.b), 'str_digits')); a.l(0)
+                    a.w(0x3C39, *abs_l(RAM_TRSPEED), 0x5446, 0xDC46, 0xD0C6)  # a0 += (speed+2)*2
+                    a.w(0x383C, voff(17, row)); a.bcc_w(BSR, 'mn_pr'); a.bcc_w(BRA, 'mts_x')
+                    a.L('mts_o'); pr('tdash', 17, row)
+                    a.L('mts_x')
                 if t == 'RULES':
                     a.w(0x4A79, *abs_l(RAM_RULES)); a.bcc_w(BNE, 'mtr_o')
                     pr('v_ajax', 17, row); a.bcc_w(BRA, 'mtr_x')
@@ -1007,9 +1041,24 @@ def build(rom):
             a.w(0x4EB9, *abs_l(0x2F40))
             if MUSIC:   # music player ALL: frames since the track started. Counted here, not in menu_tick: the
                         # title/demo cycle behind the menu skips its Start check ($F5A) for ~60 frames per screen change
+                # Trial 29: counts whenever a track plays. In ONE mode, a looping track winds back one loop
+                # when it reaches its ALL length (a one-shot stops at it), so switching to ALL moves on
+                # at the end of the current pass, never restarting it.
                 a.w(0x0C79, 4, *abs_l(RAM_MENU)); a.bcc_s(BNE, 'ic_m')
-                a.w(0x4A79, *abs_l(RAM_MUALL)); a.bcc_s(BEQ, 'ic_m')
+                a.w(0x4A79, *abs_l(RAM_MUPLAY)); a.bcc_s(BEQ, 'ic_m')
                 a.w(0x5279, *abs_l(RAM_MUCNT))
+                a.w(0x4A79, *abs_l(RAM_MUALL)); a.bcc_s(BNE, 'ic_m')
+                a.w(0x48E7, 0x4080)                                  # movem.l d1/a0,-(sp)
+                a.w(0x3239, *abs_l(RAM_MUTRK), 0xD241)
+                a.w(0x41F9); a.fix.append(('l', len(a.b), 'mu_lens')); a.l(0)
+                a.w(0xD0C1)                                          # adda.w d1,a0
+                a.w(0x3210, 0xB279, *abs_l(RAM_MUCNT)); a.bcc_s(BHI, 'ic_mr')   # length > count
+                a.w(0x3228, 2 * len(MU_TRACKS)); a.bcc_s(BEQ, 'ic_m1')   # loop length (0: one-shot)
+                a.w(0x9379, *abs_l(RAM_MUCNT)); a.bcc_s(BRA, 'ic_mr')    # sub.w d1,(cnt).l
+                a.L('ic_m1')
+                a.w(0x33D0, *abs_l(RAM_MUCNT))                       # move.w (a0),(cnt).l: stays at the end
+                a.L('ic_mr')
+                a.w(0x4CDF, 0x0102)
                 a.L('ic_m')
             a.w(0x4A79, *abs_l(RAM_PAUSED)); a.bcc_s(BNE, 'ic_x')
             a.w(0x4EB9, *abs_l(0x1800))
@@ -1112,6 +1161,7 @@ def build(rom):
             a.bcc_w(BSR, 'ph_text_back')                            # put the digit's cell back
             a.L('ph_go')
             edges()                                                 # don't let the confirm press fire later
+            if TRAIN: a.w(0x33FC, 1, *abs_l(RAM_BLOCKB))            # B (resume) is no bomb until released
             a.w(0x4279, *abs_l(RAM_PAUSED))
             a.L('ph_x')
             a.w(0x4CDF, 0x7FFF)                                     # movem.l (sp)+,d0-d7/a0-a6
@@ -1427,6 +1477,7 @@ def build(rom):
             if len(a.b) & 1: a.b += b'\x00'
             a.L('mu_lens')
             for t in MU_TRACKS: assert mu_len(t[2]) < 0x8000; a.w(mu_len(t[2]))
+            for l in MU_LOOPS: a.w(l)                                   # mu_lens + 2*NMU: loop length
         if len(a.b) & 1: a.b += b'\x00'
     if BOOSTER:
         assert MARKER, 'the booster runs from the marker hook ($5CA0)'

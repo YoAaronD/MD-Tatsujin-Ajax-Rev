@@ -577,3 +577,21 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
   was loaded for every Toaplan V1 game. The fork's release file is now releases/ajaxrev_20261201.rbf
   (same bytes) and the .mra asks for "ajaxrev". Remove the old zerowing_ajaxrev_*.rbf from _Arcade/cores.
 
+## Trial 29: MD's new menu rules, arcade version
+- Menu buttons (playtester: arcade convention): button 1 (A) or Start confirms, button 2 (B) goes back;
+  C stays out of the menus. Pause: B resumes (already) and RAM_BLOCKB is set on resume, so the held B is
+  no bomb until released (the training input hook clears the bit while it is held). MAME: B held through
+  the countdown, no bomb; the next press bombs.
+- Values with Left/Right: Options A/Start only act on EXIT; music A on MODE does nothing (TRACK/PLAY play,
+  STOP, EXIT); training A or Start on any row starts.
+- Fix found on the way: B on the Options page fell through into the Training page code after mn_main
+  (tr_back), so the main menu came back with the cursor on TRAINING instead of OPTIONS (since trial 20).
+- Music modes: MUCNT counts in the IRQ whenever a player track plays; in ONE, a looping track winds back
+  one loop (mu_lens + 2*NMU) when it reaches its ALL length, a one-shot stops there. ONE -> ALL then moves
+  on exactly at the end of the current pass. MAME: SALLY count poked to len-40 -> wound back by 3565 at
+  len; ALL switched on at len-97 -> next track queued at len.
+- Training SPEED row under POWER (RAM_TRSPEED $83C44, set from SHIP SPEED when the page opens; the speed
+  force in mk_draw uses it in a training game). Under ORIGINAL it shows '-' and the cursor skips it.
+- Start sound: n/a on the arcade (playtester).
+
+- RULES = ORIGINAL vs stock, 60,000 frames: identical except the 5 frames of the menu-open $FE (as trial 25).
