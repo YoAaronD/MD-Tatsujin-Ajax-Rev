@@ -548,3 +548,4 @@
   Training starts too (still not under ORIGINAL rules). mdsim audio: Ajax Training start plays the sound through
   1.3 s, stage music at 1.4 s (was 0.6 s); ORIGINAL Training start and normal games identical to the default build.
 - 2026-12-04: playtester approved the Training start sound ("everything is good"). Default build = A75D7145.
+- README.md belongs to the playtester (2026-12-04): never edit it, not even the CRC line; mention needed README changes instead.
