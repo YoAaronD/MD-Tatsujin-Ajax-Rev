@@ -561,3 +561,11 @@
   the weapon), white centre (1). His yellow (251,242,54) is not in the ship palette: nearest slot 9 ($2AE,
   orange-gold), which does not follow the weapon. One near-white pixel (255,231,231) read as white.
   Its footprint is exactly the 156-pixel hitbox disc.
+
+## Resume countdown in the game's own digits (PM_DIGIT_NATIVE, trial `tatsujin ajax rev (game digit countdown).bin`, 524138D3)
+- Playtester (2026-12-04, after a long play session, "very pleased"): the countdown should use the game's numbers
+  at their own size. The score and the continue-screen countdown use the 8x8 font digits ($3B4.. in VRAM, the same
+  ROM glyphs as PM_DIGIT); the countdown doubled them to 16x16. PM_DIGIT_NATIVE puts the 8x8 digit centred in the
+  same 2x2-tile block (see-through edge as before). mdsim screenshots: 2 and 1 at native size, centred where the
+  big digits were.
+- Marker art v2: playtester "not totally sold"; stays a trial, default unchanged.

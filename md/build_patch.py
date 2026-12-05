@@ -1273,6 +1273,7 @@ PM_FONT = {'A': 58920, 'C': 59912, 'E': 58888, 'G': 60040, 'H': 60072, 'I': 6010
            'O': 60296, 'P': 60328, 'R': 60392, 'S': 58952, 'T': 60456, 'U': 60488, 'Z': 60648}
 PM_FONT.update({'5': 0xE428, '0': 0xE388, '6': 0xE448, '(': 0xE6A8, ')': 0xE6C8})
 PM_DIGIT = {'1': 58280, '2': 58312}
+PM_DIGIT_NATIVE = opt('PM_DIGIT_NATIVE', False)   # trial: resume countdown in the game's own 8x8 digits (as the score / continue screen), not doubled
 PM_OUTLINE = opt('PM_OUTLINE', True)    # pause text: keep a 1-px black edge (else white strokes only)
 def see_through(tile):
     """Font tile (32 bytes, black = colour 5 fills the background) -> colour 0 (transparent) where it is not
@@ -1308,8 +1309,18 @@ def pm_count_frame():
     for k, (r, c) in enumerate(((6, 10), (6, 11), (7, 10), (7, 11))): g[r][c] = 0x8000 | PM_TILES[15 + k]
     return [w for row in g for w in row]
 def big_digit(rom, addr):
-    """8x8 font digit -> 16x16, as 4 tiles (TL, TR, BL, BR)."""
+    """8x8 font digit -> 16x16, as 4 tiles (TL, TR, BL, BR). PM_DIGIT_NATIVE: the digit at its own size,
+    centred in the 16x16 block (background colour 5 around it, which see_through() clears)."""
     px = [[(rom[addr + y * 4 + x // 2] >> (4 if x % 2 == 0 else 0)) & 15 for x in range(8)] for y in range(8)]
+    if PM_DIGIT_NATIVE:
+        g = [[5] * 16 for _ in range(16)]
+        for y in range(8):
+            for x in range(8): g[4 + y][4 + x] = px[y][x]
+        out = bytearray()
+        for ty, tx in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            for y in range(8):
+                for x in range(0, 8, 2): out.append((g[ty * 8 + y][tx * 8 + x] << 4) | g[ty * 8 + y][tx * 8 + x + 1])
+        return bytes(out)
     out = bytearray()
     for ty, tx in ((0, 0), (0, 1), (1, 0), (1, 1)):
         for y in range(8):
