@@ -49,8 +49,8 @@ hit-count measurement once made blue look strongest when it was the weakest.
 
 | Rule | Design | MD | Arcade | PCE |
 |---|---|---|---|---|
-| Size | 14 px disc (radius 7) centred on the ship | done | trial | done (b33) (2 px below the original box centre, playtester's choice) |
-| Marker | glowing core in the weapon's colour inside a "transparent dome" of rings with a black outline; HITBOX: HIDE hides the marker only | done | trial | done (b33) (arcade art in the ship's palette) |
+| Size | 14 px disc (radius 7) centred on the ship | done | trial | done (b33) (10 px, same centre as the original box, 2 px below its middle; matches the marker's white ring) |
+| Marker | glowing core in the weapon's colour inside a "transparent dome" of rings with a black outline; HITBOX: HIDE hides the marker only | done | trial | done (b33) (playtester's round 10 px marker in the ship's palette; the hitbox is its white ring and inside) |
 | Banking | the dome narrows to an oval 14 -> 12 -> 10 px wide at slight / full bank; the core never changes | done | off (trial 31, playtester: undecided, a hitbox that never changes shape for now). The trial 5-30 version is kept in build_patch.py: BANKING=1 builds it (14 -> 12 -> 10 px oval, marker follows) | dropped (b30 trialled an 8 px oval while banked; the playtester prefers a hitbox that never changes shape) |
 
 ## Front end and modes
