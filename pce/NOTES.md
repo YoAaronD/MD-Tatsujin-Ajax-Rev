@@ -417,6 +417,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- b32 `76FA9355`: marker frame 0 = the playtester's rounder marker (drawn in Aseprite from the palette).
 - b31 `AE1E736B`: BANK_HITBOX off again (playtester: a hitbox that changes shape while moving is a known
   complaint, e.g. ESP Ra.De.). The shape-aware marker loader stays (always shape $A5); marker frame 1 kept in the
   PNG, unused. pcesim: marker always round; ORIGINAL rules identical to b28.
