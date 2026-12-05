@@ -543,3 +543,7 @@
   ending-code checks pass.
 - This trial = MU_ROWS_FIX MU_ALL_FIX START_SFX=13 VALUE_LR (START_HOLD 40).
 - 2026-12-04: playtester approved the start sound ("awesome and fits well"). START_SFX=13 by default (with START_HOLD 40): IPS F0265B4F.
+- 2026-12-04: playtester approved everything in 1C3844E2 (music rows + play all, Left/Right values). Default build = 1C3844E2.
+- START_SFX_TRAIN (trial `tatsujin ajax rev (training start sound).bin`, A75D7145): the start sound and hold for
+  Training starts too (still not under ORIGINAL rules). mdsim audio: Ajax Training start plays the sound through
+  1.3 s, stage music at 1.4 s (was 0.6 s); ORIGINAL Training start and normal games identical to the default build.

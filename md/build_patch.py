@@ -46,8 +46,9 @@ FOCUS_SPEED = opt('FOCUS_SPEED', 0x0D)  # focus movement speed (13, playtester's
 RANK_HUD = opt('RANK_HUD', True)   # Redux rules: HUD shows ROUND / STAGE / RANK(nn) on rows 3-5
 GREEN_BONUS = opt('GREEN_BONUS', 'rapid')  # green's +25%: 'rapid' (C, narrow shot at speed) or 'focus' (A)
 TRAIN_SPEED = opt('TRAIN_SPEED', True)  # approved 2026-12-03: Training gets a SPEED row under POWER (Ajax rules; '-' and skipped under ORIGINAL); EXIT row goes, B backs out
-VALUE_LR = opt('VALUE_LR', False)  # trial: Left/Right change values; Start/A/C only act (Options, pause TEMPO, music MODE/TEMPO). Training's start-from-any-row kept
+VALUE_LR = opt('VALUE_LR', True)   # approved 2026-12-04: Left/Right change values; Start/A/C only act (Options, pause TEMPO, music MODE/TEMPO). Training's start-from-any-row kept
 START_HOLD = opt('START_HOLD', 40)  # frames the black screen is held after the start sound (with START_SFX)
+START_SFX_TRAIN = opt('START_SFX_TRAIN', False)  # trial: the start sound (and hold) for Training starts too
 START_SFX = opt('START_SFX', 13)    # approved 2026-12-04: sound id played when the difficulty is picked (Ajax rules, not Training); 13 = $0D, the power-level-up sound. 0 = off
 FOCUS_OVERRIDE = opt('FOCUS_OVERRIDE', True)  # approved 2026-12-03: A focuses even while C is held (hold C, tap A, as in modern STGs). Off: C wins
 FOCUS_BONUS = opt('FOCUS_BONUS', True)  # red/green: 1 extra hit per 4 while focusing
@@ -848,7 +849,7 @@ if MENU_BUTTONS:
     a.L('do_y')
     if START_SFX:                      # the difficulty is picked: the start sound (Ajax rules, not Training)
         a.w(0x4A39); a.l(RAM_ORIGINAL); a.bcc_s(BNE, 'do_y1')
-        a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_s(BNE, 'do_y1')
+        if not START_SFX_TRAIN: a.w(0x4A39); a.l(RAM_TRAIN); a.bcc_s(BNE, 'do_y1')
         a.w(0x48E7, 0x80C0, 0x7000 | START_SFX, 0x4EB9); a.l(0x3466); a.w(0x4CDF, 0x0301)   # movem d0/a0-a1 / moveq / jsr / movem
         if START_HOLD: a.w(0x13FC, 0x0001); a.l(RAM_STARTSFX)
         a.L('do_y1')
@@ -1076,8 +1077,8 @@ a.w(RTS)
 # --- Music player: TRACK, MODE (one / all in turn), TEMPO, PLAY, STOP, EXIT (rows 14-24)
 def mu_sel():
     a.w(0x7000, 0x1039); a.l(RAM_MUSEL); a.w(0x7200, 0xB003, 0x6602, 0x7201)
-MU_ROWS_FIX = opt('MU_ROWS_FIX', False)  # trial: Start/A/C on MODE or TEMPO change the value (like Options) instead of restarting the track
-MU_ALL_FIX = opt('MU_ALL_FIX', False)    # trial: the play-all counter runs in ONE mode too (wrapping a loop at a time), so ONE -> ALL moves on when the current pass ends
+MU_ROWS_FIX = opt('MU_ROWS_FIX', True)   # approved 2026-12-04: Start/A/C on MODE or TEMPO change the value (like Options) instead of restarting the track
+MU_ALL_FIX = opt('MU_ALL_FIX', True)     # approved 2026-12-04: the play-all counter runs in ONE mode too (wrapping a loop at a time), so ONE -> ALL moves on when the current pass ends
 MU_LOOPS = {0x01: 2432, 0x02: 3008, 0x03: 2816, 0x04: 2592, 0x05: 2048, 0x06: 1792, 0x1E: 1664}   # loop lengths, 60 Hz frames (NOTES)
 MU_SWITCH = opt('MU_SWITCH', True)     # approved 2026-12-04: stop the playing track first, so a new pick always takes over
 def mu_play():                         # play track RAM_MUTRK, reset the play-all counter
