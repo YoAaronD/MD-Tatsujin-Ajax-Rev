@@ -554,3 +554,10 @@
 - Playtester (2026-12-04): the narrowing hitbox feels unnecessary. BANK_OVAL=7.0,7.0 keeps the 14 px disc and the
   round dome at every bank step (MASKTAB: all four steps equal the level one; mdsim screenshots: the banked
   dome is round). Matches the arcade and PCE, where banking was dropped.
+
+## Marker art from Aseprite (MARKER_ART=v2 with BANK_OVAL=7.0,7.0; trial `tatsujin ajax rev (new round marker).bin`, C1661B76)
+- Playtester's "new round 1242026.aseprite" (14x14, RGBA) read pixel by pixel into MARKER_ARTS['v2'] as ship
+  palette indices: white rim (1), dark ring (12), black ring (5), core in the weapon colours (2/3/4: they follow
+  the weapon), white centre (1). His yellow (251,242,54) is not in the ship palette: nearest slot 9 ($2AE,
+  orange-gold), which does not follow the weapon. One near-white pixel (255,231,231) read as white.
+  Its footprint is exactly the 156-pixel hitbox disc.

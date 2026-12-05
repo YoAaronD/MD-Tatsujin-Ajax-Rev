@@ -1727,6 +1727,23 @@ patches += [
     (0x06BC, '6100005E640A', jsr_b(L['PBULLET']), 'ship vs enemy bullet: box test + pixel table'),
 ]
 
+MARKER_ARTS = {   # playtester's Aseprite designs: one hex palette index per pixel, '.' = ship shows through
+    'v2': ('....111111....',
+           '...1CCCCCC1...',
+           '..1C555555C1..',
+           '.1C55322355C1.',
+           '1C5542222455C1',
+           '1C5192992915C1',
+           '1C5229119225C1',
+           '1C5329119235C1',
+           '1C5522992255C1',
+           '1C5552222555C1',
+           '.1C55322355C1.',
+           '..1C555555C1..',
+           '...1CCCCCC1...',
+           '....111111....'),   # 2026-12-04 'new round': white rim, weapon-coloured core, gold (9) inner ring
+}
+MARKER_ART = os.environ.get('MARKER_ART', '')   # trial: a MARKER_ARTS design on every frame (round hitbox)
 def marked_ship(rom):
     """Copy of the ship graphics with the hitbox marker painted into each tilt frame.
     Frame = 32x32 sprite, 4x4 tiles column-major; the ship's position is sprite pixel (16, 16)."""
@@ -1738,6 +1755,12 @@ def marked_ship(rom):
     # black (5), dark grey $242 (12) and light grey $8A8 (15); the light ring's outer edge IS the hitbox edge. Pixel (col,row) offsets from the ship position,
     # sprite pixel (16+col, 16+row); r measured from the pixel centre.
     # Banked frames get the oval dome (same core and glow); the mirrored frames for the other direction follow.
+    if MARKER_ART:                     # a drawn design: same on every frame
+        for fr in SHIP_FRAMES:
+            for r, line in enumerate(MARKER_ARTS[MARKER_ART]):
+                for c, ch in enumerate(line):
+                    if ch != '.': put(fr, 16 - HIT_R + c, 16 - HIT_R + r, int(ch, 16))
+        return bytes(g)
     for fr, rx in zip(SHIP_FRAMES, (HIT_R, BANK_OVAL[0], BANK_OVAL[1])):
         for (col, row), c in dome_marker(rx).items(): put(fr, 16 + col, 16 + row, c)
     return bytes(g)
