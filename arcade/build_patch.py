@@ -707,7 +707,7 @@ def build(rom):
             TR_ROW = 19
             a.L('mt_tr')
             a.w(0x0803, 0x0005); a.bcc_w(BNE, 'tr_back')            # B: back
-            a.w(0x3203, 0x0241, 0x0110); a.bcc_w(BNE, 'tr_go')     # A or Start: go, from any row (trial 29)
+            a.w(0x0803, 0x0008); a.bcc_w(BNE, 'tr_go')              # Start: go, from any row (trial 30: A only on START)
             a.w(0x0803, 0x0000); a.bcc_w(BEQ, 'tr_nu')
             a.L('tr_up')
             a.w(0x5379, *abs_l(RAM_CUR)); a.bcc_s(BPL, 'tr_u1')
@@ -732,6 +732,8 @@ def build(rom):
             a.w(0x0803, 0x0002); a.bcc_w(BEQ, 'tr_na')
             a.w(0x78FF); a.bcc_w(BRA, 'tr_chg')
             a.L('tr_na')
+            a.w(0x0803, 0x0004); a.bcc_w(BEQ, 'mt_x')               # A: only on the START row
+            a.w(0x0C79, TROWS.index('START'), *abs_l(RAM_CUR)); a.bcc_w(BEQ, 'tr_go')
             a.bcc_w(BRA, 'mt_x')
             a.L('tr_chg')                                           # d4 = +1 / -1 on the cursor row
             a.w(0x3239, *abs_l(RAM_CUR))

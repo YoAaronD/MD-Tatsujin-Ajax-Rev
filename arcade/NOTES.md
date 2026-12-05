@@ -595,3 +595,8 @@ Same method as the baseline (power 3, ship 80 px under the boss, shots every 5 f
 - Start sound: n/a on the arcade (playtester).
 
 - RULES = ORIGINAL vs stock, 60,000 frames: identical except the 5 frames of the menu-open $FE (as trial 25).
+
+## Trial 30: training start
+- Playtester: only Start should start a run. Start from any row, A only on the START row; A elsewhere
+  does nothing (values are Left/Right). MAME: A on STAGE nothing, A on START and Start on STAGE start.
+
