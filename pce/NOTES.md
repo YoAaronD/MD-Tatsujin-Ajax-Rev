@@ -417,6 +417,10 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- b33 `E4CB9FB5`: HITBOX_FROM_MARKER: the hit rows come from the marker PNG (frame 0): per row, from the
+  leftmost to the rightmost white-ring pixel (slot 3). Versus the 10 px disc this trims 1 px on each side of rows
+  y4 and y11 (4 pixels), so the hit area is exactly the white ring and its inside. Editing the marker now edits
+  the hitbox: every row 3..12 must contain a white-ring pixel (the build checks).
 - b32 `76FA9355`: marker frame 0 = the playtester's rounder marker (drawn in Aseprite from the palette).
 - b31 `AE1E736B`: BANK_HITBOX off again (playtester: a hitbox that changes shape while moving is a known
   complaint, e.g. ESP Ra.De.). The shape-aware marker loader stays (always shape $A5); marker frame 1 kept in the

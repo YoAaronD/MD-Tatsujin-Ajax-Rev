@@ -95,6 +95,7 @@ HITBOX_DISC = True
 HITBOX_DY = 2
 BANK_HITBOX = False              # b31: off again - playtester prefers a hitbox that never changes shape (b30 trialled an 8 px oval while banked)
 HITBOX_RX_BANK = 4               # banked horizontal radius (vertical stays HITBOX_R); marker frame 1 of the PNG
+HITBOX_FROM_MARKER = True        # b33: hit rows taken from the marker PNG's white ring (slot 3), so marker = hitbox exactly
 HITBOX_R = 5                     # disc radius: 10 px across (b26; was 7 = 14 px). Same centre as before.
 RAM_HITBOX_HIDE = 0x36FB         # HITBOX option: 0 = SHOW, 1 = HIDE (marker only)
 RAM_MK_LOADED = 0x36FA           # $A5 once the marker pattern is in VRAM
@@ -610,7 +611,15 @@ def marker_pattern(frame=0):
 def disc_tables():
     lo, hi = [], []
     R = HITBOX_R
-    for dy in range(-R, R):
+    if HITBOX_FROM_MARKER:                           # b33: the hit area is the marker's white ring and its inside
+        from PIL import Image
+        px = Image.open(MARKER_PNG).load()
+        for dy in range(-R, R):
+            xs = [x - 8 for x in range(16) if px[x, 8 + dy] == 3]
+            assert xs, 'marker row %d has no white ring pixel' % (8 + dy)
+            lo.append((min(xs) + 0x80) & 0xFF); hi.append((max(xs) + 0x80) & 0xFF)
+    else:
+      for dy in range(-R, R):
         xs = [dx for dx in range(-R - 1, R + 1) if (dx + 0.5) ** 2 + (dy + 0.5) ** 2 <= R * R]
         lo.append((min(xs) + 0x80) & 0xFF); hi.append((max(xs) + 0x80) & 0xFF)
     if BANK_HITBOX:                                  # rows 2R..4R-1: banked oval
