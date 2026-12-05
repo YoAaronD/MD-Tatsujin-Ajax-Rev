@@ -418,6 +418,7 @@ Addresses are `bank:logical`. Physical ROM offset = bank * $2000 + (logical & $1
   PSG output is approximate (right pitches, volumes and timing; not a reference mixer).
 
 ## Status
+- **Release: b33 `E4CB9FB5`** (shipped 2026-12-04 after a long playtest; RULESET PCE column trial -> done).
 - b33 `E4CB9FB5`: HITBOX_FROM_MARKER: the hit rows come from the marker PNG (frame 0): per row, from the
   leftmost to the rightmost white-ring pixel (slot 3). Versus the 10 px disc this trims 1 px on each side of rows
   y4 and y11 (4 pixels), so the hit area is exactly the white ring and its inside. Editing the marker now edits
